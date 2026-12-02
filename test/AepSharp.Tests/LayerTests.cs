@@ -12,6 +12,20 @@ public class LayerTests
     }
 
     [Fact]
+    public void TimeRemap_PresentButOff()
+    {
+        // After Effects stores a Time Remap property on every remappable layer; it is unanimated
+        // (time remapping off) until it is switched on.
+        var layer = _comp01.CompositionLayers[1];
+
+        var remap = Assert.IsType<AepProperty>(layer.TimeRemap);
+        Assert.Equal("ADBE Time Remapping", remap.MatchName);
+        Assert.False(remap.IsAnimated);
+        Assert.Equal(remap.IsAnimated, layer.TimeRemapEnabled);
+        Assert.Equal([0.0], remap.Value!);
+    }
+
+    [Fact]
     public void CollapseTransform_Enabled() =>
         Assert.True(_comp01.CompositionLayers[0].CollapseTransformEnabled);
 

@@ -99,6 +99,15 @@ public class AepLayer
     /// </summary>
     public bool TimeRemapEnabled { get; internal set; }
 
+    /// <summary>
+    /// The layer's Time Remap property ("ADBE Time Remapping"): source time in seconds as a
+    /// function of layer time, with its keyframes and any expression. After Effects stores
+    /// one on every layer that could be remapped, so it is present (value 0, unanimated)
+    /// while time remapping is off; <see cref="TimeRemapEnabled"/> says whether it is on.
+    /// Null for a layer with none.
+    /// </summary>
+    public AepProperty? TimeRemap { get; internal set; }
+
     // Duration of a time-based source, set by the project after all items are parsed;
     // null when After Effects would not clamp the layer's in/out to its source.
     internal double? ClampSourceDuration { get; set; }
@@ -364,7 +373,10 @@ public class AepLayer
         }
 
         if (rootTDGP.TryGetValue("ADBE Time Remapping", out var timeRemapTDBS))
-            layer.TimeRemapEnabled = AepProperty.ParseFromList(timeRemapTDBS, "ADBE Time Remapping").IsAnimated;
+        {
+            layer.TimeRemap = AepProperty.ParseFromList(timeRemapTDBS, "ADBE Time Remapping");
+            layer.TimeRemapEnabled = layer.TimeRemap.IsAnimated;
+        }
 
         if (rootTDGP.TryGetValue("ADBE Root Vectors Group", out var contentsTDGP))
             layer.Contents = AepProperty.ParseFromList(contentsTDGP, "ADBE Root Vectors Group");
@@ -383,7 +395,7 @@ public class AepLayer
 
         if (timeBase != 0)
         {
-            foreach (var root in layer.Effects.Append(layer.Transform).Append(layer.Text).Append(layer.Contents))
+            foreach (var root in layer.Effects.Append(layer.Transform).Append(layer.Text).Append(layer.Contents).Append(layer.TimeRemap))
                 AssignTimeBase(root, timeBase);
         }
 

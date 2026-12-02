@@ -246,6 +246,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 14,
             HasTrackMatte: false,
             IsTrackMatte: false,
