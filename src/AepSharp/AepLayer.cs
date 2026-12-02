@@ -372,6 +372,19 @@ public class AepLayer
             layer.Masks = AepMask.ParseParade(masksTDGP);
         }
 
+        // An effect's mask parameter stores the id of the mask it names; as a value it is that mask's 1-based index,
+        // 0 for None, and null when the id names no mask on the layer.
+        void ResolveMasks(IEnumerable<AepProperty> properties)
+        {
+            foreach (var property in properties)
+            {
+                if (property.MaskReferenceId is { } id)
+                    property.Value = id == 0 ? [0] : layer.Masks.Select((m, i) => (m, i)).FirstOrDefault(x => x.m.Id == id) is { m: not null } found ? [found.i + 1] : null;
+                ResolveMasks(property.Properties);
+            }
+        }
+        ResolveMasks(layer.Effects);
+
         if (rootTDGP.TryGetValue("ADBE Time Remapping", out var timeRemapTDBS))
         {
             layer.TimeRemap = AepProperty.ParseFromList(timeRemapTDBS, "ADBE Time Remapping");

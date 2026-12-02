@@ -23,6 +23,12 @@ public sealed class AepMask
     /// <summary>The raw mode code from <c>mkif</c>, kept for modes this library doesn't name.</summary>
     public uint ModeCode { get; internal set; }
 
+    /// <summary>
+    /// The mask's id within its layer (<c>mkif</c> u32 at 8), assigned in creation order and kept when
+    /// masks are reordered or deleted: what an effect's mask parameter stores to name it.
+    /// </summary>
+    public uint Id { get; internal set; }
+
     /// <summary>The mask's path; null when the shape property holds no static path.</summary>
     public AepPath? Path { get; internal set; }
 
@@ -59,6 +65,8 @@ public sealed class AepMask
                     current.ModeCode = BinaryPrimitives.ReadUInt32BigEndian(mkif.AsSpan(4));
                     current.Mode = current.ModeCode == 1 ? AepMaskMode.Add : AepMaskMode.Unknown;
                 }
+                if (mkif.Length >= 12)
+                    current.Id = BinaryPrimitives.ReadUInt32BigEndian(mkif.AsSpan(8));
             }
             else if (current is not null && block.Type == "LIST" && block.Data is RifxList { Identifier: "tdgp" } atom)
             {

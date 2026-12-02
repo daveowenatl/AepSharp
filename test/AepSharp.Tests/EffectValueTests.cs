@@ -136,18 +136,97 @@ public class EffectValueTests
         return parade;
     }
 
-    private static AepLayer Layer(RifxList parade)
+    private static AepLayer Layer(RifxList parade, params uint[] maskIds)
     {
         var ldta = new byte[164];
         BinaryPrimitives.WriteUInt32BigEndian(ldta.AsSpan(32), TimeBase);
         var root = List("tdgp", Tdmn("ADBE Effect Parade"), ListBlock(parade));
+        if (maskIds.Length > 0)
+        {
+            // Each mask: its atom's name, an mkif (mode Add at 4, id at 8), then the atom's own property group.
+            var masks = List("tdgp");
+            foreach (var id in maskIds)
+            {
+                var mkif = new byte[48];
+                BinaryPrimitives.WriteUInt32BigEndian(mkif.AsSpan(4), 1);
+                BinaryPrimitives.WriteUInt32BigEndian(mkif.AsSpan(8), id);
+                masks.Blocks.Add(Tdmn("ADBE Mask Atom"));
+                masks.Blocks.Add(Block("mkif", mkif));
+                masks.Blocks.Add(ListBlock(List("tdgp", Tdmn("ADBE Group End"))));
+            }
+            root.Blocks.Add(Tdmn("ADBE Mask Parade"));
+            root.Blocks.Add(ListBlock(masks));
+        }
         var layer = List("Layr", Block("ldta", ldta), ListBlock(root));
         return AepLayer.Parse(layer, null!, TimeBase);
     }
 
     private const string Resize = "Pseudo/0.9214685757178813";
 
+    private const string Stroke = "ADBE Stroke";
+
+    /// <summary>Stroke's Path, a mask popup (control type 12) whose PF_PathDef dephault is the u32 at body offset 8.</summary>
+    private static RifxBlock MaskPard(int dephault) =>
+        Pard(12, "Path", b =>
+        {
+            BinaryPrimitives.WriteInt32BigEndian(b, 1);
+            BinaryPrimitives.WriteInt32BigEndian(b[8..], dephault);
+        });
+
+    /// <summary>A mask popup's stored choice: zeroed tdb4 and cdat, and the named mask's id in tdli.</summary>
+    private static RifxList MaskTdbs(uint maskId)
+    {
+        var tdli = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(tdli, maskId);
+        return List("tdbs", Block("tdb4", new byte[124]), Block("cdat", new byte[40]), Block("tdli", tdli));
+    }
+
+    private static AepProperty StrokePath(RifxList? tdbs, int dephault, params uint[] maskIds) =>
+        Layer(EffectParade((Stroke, Sspc(Stroke, "Stroke", true, new Param($"{Stroke}-0001", MaskPard(dephault), tdbs)))), maskIds)
+            .Effects[0].Properties[0];
+
     // ---- tests ----------------------------------------------------------------
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    public void AMaskParameterLeftAloneReadsItsDefault(int dephault)
+    {
+        // G1 Get More Incentive's three Strokes have no stored Path and a dephault of 1, and draw along Mask 1.
+        var path = StrokePath(tdbs: null, dephault, 1);
+
+        Assert.Equal(PropertyType.Mask, path.PropertyType);
+        Assert.Equal(new double[] { dephault }, path.Value);
+    }
+
+    [Fact]
+    public void AStoredMaskChoiceReadsAsTheIndexOfTheMaskItsIdNames()
+    {
+        // Ids are kept when masks are deleted or reordered: the second mask here has id 3.
+        var layer = Layer(EffectParade((Stroke, Sspc(Stroke, "Stroke", true, new Param($"{Stroke}-0001", MaskPard(1), MaskTdbs(3))))), 1, 3);
+
+        Assert.Equal(new uint[] { 1, 3 }, layer.Masks.Select(m => m.Id));
+        Assert.Equal(new double[] { 2 }, layer.Effects[0].Properties[0].Value);
+    }
+
+    [Fact]
+    public void AStoredValueWithNoMaskIdKeepsItsDefault()
+    {
+        // A tdbs After Effects writes for another reason (an expression, say) names no mask: the default stands.
+        Assert.Equal(new double[] { 1 }, StrokePath(List("tdbs", Block("tdb4", new byte[124]), Block("cdat", new byte[40])), 1, 1).Value);
+    }
+
+    [Fact]
+    public void AStoredNoneReadsAsZero()
+    {
+        Assert.Equal(new double[] { 0 }, StrokePath(MaskTdbs(0), 1, 1).Value);
+    }
+
+    [Fact]
+    public void AStoredIdNamingNoMaskOnTheLayerReadsAsNothing()
+    {
+        Assert.Null(StrokePath(MaskTdbs(7), 1, 1, 2).Value);
+    }
 
     [Fact]
     public void ReadsStoredValueAndFallsBackToThePardLastValue()
@@ -267,7 +346,8 @@ public class EffectValueTests
         Assert.Equal(new[] { 2.0 }, Decode(7, b => BinaryPrimitives.WriteUInt32BigEndian(b, 2)));
         Assert.Equal(new[] { 1650.0 }, Decode(10, b => BinaryPrimitives.WriteDoubleBigEndian(b, 1650)));
         Assert.Null(Decode(0, _ => { }));   // layer
-        Assert.Null(Decode(12, _ => { }));  // mask/path
+        Assert.Equal(new[] { 2.0 }, Decode(12, b => BinaryPrimitives.WriteInt32BigEndian(b[8..], 2))); // mask: dephault, not path_id
+        Assert.Equal(new[] { 0.0 }, Decode(12, b => BinaryPrimitives.WriteInt32BigEndian(b, 1)));
         Assert.Null(Decode(18, _ => { }));  // 3D point
         Assert.Null(AepProperty.DecodePardValue(new byte[20]));
     }
