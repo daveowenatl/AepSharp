@@ -303,6 +303,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 37,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -443,6 +458,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 35,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -583,6 +613,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 34,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -723,6 +768,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 32,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -863,6 +923,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 30,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -1003,6 +1078,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 29,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -1116,6 +1206,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 28,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -1256,6 +1361,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 27,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -1397,6 +1517,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 26,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -1537,6 +1672,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 25,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -1676,6 +1826,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 22,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -1816,6 +1981,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 21,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -1956,6 +2136,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 20,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -2096,6 +2291,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 18,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -2237,6 +2447,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 17,
             HasTrackMatte: false,
             IsTrackMatte: false,
@@ -2377,6 +2602,21 @@
             CompositionOutPoint: 60.0,
             UnclampedCompositionOutPoint: 60.0,
             TimeRemapEnabled: false,
+            TimeRemap: {
+              MatchName: ADBE Time Remapping,
+              Name: ADBE Time Remapping,
+              Label: ,
+              PropertyType: Custom,
+              Value: [
+                0.0
+              ],
+              IsAnimated: false,
+              Dimensions: 1,
+              IsSpatial: false,
+              ExpressionEnabled: false,
+              Enabled: true,
+              DimensionsSeparated: false
+            },
             Id: 24,
             HasTrackMatte: false,
             IsTrackMatte: false,
