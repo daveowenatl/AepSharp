@@ -79,6 +79,10 @@ public class AepProperty
     /// </summary>
     public uint? LayerReferenceId { get; internal set; }
 
+    // A mask parameter's stored choice, as the mask's id (tdli); resolved to an index into the layer's masks by
+    // AepLayer once its masks are read. Null where the parameter keeps its default.
+    internal uint? MaskReferenceId { get; set; }
+
     /// <summary>
     /// For a path property (a mask's <c>ADBE Mask Shape</c>, a shape group's <c>ADBE Vector Shape</c>):
     /// the static path, or null when the property holds none (an expression may build it; see
@@ -233,6 +237,7 @@ public class AepProperty
     // expression and layer reference) over the pard-derived fallback.
     private static void ApplyStoredValue(AepProperty parameter, RifxList tdbs)
     {
+        var pardValue = parameter.Value;
         var stored = ParseFromList(tdbs, parameter.MatchName);
         parameter.Value = stored.Value;
         parameter.KeyframeCount = stored.KeyframeCount;
@@ -241,6 +246,18 @@ public class AepProperty
         parameter.Keyframes = stored.Keyframes;
         parameter.Expression = stored.Expression;
         parameter.ExpressionEnabled = stored.ExpressionEnabled;
+
+        if (parameter.PropertyType == PropertyType.Mask)
+        {
+            // The mask's id is the reference (tdli, 0 for None, per py-aep); cdat holds only zeros. Without a tdli the
+            // parameter keeps its pard default.
+            parameter.Value = null;
+            var tdli = tdbs.FindByType("tdli")?.GetBytes();
+            if (tdli is { Length: >= 4 })
+                parameter.MaskReferenceId = BinaryPrimitives.ReadUInt32BigEndian(tdli);
+            else
+                parameter.Value = pardValue;
+        }
 
         if (parameter.PropertyType == PropertyType.LayerSelect)
         {
@@ -377,7 +394,9 @@ public class AepProperty
     //                      fractions of the layer size, so both are divided by 512
     //   7 popup            u32 at 56 (1-based option index)
     //  10 float slider     f64 at 56
-    // Other control types (layer, mask/path, group, 3D point, curves...) have no pard value.
+    //  12 mask             s32 at 64: PF_PathDef's dephault (path_id, reserved0, dephault), the 1-based index
+    //                      of the mask the popup starts on, 0 for None
+    // Other control types (layer, group, 3D point, curves...) have no pard value.
     internal static IReadOnlyList<double>? DecodePardValue(byte[] data)
     {
         if (data.Length < 16)
@@ -397,6 +416,7 @@ public class AepProperty
                 BinaryPrimitives.ReadInt32BigEndian(body[4..]) / 128.0 / 512.0,
             ],
             10 when body.Length >= 8 => [BinaryPrimitives.ReadDoubleBigEndian(body)],
+            12 when body.Length >= 12 => [BinaryPrimitives.ReadInt32BigEndian(body[8..])],
             _ => null,
         };
     }

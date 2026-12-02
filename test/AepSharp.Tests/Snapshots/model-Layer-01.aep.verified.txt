@@ -184,8 +184,12 @@
                     Name: Fill Mask,
                     Label: ,
                     Index: 1,
-                    PropertyType: 12,
+                    PropertyType: Mask,
+                    Value: [
+                      0.0
+                    ],
                     IsAnimated: false,
+                    Dimensions: 1,
                     IsSpatial: false,
                     ExpressionEnabled: false,
                     Enabled: true,

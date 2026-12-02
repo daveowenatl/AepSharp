@@ -73,6 +73,11 @@ public enum PropertyType : ushort
     Color = 0x05,
     TwoD = 0x06,
     Select = 0x07,
+    /// <summary>
+    /// A mask popup (SDK <c>PF_Param_PATH</c>), such as Stroke's Path: its <see cref="AepProperty.Value"/>
+    /// is the 1-based index of the layer mask it names, 0 for None.
+    /// </summary>
+    Mask = 0x0C,
     Group = 0x0D,
     Custom = 0x0F,
     ThreeD = 0x12
