@@ -32,6 +32,42 @@ public class AepItem
     public byte[] BackgroundColor { get; internal set; } = new byte[3];
     public List<AepLayer> CompositionLayers { get; internal set; } = new();
 
+    /// <summary>A composition's work area start in seconds (<c>cdta</c> 28/32); 0 for other items.</summary>
+    public double WorkAreaStart { get; internal set; }
+
+    /// <summary>
+    /// A composition's work area duration in seconds (<c>cdta</c> 36/40 hold its end; an end of
+    /// <c>0xFFFFFFFF</c> means the whole composition); 0 for other items.
+    /// </summary>
+    public double WorkAreaDuration { get; internal set; }
+
+    /// <summary>A composition's pixel aspect ratio, stored as an exact fraction (<c>cdta</c> 144/148: D1/DV NTSC is 10/11); 1 for other items.</summary>
+    public double PixelAspect { get; internal set; } = 1;
+
+    /// <summary>A composition's motion blur switch (<c>cdta</c> 139, bit 3), which gates its layers' motion blur.</summary>
+    public bool MotionBlurEnabled { get; internal set; }
+
+    /// <summary>A composition's motion blur shutter angle in degrees (<c>cdta</c> u32 at 172); null when not stored.</summary>
+    public double? ShutterAngle { get; internal set; }
+
+    /// <summary>A composition's motion blur shutter phase in degrees (<c>cdta</c> i32 at 180); null when not stored.</summary>
+    public double? ShutterPhase { get; internal set; }
+
+    /// <summary>The time a composition's timeline starts counting from, in seconds (<c>cdta</c> 164/168); 0 by default.</summary>
+    public double DisplayStartTime { get; internal set; }
+
+    /// <summary>
+    /// A composition's 3D renderer match name (<c>ADBE Escher</c> for Classic 3D, <c>ADBE Calder</c> for
+    /// Advanced 3D), from its <c>PRin/prin</c> record; null when the composition stores none.
+    /// </summary>
+    public string? Renderer { get; internal set; }
+
+    /// <summary>The renderer's display name (<c>Classic 3D</c>, <c>Advanced 3D</c>); null when the composition stores none.</summary>
+    public string? RendererName { get; internal set; }
+
+    /// <summary>A composition's markers in time order (times in composition time); empty for other items.</summary>
+    public IReadOnlyList<AepMarker> Markers { get; internal set; } = Array.Empty<AepMarker>();
+
     /// <summary>
     /// The properties a composition publishes to its Essential Graphics panel, in panel order;
     /// empty for compositions that publish none and for other item kinds. Read from the newest
@@ -173,6 +209,14 @@ public class AepItem
                     item.BackgroundColor = new[] { cdta[52], cdta[53], cdta[54] };
                     item.Width = BinaryPrimitives.ReadUInt16BigEndian(cdta.AsSpan(140));
                     item.Height = BinaryPrimitives.ReadUInt16BigEndian(cdta.AsSpan(142));
+                    ReadCompositionSettings(item, cdta, fpsDividend);
+                    if (itemHead.SublistFind("SecL") is { } secl)
+                        item.Markers = AepMarker.FromHolder(secl, fpsDividend);
+                    if (itemHead.SublistFind("PRin")?.FindByType("prin")?.GetBytes() is { Length: >= 84 } prin)
+                    {
+                        item.Renderer = NullTerminatedUtf8(prin.AsSpan(4, 32));
+                        item.RendererName = NullTerminatedUtf8(prin.AsSpan(52, 32));
+                    }
 
                     var essential = itemHead.SublistFind("CIF3") ?? itemHead.SublistFind("CIF2") ?? itemHead.SublistFind("CIFO");
                     if (essential is not null)
@@ -199,6 +243,38 @@ public class AepItem
     // The alas payload is a UTF-8 JSON record in current After Effects versions, e.g.
     // {"ascendcount_base":2,"ascendcount_target":3,"fullpath":"/Users/x/CTA.png",
     //  "platform":2,"target_is_folder":false}. Layout per py-aep (MIT).
+    // cdta past the size fields, per EffectCraft's aep-format.md §3.2 (each verified against After
+    // Effects' read-back): work area start and end as num/den pairs at 28/32 and 36/40 (end 0xFFFFFFFF
+    // for the whole composition), motion blur bit 3 of 139, pixel aspect num/den at 144/148, display
+    // start num/den at 164/168, shutter angle u32 at 172 and phase i32 at 180 (degrees). Shorter
+    // (older or synthetic) cdta blocks keep the defaults.
+    private static void ReadCompositionSettings(AepItem item, byte[] cdta, uint timeBase)
+    {
+        static double Seconds(uint value, uint denominator, uint fallback) =>
+            (double)value / (denominator != 0 ? denominator : fallback != 0 ? fallback : 1);
+        uint U32(int offset) => BinaryPrimitives.ReadUInt32BigEndian(cdta.AsSpan(offset));
+
+        if (cdta.Length >= 44)
+        {
+            item.WorkAreaStart = Seconds(U32(28), U32(32), timeBase);
+            var end = U32(36);
+            item.WorkAreaDuration = end == uint.MaxValue
+                ? item.DurationSeconds - item.WorkAreaStart
+                : Seconds(end, U32(40), timeBase) - item.WorkAreaStart;
+        }
+        if (cdta.Length >= 140)
+            item.MotionBlurEnabled = (cdta[139] & 0x08) != 0;
+        if (cdta.Length >= 152 && U32(148) != 0)
+            item.PixelAspect = (double)U32(144) / U32(148);
+        if (cdta.Length >= 172)
+            item.DisplayStartTime = Seconds(U32(164), U32(168), timeBase);
+        if (cdta.Length >= 184)
+        {
+            item.ShutterAngle = U32(172);
+            item.ShutterPhase = BinaryPrimitives.ReadInt32BigEndian(cdta.AsSpan(180));
+        }
+    }
+
     private static string? ReadSourcePath(RifxList pinList)
     {
         var alas = pinList.SublistFind("Als2")?.FindByType("alas");

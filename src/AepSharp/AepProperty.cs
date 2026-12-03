@@ -99,6 +99,41 @@ public class AepProperty
     public IReadOnlyList<double>? ValueAtTime(double layerTime) =>
         Keyframes.Count == 0 ? Value : KeyframeInterpolator.Interpolate(layerTime, Keyframes, IsSpatial);
 
+    /// <summary>
+    /// For a path property: the path at <paramref name="layerTime"/> seconds of layer time. Between two
+    /// keys every point moves by the same eased progress (hold, linear or Bezier with the keys' temporal
+    /// ease), blended in the absolute coordinates the paths' bounds are in; the result's
+    /// <see cref="AepPath.Bounds"/> is the unit box, so its points are those coordinates. Returns the static
+    /// <see cref="Path"/> when the property has no keys, and null when the keys' paths differ in vertex count.
+    /// </summary>
+    public AepPath? PathAtTime(double layerTime)
+    {
+        var keys = Keyframes;
+        if (keys.Count == 0 || keys.Any(k => k.Path is null))
+            return Path;
+        if (keys.Count == 1 || layerTime <= keys[0].Time)
+            return keys[0].Path;
+        if (layerTime >= keys[^1].Time)
+            return keys[^1].Path;
+
+        var i = 0;
+        while (keys[i + 1].Time < layerTime)
+            i++;
+        var (a, b) = (keys[i], keys[i + 1]);
+        static AepKeyframe Scalar(AepKeyframe k, double value) => new()
+        {
+            TimeUnits = k.TimeUnits,
+            TimeBase = k.TimeBase,
+            InInterpolation = k.InInterpolation,
+            OutInterpolation = k.OutInterpolation,
+            InEase = k.InEase,
+            OutEase = k.OutEase,
+            Value = [value],
+        };
+        var progress = KeyframeInterpolator.Interpolate(layerTime, [Scalar(a, 0), Scalar(b, 1)], isSpatial: false)?[0] ?? 0;
+        return AepPath.Blend(a.Path!, b.Path!, progress);
+    }
+
     /// <param name="effectDefinitions">
     /// Project-level effect parameter definitions (the <c>EfdG</c> list), used when an
     /// effect instance omits its own <c>parT</c>. Null outside a project parse.
@@ -165,13 +200,15 @@ public class AepProperty
         // static vertices as a shap.
         if (propHead.Identifier == "om-s")
         {
+            var shapes = propHead.SublistFind("omks")?.SublistFilter("shap").Select(AepPath.Decode).ToList() ?? [];
+            prop.Path = shapes.FirstOrDefault();
             if (propHead.SublistFind("tdbs") is { } pathTdbs)
             {
                 DecodeValueMetadata(prop, pathTdbs);
                 prop.KeyframeCount = DecodeKeyframeCount(pathTdbs);
+                if (prop.KeyframeCount > 0)
+                    prop.Keyframes = KeyframeDecoder.DecodePath(pathTdbs, shapes);
             }
-            if (propHead.SublistFind("omks")?.SublistFind("shap") is { } shap)
-                prop.Path = AepPath.Decode(shap);
         }
 
         // Handle effect sub-properties (sspc identifier)

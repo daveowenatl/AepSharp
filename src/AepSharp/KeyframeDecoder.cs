@@ -72,6 +72,43 @@ internal static class KeyframeDecoder
         return keyframes;
     }
 
+    /// <summary>
+    /// Keys of a path property: 64-byte records holding the common header and one ease (in speed, in
+    /// influence, out speed, out influence as f64s at 24..55), paired in order with the property's
+    /// <c>shap</c> shapes, one per key (EffectCraft's aep-format.md §3.5/§3.8, cases 093, 599, 700).
+    /// </summary>
+    internal static IReadOnlyList<AepKeyframe> DecodePath(RifxList tdbs, IReadOnlyList<AepPath?> shapes)
+    {
+        var timeScale = TimeScale(tdbs.FindByType("tdb4")?.GetBytes());
+        var list = tdbs.SublistFind("list");
+        var lhd3 = list?.FindByType("lhd3")?.GetBytes();
+        var ldat = list?.FindByType("ldat")?.GetBytes();
+        if (lhd3 is null || lhd3.Length < 20 || ldat is null)
+            return Array.Empty<AepKeyframe>();
+
+        var count = BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(10));
+        var itemSize = BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(18));
+        if (count == 0 || itemSize < HeaderSize)
+            return Array.Empty<AepKeyframe>();
+
+        var available = Math.Min((int)count, ldat.Length / itemSize);
+        var keyframes = new List<AepKeyframe>(available);
+        for (var i = 0; i < available; i++)
+        {
+            var item = ldat.AsSpan(i * itemSize, itemSize);
+            var keyframe = DecodeItem(item, dimensions: 0, spatialRecord: false, isSpatial: false);
+            keyframe.TimeBase = timeScale;
+            if (item.Length >= 56)
+            {
+                keyframe.InEase = [Ease(ReadDouble(item[24..], 0), ReadDouble(item[24..], 1))];
+                keyframe.OutEase = [Ease(ReadDouble(item[24..], 2), ReadDouble(item[24..], 3))];
+            }
+            keyframe.Path = i < shapes.Count ? shapes[i] : null;
+            keyframes.Add(keyframe);
+        }
+        return keyframes;
+    }
+
     private static AepKeyframe DecodeItem(ReadOnlySpan<byte> item, int dimensions, bool spatialRecord, bool isSpatial)
     {
         var temporalFlags = item[7];

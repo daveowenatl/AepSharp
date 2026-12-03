@@ -61,6 +61,12 @@ public sealed class AepKeyframe
     /// <summary>Timeline label colour index.</summary>
     public int Label { get; internal set; }
 
+    /// <summary>
+    /// For a keyed path (a mask's shape, a shape layer's Path): the path at this keyframe. Null for
+    /// other properties. See <see cref="AepProperty.PathAtTime"/> for the path between keys.
+    /// </summary>
+    public AepPath? Path { get; internal set; }
+
     private const uint SyntheticTimeBase = 1_000_000;
 
     /// <summary>

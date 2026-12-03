@@ -311,10 +311,20 @@
                 },
                 IsBoxText: false
               }
-            ]
+            ],
+            WorkAreaDuration: 31.0,
+            PixelAspect: 1.0,
+            MotionBlurEnabled: false,
+            ShutterAngle: 180.0,
+            ShutterPhase: -90.0,
+            DisplayStartTime: 1.5714285714285714,
+            Renderer: ADBE Escher,
+            RendererName: Classic 3D
           }
         ],
-        BackgroundColor: AAAA
+        BackgroundColor: AAAA,
+        PixelAspect: 1.0,
+        MotionBlurEnabled: false
       },
       {
         Name: Folder 02,
@@ -328,10 +338,20 @@
             Height: 639,
             Framerate: 29.97,
             DurationSeconds: 71.338004671338,
-            BackgroundColor: kc5V
+            BackgroundColor: kc5V,
+            WorkAreaDuration: 71.338004671338,
+            PixelAspect: 0.9090909090909091,
+            MotionBlurEnabled: false,
+            ShutterAngle: 180.0,
+            ShutterPhase: -90.0,
+            DisplayStartTime: 3.33667000333667,
+            Renderer: ADBE Escher,
+            RendererName: Classic 3D
           }
         ],
-        BackgroundColor: AAAA
+        BackgroundColor: AAAA,
+        PixelAspect: 1.0,
+        MotionBlurEnabled: false
       },
       {
         Name: Footage,
@@ -349,7 +369,9 @@
               0.0,
               1.0
             ],
-            BackgroundColor: AAAA
+            BackgroundColor: AAAA,
+            PixelAspect: 1.0,
+            MotionBlurEnabled: false
           },
           {
             Name: Green Solid,
@@ -363,7 +385,9 @@
               1.0,
               0.0
             ],
-            BackgroundColor: AAAA
+            BackgroundColor: AAAA,
+            PixelAspect: 1.0,
+            MotionBlurEnabled: false
           },
           {
             Name: Missing Footage,
@@ -374,7 +398,9 @@
             Framerate: 123.45669555664062,
             DurationSeconds: 127.0,
             FootageType: Placeholder,
-            BackgroundColor: AAAA
+            BackgroundColor: AAAA,
+            PixelAspect: 1.0,
+            MotionBlurEnabled: false
           },
           {
             Name: Red Solid,
@@ -388,10 +414,14 @@
               0.0,
               0.0
             ],
-            BackgroundColor: AAAA
+            BackgroundColor: AAAA,
+            PixelAspect: 1.0,
+            MotionBlurEnabled: false
           }
         ],
-        BackgroundColor: AAAA
+        BackgroundColor: AAAA,
+        PixelAspect: 1.0,
+        MotionBlurEnabled: false
       },
       {
         Name: Solids,
@@ -409,12 +439,18 @@
               1.0,
               1.0
             ],
-            BackgroundColor: AAAA
+            BackgroundColor: AAAA,
+            PixelAspect: 1.0,
+            MotionBlurEnabled: false
           }
         ],
-        BackgroundColor: AAAA
+        BackgroundColor: AAAA,
+        PixelAspect: 1.0,
+        MotionBlurEnabled: false
       }
     ],
-    BackgroundColor: AAAA
+    BackgroundColor: AAAA,
+    PixelAspect: 1.0,
+    MotionBlurEnabled: false
   }
 }

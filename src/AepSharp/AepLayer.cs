@@ -252,6 +252,30 @@ public class AepLayer
         }
     }
 
+    /// <summary>A light layer's kind; null for other layers.</summary>
+    public LightType? LightType { get; internal set; }
+
+    /// <summary>
+    /// A camera layer's <c>ADBE Camera Options Group</c> (Zoom, Depth of Field, Focus Distance, Aperture,
+    /// Blur Level, in plain pixels and numbers); null for other layers. A property left at its default is
+    /// not stored: Zoom 2666.67 for the 50 mm preset, Depth of Field off, Aperture 25.31, Blur Level 100.
+    /// </summary>
+    public AepProperty? CameraOptions { get; internal set; }
+
+    /// <summary>
+    /// A light layer's <c>ADBE Light Options Group</c> (Intensity in percent, Color as ARGB 0–255, Cone
+    /// Angle, Cone Feather, Casts Shadows); null for other layers. A property left at its default is not
+    /// stored: Intensity 100, white, Cone Angle 90, Cone Feather 50.
+    /// </summary>
+    public AepProperty? LightOptions { get; internal set; }
+
+    /// <summary>Finds a camera or light option by match name (e.g. <c>ADBE Camera Zoom</c>, <c>ADBE Light Intensity</c>).</summary>
+    public AepProperty? FindOption(string matchName) =>
+        (CameraOptions ?? LightOptions)?.Properties.FirstOrDefault(p => p.MatchName == matchName);
+
+    /// <summary>The layer's markers in time order; times are layer time (see <see cref="ToCompositionTime"/>).</summary>
+    public IReadOnlyList<AepMarker> Markers { get; internal set; } = Array.Empty<AepMarker>();
+
     /// <summary>Finds a property in the Transform group by match name.</summary>
     public AepProperty? FindTransformProperty(string matchName) =>
         Transform?.Properties.FirstOrDefault(p => p.MatchName == matchName);
@@ -400,6 +424,13 @@ public class AepLayer
         }
         ResolveMasks(layer.Effects);
 
+        layer.Markers = AepMarker.FromHolder(layerHead, timeBase);
+
+        if (rootTDGP.TryGetValue("ADBE Camera Options Group", out var cameraTDGP))
+            layer.CameraOptions = AepProperty.ParseFromList(cameraTDGP, "ADBE Camera Options Group");
+        if (rootTDGP.TryGetValue("ADBE Light Options Group", out var lightTDGP))
+            layer.LightOptions = AepProperty.ParseFromList(lightTDGP, "ADBE Light Options Group");
+
         if (rootTDGP.TryGetValue("ADBE Time Remapping", out var timeRemapTDBS))
         {
             layer.TimeRemap = AepProperty.ParseFromList(timeRemapTDBS, "ADBE Time Remapping");
@@ -423,7 +454,9 @@ public class AepLayer
 
         if (timeBase != 0)
         {
-            foreach (var root in layer.Effects.Append(layer.Transform).Append(layer.Text).Append(layer.Contents).Append(layer.TimeRemap))
+            foreach (var root in layer.Effects.Append(layer.Transform).Append(layer.Text).Append(layer.Contents).Append(layer.TimeRemap)
+                         .Append(layer.CameraOptions).Append(layer.LightOptions)
+                         .Concat(layer.Masks.Select(m => m.Shape)))
                 AssignTimeBase(root, timeBase);
         }
 
@@ -458,6 +491,9 @@ public class AepLayer
             var parent = BinaryPrimitives.ReadUInt32BigEndian(ldta.AsSpan(132));
             layer.ParentLayerId = parent == 0 ? null : parent;
         }
+        if (ldta.Length >= 140 && layer.LayerType == AepSharp.LayerType.Light
+            && BinaryPrimitives.ReadUInt32BigEndian(ldta.AsSpan(136)) is var light and <= (uint)AepSharp.LightType.Ambient)
+            layer.LightType = (AepSharp.LightType)light;
         if (ldta.Length >= 164)
         {
             var matte = BinaryPrimitives.ReadUInt32BigEndian(ldta.AsSpan(160));

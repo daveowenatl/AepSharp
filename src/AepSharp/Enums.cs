@@ -45,6 +45,15 @@ public enum LayerType : byte
     ParametricMesh = 7,
 }
 
+/// <summary>A light layer's kind (<c>ldta</c> u32 at 136, per EffectCraft's aep-format.md §3.12).</summary>
+public enum LightType
+{
+    Parallel = 0,
+    Spot = 1,
+    Point = 2,
+    Ambient = 3,
+}
+
 public enum LayerQuality : ushort
 {
     Wireframe = 0x0000,

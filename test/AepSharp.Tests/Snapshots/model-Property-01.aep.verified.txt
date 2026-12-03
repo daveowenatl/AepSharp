@@ -593,7 +593,14 @@
             TextJustification: Center,
             IsBoxText: false
           }
-        ]
+        ],
+        WorkAreaDuration: 60.0,
+        PixelAspect: 1.0,
+        MotionBlurEnabled: false,
+        ShutterAngle: 180.0,
+        ShutterPhase: -90.0,
+        Renderer: ADBE Escher,
+        RendererName: Classic 3D
       },
       {
         Name: Solids,
@@ -611,12 +618,18 @@
               1.0,
               1.0
             ],
-            BackgroundColor: AAAA
+            BackgroundColor: AAAA,
+            PixelAspect: 1.0,
+            MotionBlurEnabled: false
           }
         ],
-        BackgroundColor: AAAA
+        BackgroundColor: AAAA,
+        PixelAspect: 1.0,
+        MotionBlurEnabled: false
       }
     ],
-    BackgroundColor: AAAA
+    BackgroundColor: AAAA,
+    PixelAspect: 1.0,
+    MotionBlurEnabled: false
   }
 }
