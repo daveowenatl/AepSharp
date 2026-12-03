@@ -43,9 +43,9 @@ public class AepProperty
     public bool IsSpatial { get; internal set; }
 
     /// <summary>
-    /// Decoded keyframes in time order. Empty for static properties. Keyframes whose
-    /// kind has no numeric value (markers, colours, shapes) have a null
-    /// <see cref="AepKeyframe.Value"/>.
+    /// Decoded keyframes in time order. Empty for static properties. Colour keyframes
+    /// carry ARGB 0–255; keyframes whose kind has no numeric value (markers, shapes)
+    /// have a null <see cref="AepKeyframe.Value"/>.
     /// </summary>
     public IReadOnlyList<AepKeyframe> Keyframes { get; internal set; } = Array.Empty<AepKeyframe>();
 
@@ -188,6 +188,11 @@ public class AepProperty
             var tdgpBlock = propHead.SublistFind("tdgp");
             if (tdgpBlock != null)
             {
+                // The fx switch is the value group's flags (sspc/tdgp/tdsb: 1 on, 0 switched off in
+                // the Effect Controls), per EffectCraft's aep-format.md §3.7, verified on fx-switch.aep.
+                if (tdgpBlock.FindByType("tdsb")?.GetBytes() is { Length: >= 4 } fxFlags)
+                    prop.Enabled = (fxFlags[3] & 1) != 0;
+
                 var tdsnBlock = tdgpBlock.FindByType("tdsn");
                 if (tdsnBlock != null)
                 {
@@ -206,8 +211,9 @@ public class AepProperty
             // instances of an effect type; the definitions then come from the project's
             // EfdG list (or an earlier instance), as py-aep resolves them.
             var parTList = propHead.SublistMerge("parT");
+            var borrowed = false;
             if (effectDefinitions is not null)
-                parTList = effectDefinitions.Resolve(matchName, parTList);
+                parTList = effectDefinitions.Resolve(matchName, parTList, out borrowed);
 
             // Current parameter values live in the effect's tdgp as tdbs lists keyed by
             // parameter match name; a parameter left untouched has no tdbs and keeps the
@@ -226,6 +232,10 @@ public class AepProperty
                 subProp.Index = (uint)idx;
                 if (valueLists.TryGetValue(subMatchNames[idx], out var valueList) && valueList.Identifier == "tdbs")
                     ApplyStoredValue(subProp, valueList);
+                else if (borrowed && subProp.PropertyType == PropertyType.Select)
+                    // Choosing a popup item overwrites pard@56, so another instance's copy holds that
+                    // instance's choice, not this one's default (EffectCraft's aep-format.md §3.7).
+                    subProp.Value = null;
                 prop.Properties.Add(subProp);
             }
         }

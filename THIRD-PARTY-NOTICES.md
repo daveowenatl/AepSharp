@@ -26,6 +26,16 @@ py-aep's keyframe interpolation, which AepSharp ports, is itself ported from
 
 Copyright (c) 2015 Bodymovin
 
+## storytold/effectcraft
+
+Format knowledge from <https://github.com/storytold/effectcraft> (MIT OR Apache-2.0; used here
+under MIT): the keyframe label bits, per-property key time scale, spatial record template,
+anchor point ease units, bezier point order, effect switch, conformed footage rate and
+borrowed popup defaults. The optional test corpus <https://github.com/storytold/effectcraft-corpus>
+is fetched by `scripts/fetch-corpus.ps1`, not redistributed.
+
+Copyright (c) 2026 ArtCraft Team and the EffectCraft contributors
+
 ## MIT License (applies to each notice above)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

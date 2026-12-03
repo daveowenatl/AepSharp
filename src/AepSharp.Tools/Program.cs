@@ -418,7 +418,7 @@ internal sealed class SceneCommand : Command<SceneSettings>
             var first = Math.Max(0, (int)Math.Ceiling(layer.CompositionInPoint * composition.Framerate - 1e-6));
             var last = (int)Math.Floor(Math.Min(layer.CompositionOutPoint, composition.DurationSeconds) * composition.Framerate - 1e-6);
             for (var frame = first; frame <= last; frame++)
-                frames.Add(new { Frame = frame, Value = property.ValueAtTime(frame / composition.Framerate - layer.StartTime) });
+                frames.Add(new { Frame = frame, Value = property.ValueAtTime(layer.ToLayerTime(frame / composition.Framerate)) });
         }
 
         return new
@@ -428,7 +428,7 @@ internal sealed class SceneCommand : Command<SceneSettings>
             Expression = property.ExpressionEnabled ? property.Expression : null,
             Keyframes = property.Keyframes.Select(k => new
             {
-                Time = k.Time + layer.StartTime,
+                Time = layer.ToCompositionTime(k.Time),
                 k.Value,
                 In = k.InInterpolation.ToString(),
                 Out = k.OutInterpolation.ToString(),

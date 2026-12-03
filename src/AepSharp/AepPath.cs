@@ -3,7 +3,10 @@ using AepSharp.Rifx;
 
 namespace AepSharp;
 
-/// <summary>A point of a path, in the path's normalized bounds (0–1 across <see cref="AepPath.Bounds"/>).</summary>
+/// <summary>
+/// A point of a path in the path's normalized bounds (0–1 across <see cref="AepPath.Bounds"/>), or,
+/// for a tangent, an offset from its vertex in those same normalized units.
+/// </summary>
 public readonly record struct AepPathPoint(double X, double Y);
 
 /// <summary>The bounds a path's points are normalized to, as the file stores them (four floats after the header flags).</summary>
@@ -15,17 +18,31 @@ public readonly record struct AepPathBounds(double Left, double Top, double Righ
 /// </summary>
 /// <remarks>
 /// Layout observed on masks and shape paths written by After Effects 2026: bit 3 of the header's
-/// fourth byte is set for an open path; the bounds are four big-endian f32s at offset 4; each vertex
-/// is three (x, y) f32 pairs, read here as incoming tangent, vertex, outgoing tangent, all in the
-/// normalized bounds. A path with no static vertices (an expression builds it, or it was never
-/// drawn) has an empty <see cref="Vertices"/>.
+/// fourth byte is set for an open path; the bounds are four big-endian f32s at offset 4; the point
+/// table is (x, y) f32 pairs in the normalized bounds, three per vertex: vertex i, the out handle of
+/// vertex i, then the in handle of vertex i + 1, so the last record is vertex 0's in handle (per
+/// EffectCraft's aep-format.md §3.8, verified against After Effects' read-back of an ellipse mask).
+/// A path with no static vertices (an expression builds it, or it was never drawn) has an empty
+/// <see cref="Vertices"/>.
 /// </remarks>
 public sealed class AepPath
 {
     public bool Closed { get; internal set; }
     public AepPathBounds Bounds { get; internal set; }
+
+    /// <summary>The vertices, in the normalized bounds.</summary>
     public IReadOnlyList<AepPathPoint> Vertices { get; internal set; } = Array.Empty<AepPathPoint>();
+
+    /// <summary>
+    /// Each vertex's incoming handle as an offset from the vertex (After Effects' <c>inTangents</c>),
+    /// in normalized units; zero for a sharp corner.
+    /// </summary>
     public IReadOnlyList<AepPathPoint> InTangents { get; internal set; } = Array.Empty<AepPathPoint>();
+
+    /// <summary>
+    /// Each vertex's outgoing handle as an offset from the vertex (After Effects' <c>outTangents</c>),
+    /// in normalized units; zero for a sharp corner.
+    /// </summary>
     public IReadOnlyList<AepPathPoint> OutTangents { get; internal set; } = Array.Empty<AepPathPoint>();
 
     private const int PointSize = 8;
@@ -57,20 +74,27 @@ public sealed class AepPath
             return path;
 
         var points = Math.Min((int)count, ldat.Length / itemSize);
-        var vertices = new List<AepPathPoint>();
-        var ins = new List<AepPathPoint>();
-        var outs = new List<AepPathPoint>();
-        for (var i = 0; i + PointsPerVertex <= points; i += PointsPerVertex)
+        var n = points / PointsPerVertex;
+        if (n == 0)
+            return path;
+
+        var vertices = new AepPathPoint[n];
+        var outHandles = new AepPathPoint[n];
+        var inHandles = new AepPathPoint[n];
+        for (var i = 0; i < n; i++)
         {
-            ins.Add(Point(ldat, i * itemSize));
-            vertices.Add(Point(ldat, (i + 1) * itemSize));
-            outs.Add(Point(ldat, (i + 2) * itemSize));
+            var record = i * PointsPerVertex;
+            vertices[i] = Point(ldat, record * itemSize);
+            outHandles[i] = Point(ldat, (record + 1) * itemSize);
+            inHandles[(i + 1) % n] = Point(ldat, (record + 2) * itemSize);
         }
         path.Vertices = vertices;
-        path.InTangents = ins;
-        path.OutTangents = outs;
+        path.InTangents = vertices.Select((v, i) => Offset(inHandles[i], v)).ToArray();
+        path.OutTangents = vertices.Select((v, i) => Offset(outHandles[i], v)).ToArray();
         return path;
     }
+
+    private static AepPathPoint Offset(AepPathPoint handle, AepPathPoint vertex) => new(handle.X - vertex.X, handle.Y - vertex.Y);
 
     private static AepPathPoint Point(byte[] ldat, int offset) =>
         new(BinaryPrimitives.ReadSingleBigEndian(ldat.AsSpan(offset)), BinaryPrimitives.ReadSingleBigEndian(ldat.AsSpan(offset + 4)));

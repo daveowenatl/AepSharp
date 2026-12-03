@@ -38,6 +38,17 @@ dotnet build
 dotnet test
 ```
 
+Some tests check against projects saved by After Effects from the
+[EffectCraft corpus](https://github.com/storytold/effectcraft-corpus). It isn't committed here.
+Fetch it at its pinned commit (every file is checked against a SHA-256 kept in this repo), then
+point `AEPSHARP_CORPUS` at it; without it those tests skip:
+
+```powershell
+./scripts/fetch-corpus.ps1
+$env:AEPSHARP_CORPUS = (Resolve-Path ../effectcraft-corpus/aep)
+dotnet test
+```
+
 ## Credits
 
 AepSharp started as a port of [boltframe/aftereffects-aep-parser](https://github.com/boltframe/aftereffects-aep-parser)
@@ -47,6 +58,11 @@ research notes and a Kaitai definition.
 The record layouts for keyframes, layers (`ldta`), effect parameters (`pard`), footage aliases and
 text layout come from [py-aep](https://github.com/forticheprod/py-aep) (MIT), and so does keyframe
 interpolation. py-aep ported its interpolation from [lottie-web](https://github.com/airbnb/lottie-web) (MIT).
+
+Corrections to keyframe labels, stretched-layer key times, colour keyframes, mask and shape path
+order, the effect switch and conformed footage come from the format notes of
+[EffectCraft](https://github.com/storytold/effectcraft) (MIT OR Apache-2.0), and the tests check
+them against its corpus.
 
 ## License
 
