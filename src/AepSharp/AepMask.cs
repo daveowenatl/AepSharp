@@ -29,7 +29,7 @@ public sealed class AepMask
 {
     public string Name { get; internal set; } = "";
 
-    public AepMaskMode Mode { get; internal set; }
+    public AepMaskMode Mode { get; internal set; } = AepMaskMode.Unknown;
 
     /// <summary>The raw mode code from <c>mkif</c>, kept for modes this library doesn't name.</summary>
     public uint ModeCode { get; internal set; }

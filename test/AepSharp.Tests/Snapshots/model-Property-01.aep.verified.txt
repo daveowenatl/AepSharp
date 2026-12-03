@@ -631,5 +631,13 @@
     BackgroundColor: AAAA,
     PixelAspect: 1.0,
     MotionBlurEnabled: false
+  },
+  FileVersion: {
+    Word: 191925834,
+    IsKnownLayout: false
+  },
+  SavedByVersion: {
+    Word: 191925834,
+    IsKnownLayout: false
   }
 }

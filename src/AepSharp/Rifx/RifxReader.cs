@@ -23,6 +23,9 @@ internal static class RifxReader
     /// <summary>Deepest LIST nesting accepted. The deepest test project (a shape layer) nests 13 levels.</summary>
     internal const int MaxDepth = 64;
 
+    /// <summary>Most bytes kept after the container (After Effects writes a few-KB XMP packet there).</summary>
+    internal const int MaxTrailingBytes = 16 << 20;
+
     private const int HeaderSize = 8;
 
     // Larger payloads on a stream that cannot report its length are read in pieces of this size,
@@ -40,15 +43,27 @@ internal static class RifxReader
 
         ReadExact(stream, b4, ref pos);
         var fileSize = BinaryPrimitives.ReadUInt32BigEndian(b4);
+        if (fileSize < 4)
+            throw new InvalidDataException($"RIFX container declares {fileSize} bytes, fewer than its form type");
         var root = ReadList(stream, fileSize, depth: 0, ref pos);
-
-        // Whatever follows the container (the XMP packet) is kept for a byte-exact write back. Only bytes
-        // that are actually there are buffered.
-        using var trailing = new MemoryStream();
-        stream.CopyTo(trailing);
-        if (trailing.Length > 0)
-            root.TrailingBytes = trailing.ToArray();
+        root.TrailingBytes = ReadTrailer(stream);
         return root;
+    }
+
+    // Whatever follows the container (the XMP packet) is kept for a byte-exact write back. The stream is
+    // read to its end; more than MaxTrailingBytes is refused rather than buffered.
+    private static byte[]? ReadTrailer(Stream stream)
+    {
+        using var trailing = new MemoryStream();
+        var buffer = new byte[81920];
+        int n;
+        while ((n = stream.Read(buffer)) > 0)
+        {
+            if (trailing.Length + n > MaxTrailingBytes)
+                throw new InvalidDataException($"More than {MaxTrailingBytes} bytes follow the RIFX container");
+            trailing.Write(buffer, 0, n);
+        }
+        return trailing.Length > 0 ? trailing.ToArray() : null;
     }
 
     private static RifxList ReadList(Stream stream, long limit, int depth, ref long pos)
@@ -105,9 +120,17 @@ internal static class RifxReader
         bytesRead += ReadExact(stream, b4, ref pos);
         block.Size = BinaryPrimitives.ReadUInt32BigEndian(b4);
 
+        // Kept raw (header and the bytes that follow) and written back verbatim: a chunk larger than its
+        // list's remainder takes that remainder; a LIST too short to hold its own id takes its declared
+        // body and pad, since reading it as a list would run past its end into its siblings.
+        long rawLength = -1;
         if (block.Size > limit - bytesRead)
+            rawLength = limit - bytesRead;
+        else if (block.Type == "LIST" && block.Size < 4)
+            rawLength = Math.Min(block.Size + block.Size % 2, limit - bytesRead);
+        if (rawLength >= 0)
         {
-            var rest = ReadBytes(stream, limit - bytesRead, ref pos);
+            var rest = ReadBytes(stream, rawLength, ref pos);
             bytesRead += rest.Length;
             var combined = new byte[HeaderSize + rest.Length];
             Encoding.Latin1.GetBytes(block.Type).CopyTo(combined, 0);
@@ -116,6 +139,8 @@ internal static class RifxReader
             block.Type = "ANON";
             block.Data = combined;
             block.IsAnomalous = true;
+            // A short LIST with an odd size that ends its list has no pad; the writer adds one if a sibling follows.
+            block.MissingPad = block.Size < 4 && block.Size % 2 != 0 && rest.Length == block.Size;
             return (block, bytesRead);
         }
 

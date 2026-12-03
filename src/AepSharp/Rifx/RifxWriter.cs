@@ -34,6 +34,20 @@ internal static class RifxWriter
         }
     }
 
+    /// <summary>A run of chunks as bytes, with pad bytes (the body of a chunk that nests chunks, e.g. <c>tdsn</c>).</summary>
+    internal static byte[] ChunkBytes(IEnumerable<RifxBlock> blocks)
+    {
+        using var buffer = new MemoryStream();
+        WriteBlocks(buffer, blocks.ToList(), depth: 0);
+        return buffer.ToArray();
+    }
+
+    private static void WriteBlocks(MemoryStream buffer, List<RifxBlock> blocks, int depth)
+    {
+        for (var i = 0; i < blocks.Count; i++)
+            WriteBlock(buffer, blocks[i], depth, isLast: i == blocks.Count - 1);
+    }
+
     // A u32 size, then the list's identifier and body; the size is patched once the body is written.
     private static void WriteSizedList(MemoryStream buffer, RifxList list, int depth)
     {
@@ -45,20 +59,20 @@ internal static class RifxWriter
         if (list.RawPayload is { } raw)
             buffer.Write(raw);
         else
-        {
-            foreach (var block in list.Blocks)
-                WriteBlock(buffer, block, depth);
-        }
+            WriteBlocks(buffer, list.Blocks, depth);
         PatchSize(buffer, sizeAt);
     }
 
-    private static void WriteBlock(MemoryStream buffer, RifxBlock block, int depth)
+    private static void WriteBlock(MemoryStream buffer, RifxBlock block, int depth, bool isLast)
     {
         if (block.IsAnomalous)
         {
             // Raw bytes as read (an oversized chunk's header and the rest of its list, or a tail too
-            // short for a header): written verbatim.
+            // short for a header, or a LIST too short for its id): written verbatim, plus the pad a short
+            // LIST was missing once a sibling follows it.
             buffer.Write(block.GetBytes());
+            if (block.MissingPad && !isLast)
+                buffer.WriteByte(0);
             return;
         }
 
@@ -80,7 +94,9 @@ internal static class RifxWriter
             bodySize = data.Length;
         }
 
-        if (bodySize % 2 != 0 && !block.MissingPad)
+        // A pad that was missing stays missing only while the chunk still ends its list: with a sibling
+        // after it, the reader would take the sibling's first byte as the pad.
+        if (bodySize % 2 != 0 && !(block.MissingPad && isLast))
             buffer.WriteByte(block.PadByte ?? 0);
     }
 

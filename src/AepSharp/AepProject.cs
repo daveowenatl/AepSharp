@@ -17,9 +17,24 @@ public class AepProject
         return FromStream(stream);
     }
 
+    /// <summary>
+    /// The version of After Effects the file is written for (<c>head</c> bytes 4 to 7): the saving version, or
+    /// the older one a "Save a Copy As" targeted. Null when the file has no <c>head</c>.
+    /// </summary>
+    public AeVersion? FileVersion { get; internal set; }
+
+    /// <summary>The version of After Effects that wrote the file (<c>svap</c>); a down-saved copy keeps the writer's. Null when absent.</summary>
+    public AeVersion? SavedByVersion { get; internal set; }
+
+    /// <summary>
+    /// Reads a project from an <c>.aep</c> or an <c>.aepx</c> stream; the form is told from its first bytes.
+    /// The stream is read to its end (an <c>.aep</c>'s trailing XMP packet is kept, up to 16 MiB), so its
+    /// position afterwards is unspecified. Malformed input throws <see cref="InvalidDataException"/> or
+    /// <see cref="EndOfStreamException"/>.
+    /// </summary>
     public static AepProject FromStream(Stream stream)
     {
-        var root = RifxReader.FromStream(stream);
+        var root = ReadTree(stream);
         try
         {
             return Parse(root);
@@ -34,12 +49,61 @@ public class AepProject
         }
     }
 
+    /// <summary>
+    /// The chunk tree of an <c>.aep</c> or <c>.aepx</c> stream: a <c>RIFX</c> signature is the binary form,
+    /// anything else is read as XML (whose reader detects the encoding, a byte order mark and leading white
+    /// space itself). Only the four signature bytes are buffered; they are replayed in front of the rest.
+    /// </summary>
+    internal static RifxList ReadTree(Stream stream)
+    {
+        var signature = new byte[4];
+        var n = stream.ReadAtLeast(signature, signature.Length, throwOnEndOfStream: false);
+        var replayed = new PrefixedStream(signature.AsMemory(0, n), stream);
+        return n == 4 && signature.AsSpan().SequenceEqual("RIFX"u8)
+            ? RifxReader.FromStream(replayed)
+            : AepxReader.FromStream(replayed);
+    }
+
+    // Read-only, forward-only: the bytes already taken from the stream, then the stream itself.
+    private sealed class PrefixedStream(ReadOnlyMemory<byte> prefix, Stream inner) : Stream
+    {
+        private ReadOnlyMemory<byte> _prefix = prefix;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (_prefix.IsEmpty)
+                return inner.Read(buffer);
+            var n = Math.Min(buffer.Length, _prefix.Length);
+            _prefix.Span[..n].CopyTo(buffer);
+            _prefix = _prefix[n..];
+            return n;
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     internal static AepProject Parse(RifxList root)
     {
         if (root.Identifier != "Egg!")
             throw new InvalidDataException($"Expected an After Effects project (RIFX form 'Egg!'), got '{root.Identifier}'");
 
         var project = new AepProject();
+
+        if (root.FindByType("head")?.GetBytes() is { Length: >= 8 } headBytes)
+            project.FileVersion = AeVersion.Decode(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(headBytes.AsSpan(4)));
+        if (root.FindByType("svap")?.GetBytes() is { Length: >= 4 } svap)
+            project.SavedByVersion = AeVersion.Decode(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(svap));
 
         // Parse expression engine
         var exEnList = root.SublistFind("ExEn");

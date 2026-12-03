@@ -299,7 +299,7 @@ public class AepLayer
         Stretch == 0 ? compositionTime - StartTime : (compositionTime - StartTime) / Stretch;
 
     /// <summary>Converts layer time (e.g. <see cref="AepKeyframe.Time"/>) to composition time: <c>StartTime + layerTime × Stretch</c>.</summary>
-    public double ToCompositionTime(double layerTime) => StartTime + layerTime * Stretch;
+    public double ToCompositionTime(double layerTime) => StartTime + layerTime * (Stretch == 0 ? 1 : Stretch);
 
     /// <summary>
     /// The layer's on-screen text copy, decoded from the text-document EngineData
