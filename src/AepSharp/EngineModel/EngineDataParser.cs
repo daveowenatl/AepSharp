@@ -25,9 +25,16 @@ internal static class EngineDataParser
 
     public static EngineValue Parse(ReadOnlySpan<byte> data) => Parse(data.ToArray());
 
+    /// <summary>
+    /// Deepest dict/array nesting accepted. EngineData comes straight from the file; without a limit a
+    /// run of '[' would overflow the stack, which no caller can catch.
+    /// </summary>
+    internal const int MaxDepth = 128;
+
     private sealed class Parser(byte[] data)
     {
         private int _pos;
+        private int _depth;
 
         /// <summary>
         /// A whole EngineData blob. If it opens with a dict it is one; otherwise it's a
@@ -58,10 +65,21 @@ internal static class EngineDataParser
                 throw new InvalidDataException("Unexpected end of EngineData");
 
             var c = data[_pos];
+            if (c is (byte)'<' or (byte)'[')
+            {
+                if (++_depth > MaxDepth)
+                    throw new InvalidDataException($"EngineData nests deeper than {MaxDepth} levels");
+                try
+                {
+                    return c == (byte)'<' ? ParseDict() : ParseArray();
+                }
+                finally
+                {
+                    _depth--;
+                }
+            }
             return c switch
             {
-                (byte)'<' => ParseDict(),
-                (byte)'[' => ParseArray(),
                 (byte)'(' => ParseString(),
                 (byte)'/' => ParseName(),
                 (byte)'t' or (byte)'f' => ParseBool(),
