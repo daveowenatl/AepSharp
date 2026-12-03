@@ -34,6 +34,15 @@ internal static class RifxWriter
         }
     }
 
+    /// <summary>A run of chunks as bytes, with pad bytes (the body of a chunk that nests chunks, e.g. <c>tdsn</c>).</summary>
+    internal static byte[] ChunkBytes(IEnumerable<RifxBlock> blocks)
+    {
+        using var buffer = new MemoryStream();
+        foreach (var block in blocks)
+            WriteBlock(buffer, block, depth: 0);
+        return buffer.ToArray();
+    }
+
     // A u32 size, then the list's identifier and body; the size is patched once the body is written.
     private static void WriteSizedList(MemoryStream buffer, RifxList list, int depth)
     {

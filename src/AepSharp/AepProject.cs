@@ -17,9 +17,30 @@ public class AepProject
         return FromStream(stream);
     }
 
+    /// <summary>
+    /// The version of After Effects the file is written for (<c>head</c> bytes 4 to 7): the saving version, or
+    /// the older one a "Save a Copy As" targeted. Null when the file has no <c>head</c>.
+    /// </summary>
+    public AeVersion? FileVersion { get; internal set; }
+
+    /// <summary>The version of After Effects that wrote the file (<c>svap</c>); a down-saved copy keeps the writer's. Null when absent.</summary>
+    public AeVersion? SavedByVersion { get; internal set; }
+
+    /// <summary>Reads a project from an <c>.aep</c> or an <c>.aepx</c> stream; the form is told from its first bytes.</summary>
     public static AepProject FromStream(Stream stream)
     {
-        var root = RifxReader.FromStream(stream);
+        if (!stream.CanSeek)
+        {
+            var copy = new MemoryStream();
+            stream.CopyTo(copy);
+            copy.Position = 0;
+            stream = copy;
+        }
+        var start = stream.Position;
+        Span<byte> head = stackalloc byte[64];
+        var n = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        stream.Position = start;
+        var root = AepxReader.LooksLikeXml(head[..n]) ? AepxReader.FromStream(stream) : RifxReader.FromStream(stream);
         try
         {
             return Parse(root);
@@ -40,6 +61,11 @@ public class AepProject
             throw new InvalidDataException($"Expected an After Effects project (RIFX form 'Egg!'), got '{root.Identifier}'");
 
         var project = new AepProject();
+
+        if (root.FindByType("head")?.GetBytes() is { Length: >= 8 } headBytes)
+            project.FileVersion = AeVersion.Decode(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(headBytes.AsSpan(4)));
+        if (root.FindByType("svap")?.GetBytes() is { Length: >= 4 } svap)
+            project.SavedByVersion = AeVersion.Decode(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(svap));
 
         // Parse expression engine
         var exEnList = root.SublistFind("ExEn");

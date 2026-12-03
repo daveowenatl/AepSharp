@@ -3,7 +3,7 @@
 [![CI](https://github.com/daveowenatl/AepSharp/actions/workflows/ci.yml/badge.svg)](https://github.com/daveowenatl/AepSharp/actions/workflows/ci.yml)
 [![NuGet](https://img.shields.io/nuget/v/AepSharp.svg)](https://www.nuget.org/packages/AepSharp/)
 
-AepSharp reads Adobe After Effects `.aep` project files from C#. You get the item tree,
+AepSharp reads Adobe After Effects project files (`.aep`, and the XML form `.aepx`) from C#. You get the item tree,
 compositions, footage, layers, transforms and keyframes, effects, shape contents and text,
 without After Effects installed and without ExtendScript.
 
@@ -20,7 +20,7 @@ The package targets .NET 8, 9 and 10.
 ```csharp
 using AepSharp;
 
-var project = AepProject.Open("template.aep");   // or AepProject.FromStream(stream)
+var project = AepProject.Open("template.aep");   // .aep or .aepx; or AepProject.FromStream(stream)
 
 foreach (var comp in project.Items.Values.Where(i => i.ItemType == ItemType.Composition))
 {
