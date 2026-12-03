@@ -29,7 +29,9 @@ internal class RifxBlock
     /// <summary>True when an odd-sized body ended its list without a pad byte; the writer then omits it too.</summary>
     public bool MissingPad { get; set; }
 
-    public byte[] GetBytes() => (byte[])Data;
+    /// <summary>The body of a data chunk. A <c>LIST</c> where a data chunk belongs is malformed input.</summary>
+    public byte[] GetBytes() => Data as byte[]
+        ?? throw new InvalidDataException($"Malformed project: '{Type}' holds a list where data was expected");
 
     public string ToAsciiString()
     {

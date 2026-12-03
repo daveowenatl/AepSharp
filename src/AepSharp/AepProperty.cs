@@ -120,6 +120,12 @@ public class AepProperty
         while (keys[i + 1].Time < layerTime)
             i++;
         var (a, b) = (keys[i], keys[i + 1]);
+        // A key's own path at its time, and the earlier key's through a hold: never a blend, which would
+        // take the earlier key's Closed flag or fail on a change of vertex count.
+        if (layerTime >= b.Time)
+            return b.Path;
+        if (a.OutInterpolation == KeyframeInterpolation.Hold)
+            return a.Path;
         static AepKeyframe Scalar(AepKeyframe k, double value) => new()
         {
             TimeUnits = k.TimeUnits,
@@ -196,8 +202,9 @@ public class AepProperty
             DecodeValueMetadata(prop, documentTdbs);
 
         // A path (mask shape, shape layer Path): an om-s list wraps the property's tdbs
-        // (metadata, keyframe count and any expression) beside an omks list holding the
-        // static vertices as a shap.
+        // (metadata, keyframe count and any expression) beside an omks list holding one
+        // shap per key (a single shap when the path is not keyed). Path is the first one;
+        // keyed shaps are paired in order with the tdbs keys.
         if (propHead.Identifier == "om-s")
         {
             var shapes = propHead.SublistFind("omks")?.SublistFilter("shap").Select(AepPath.Decode).ToList() ?? [];

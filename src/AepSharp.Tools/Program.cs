@@ -180,11 +180,11 @@ internal sealed class RifxCommand : Command<RifxSettings>
         try
         {
             using var stream = System.IO.File.OpenRead(settings.File);
-            root = RifxReader.FromStream(stream);
+            root = AepProject.ReadTree(stream);
         }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
         {
-            ErrorConsole.Instance.MarkupLineInterpolated($"[red]aepdump:[/] not a readable RIFX/.aep file: {ex.Message}");
+            ErrorConsole.Instance.MarkupLineInterpolated($"[red]aepdump:[/] not a readable .aep/.aepx file: {ex.Message}");
             return 1;
         }
 

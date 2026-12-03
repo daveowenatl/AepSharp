@@ -141,10 +141,25 @@ public class AepxAndVersionTests
     }
 
     [Theory]
-    [InlineData("RIFX", false)]
-    [InlineData("<?xml", true)]
-    [InlineData("\uFEFF  \n<AfterEffectsProject", true)]
-    [InlineData("", false)]
-    public void FormIsToldFromTheFirstBytes(string head, bool xml) =>
-        Assert.Equal(xml, AepxReader.LooksLikeXml(Encoding.UTF8.GetBytes(head)));
+    [InlineData("<?xml version=\"1.0\"?><AfterEffectsProject><head bdata=\"00\"/></AfterEffectsProject>")]
+    [InlineData("\uFEFF  \n<AfterEffectsProject><head bdata=\"00\"/></AfterEffectsProject>")]
+    public void XmlIsToldFromItsFirstBytes(string xml) =>
+        Assert.Equal("head", AepProject.ReadTree(new MemoryStream(Encoding.UTF8.GetBytes(xml))).Blocks.Single().Type);
+
+    [Fact]
+    public void RifxIsToldFromItsSignature()
+    {
+        byte[] bytes = [.. "RIFX"u8, 0, 0, 0, 12, .. "Egg!"u8, .. "head"u8, 0, 0, 0, 0];
+        Assert.Equal("head", AepProject.ReadTree(new MemoryStream(bytes)).Blocks.Single().Type);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("RIF")]
+    [InlineData("garbage")]
+    public void NeitherFormFailsCleanly(string head)
+    {
+        var ex = Record.Exception(() => AepProject.ReadTree(new MemoryStream(Encoding.UTF8.GetBytes(head))));
+        Assert.True(ex is InvalidDataException or EndOfStreamException, ex?.GetType().Name);
+    }
 }

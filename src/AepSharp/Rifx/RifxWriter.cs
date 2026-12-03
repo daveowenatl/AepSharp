@@ -38,9 +38,14 @@ internal static class RifxWriter
     internal static byte[] ChunkBytes(IEnumerable<RifxBlock> blocks)
     {
         using var buffer = new MemoryStream();
-        foreach (var block in blocks)
-            WriteBlock(buffer, block, depth: 0);
+        WriteBlocks(buffer, blocks.ToList(), depth: 0);
         return buffer.ToArray();
+    }
+
+    private static void WriteBlocks(MemoryStream buffer, List<RifxBlock> blocks, int depth)
+    {
+        for (var i = 0; i < blocks.Count; i++)
+            WriteBlock(buffer, blocks[i], depth, isLast: i == blocks.Count - 1);
     }
 
     // A u32 size, then the list's identifier and body; the size is patched once the body is written.
@@ -54,14 +59,11 @@ internal static class RifxWriter
         if (list.RawPayload is { } raw)
             buffer.Write(raw);
         else
-        {
-            foreach (var block in list.Blocks)
-                WriteBlock(buffer, block, depth);
-        }
+            WriteBlocks(buffer, list.Blocks, depth);
         PatchSize(buffer, sizeAt);
     }
 
-    private static void WriteBlock(MemoryStream buffer, RifxBlock block, int depth)
+    private static void WriteBlock(MemoryStream buffer, RifxBlock block, int depth, bool isLast)
     {
         if (block.IsAnomalous)
         {
@@ -89,7 +91,9 @@ internal static class RifxWriter
             bodySize = data.Length;
         }
 
-        if (bodySize % 2 != 0 && !block.MissingPad)
+        // A pad that was missing stays missing only while the chunk still ends its list: with a sibling
+        // after it, the reader would take the sibling's first byte as the pad.
+        if (bodySize % 2 != 0 && !(block.MissingPad && isLast))
             buffer.WriteByte(block.PadByte ?? 0);
     }
 

@@ -240,15 +240,12 @@ public class AepItem
         return item;
     }
 
-    // The alas payload is a UTF-8 JSON record in current After Effects versions, e.g.
-    // {"ascendcount_base":2,"ascendcount_target":3,"fullpath":"/Users/x/CTA.png",
-    //  "platform":2,"target_is_folder":false}. Layout per py-aep (MIT).
     // cdta past the size fields, per EffectCraft's aep-format.md §3.2 (each verified against After
     // Effects' read-back): work area start and end as num/den pairs at 28/32 and 36/40 (end 0xFFFFFFFF
     // for the whole composition), motion blur bit 3 of 139, pixel aspect num/den at 144/148, display
     // start num/den at 164/168, shutter angle u32 at 172 and phase i32 at 180 (degrees). Shorter
     // (older or synthetic) cdta blocks keep the defaults.
-    private static void ReadCompositionSettings(AepItem item, byte[] cdta, uint timeBase)
+    internal static void ReadCompositionSettings(AepItem item, byte[] cdta, uint timeBase)
     {
         static double Seconds(uint value, uint denominator, uint fallback) =>
             (double)value / (denominator != 0 ? denominator : fallback != 0 ? fallback : 1);
@@ -267,7 +264,11 @@ public class AepItem
         if (cdta.Length >= 152 && U32(148) != 0)
             item.PixelAspect = (double)U32(144) / U32(148);
         if (cdta.Length >= 172)
-            item.DisplayStartTime = Seconds(U32(164), U32(168), timeBase);
+        {
+            // Signed: a timeline can start before zero.
+            var denominator = U32(168) != 0 ? U32(168) : timeBase != 0 ? timeBase : 1;
+            item.DisplayStartTime = (double)BinaryPrimitives.ReadInt32BigEndian(cdta.AsSpan(164)) / denominator;
+        }
         if (cdta.Length >= 184)
         {
             item.ShutterAngle = U32(172);
@@ -275,6 +276,9 @@ public class AepItem
         }
     }
 
+    // The alas payload is a UTF-8 JSON record in current After Effects versions, e.g.
+    // {"ascendcount_base":2,"ascendcount_target":3,"fullpath":"/Users/x/CTA.png",
+    //  "platform":2,"target_is_folder":false}. Layout per py-aep (MIT).
     private static string? ReadSourcePath(RifxList pinList)
     {
         var alas = pinList.SublistFind("Als2")?.FindByType("alas");

@@ -30,18 +30,19 @@ internal static class AepxReader
 
     public static RifxList FromStream(Stream stream)
     {
-        var settings = new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Prohibit,
-            XmlResolver = null,
-            IgnoreComments = true,
-            IgnoreProcessingInstructions = true,
-            IgnoreWhitespace = false,
-            CloseInput = false,
-        };
         try
         {
-            using var reader = XmlReader.Create(stream, settings);
+            // XmlTextReader with Normalization off takes text as written, as craft-aep does: line endings
+            // are not folded to LF (a chunk body's CR must survive) and character references to control
+            // characters are accepted. DTDs stay refused, so no entity is ever expanded.
+            // Not disposed: XmlTextReader would close the caller's stream, and it holds nothing else.
+            var reader = new XmlTextReader(stream)
+            {
+                Normalization = false,
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                WhitespaceHandling = WhitespaceHandling.All,
+            };
             reader.MoveToContent();
             if (reader.NodeType != XmlNodeType.Element || reader.LocalName != Root)
                 throw new InvalidDataException($"Expected an <{Root}> root element, got <{reader.LocalName}>");
@@ -54,20 +55,6 @@ internal static class AepxReader
         {
             throw new InvalidDataException($"Malformed .aepx: {ex.Message}", ex);
         }
-    }
-
-    /// <summary>True when the bytes start like an XML document (an optional BOM and white space, then <c>&lt;</c>).</summary>
-    internal static bool LooksLikeXml(ReadOnlySpan<byte> head)
-    {
-        if (head.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
-            head = head[3..];
-        foreach (var b in head)
-        {
-            if (b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
-                continue;
-            return b == (byte)'<';
-        }
-        return false;
     }
 
     // On entry the reader is on the parent's start tag; on exit it is past the parent's end tag.
@@ -91,7 +78,9 @@ internal static class AepxReader
             }
             if (isRoot && reader.LocalName == "ProjectXMPMetadata")
             {
-                list.TrailingBytes ??= Encoding.UTF8.GetBytes(ReadText(reader));
+                // Always consumed (a second one is read and dropped), so the loop advances.
+                var xmp = Encoding.UTF8.GetBytes(ReadText(reader));
+                list.TrailingBytes ??= xmp;
                 continue;
             }
             if (ReadElement(reader, depth) is { } block)
@@ -206,25 +195,31 @@ internal static class AepxReader
     private static string AliasJson(XmlReader reader)
     {
         var json = new StringBuilder("{");
+        var first = true;
         for (var i = 0; i < reader.AttributeCount; i++)
         {
             reader.MoveToAttribute(i);
-            if (i > 0)
+            if (reader.Prefix == "xmlns" || reader.Name == "xmlns")
+                continue;
+            if (!first)
                 json.Append(',');
+            first = false;
             var (key, value) = (reader.Name, reader.Value);
             JsonString(json, key);
             json.Append(':');
-            var isNumber = long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _);
+            // The parsed number, not the attribute text: "+5" or "007" would not be valid JSON.
+            var isNumber = long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number);
+            var numberText = number.ToString(CultureInfo.InvariantCulture);
             switch (key, value)
             {
                 case ("ascendcount_base" or "ascendcount_target", _) when isNumber:
-                    json.Append(value);
+                    json.Append(numberText);
                     break;
                 case ("platform", "Win"):
                     json.Append('1');
                     break;
                 case ("platform", _) when isNumber:
-                    json.Append(value);
+                    json.Append(numberText);
                     break;
                 case ("target_is_folder", "0" or "false"):
                     json.Append("false");

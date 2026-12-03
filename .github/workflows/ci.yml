@@ -28,6 +28,15 @@ jobs:
       - name: Build
         run: dotnet build --no-restore --configuration Release
 
+      # The corpus tests assert After Effects' own read-back values; without AEPSHARP_CORPUS they skip.
+      # The script pins the corpus commit and checks every file against hashes kept in this repo.
+      - name: Fetch the EffectCraft corpus
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'effectcraft-corpus'
+          ./scripts/fetch-corpus.ps1 -Destination $dest
+          Add-Content -Path $env:GITHUB_ENV -Value "AEPSHARP_CORPUS=$(Join-Path $dest 'aep')"
+
       - name: Test
         run: dotnet test --no-build --configuration Release --verbosity normal
 

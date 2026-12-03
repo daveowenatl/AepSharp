@@ -26,21 +26,15 @@ public class AepProject
     /// <summary>The version of After Effects that wrote the file (<c>svap</c>); a down-saved copy keeps the writer's. Null when absent.</summary>
     public AeVersion? SavedByVersion { get; internal set; }
 
-    /// <summary>Reads a project from an <c>.aep</c> or an <c>.aepx</c> stream; the form is told from its first bytes.</summary>
+    /// <summary>
+    /// Reads a project from an <c>.aep</c> or an <c>.aepx</c> stream; the form is told from its first bytes.
+    /// The stream is read to its end (an <c>.aep</c>'s trailing XMP packet is kept, up to 16 MiB), so its
+    /// position afterwards is unspecified. Malformed input throws <see cref="InvalidDataException"/> or
+    /// <see cref="EndOfStreamException"/>.
+    /// </summary>
     public static AepProject FromStream(Stream stream)
     {
-        if (!stream.CanSeek)
-        {
-            var copy = new MemoryStream();
-            stream.CopyTo(copy);
-            copy.Position = 0;
-            stream = copy;
-        }
-        var start = stream.Position;
-        Span<byte> head = stackalloc byte[64];
-        var n = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
-        stream.Position = start;
-        var root = AepxReader.LooksLikeXml(head[..n]) ? AepxReader.FromStream(stream) : RifxReader.FromStream(stream);
+        var root = ReadTree(stream);
         try
         {
             return Parse(root);
@@ -53,6 +47,50 @@ public class AepProject
             // not a raw out-of-range crash.
             throw new InvalidDataException("Malformed .aep: a block payload is shorter than its expected layout", ex);
         }
+    }
+
+    /// <summary>
+    /// The chunk tree of an <c>.aep</c> or <c>.aepx</c> stream: a <c>RIFX</c> signature is the binary form,
+    /// anything else is read as XML (whose reader detects the encoding, a byte order mark and leading white
+    /// space itself). Only the four signature bytes are buffered; they are replayed in front of the rest.
+    /// </summary>
+    internal static RifxList ReadTree(Stream stream)
+    {
+        var signature = new byte[4];
+        var n = stream.ReadAtLeast(signature, signature.Length, throwOnEndOfStream: false);
+        var replayed = new PrefixedStream(signature.AsMemory(0, n), stream);
+        return n == 4 && signature.AsSpan().SequenceEqual("RIFX"u8)
+            ? RifxReader.FromStream(replayed)
+            : AepxReader.FromStream(replayed);
+    }
+
+    // Read-only, forward-only: the bytes already taken from the stream, then the stream itself.
+    private sealed class PrefixedStream(ReadOnlyMemory<byte> prefix, Stream inner) : Stream
+    {
+        private ReadOnlyMemory<byte> _prefix = prefix;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (_prefix.IsEmpty)
+                return inner.Read(buffer);
+            var n = Math.Min(buffer.Length, _prefix.Length);
+            _prefix.Span[..n].CopyTo(buffer);
+            _prefix = _prefix[n..];
+            return n;
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     internal static AepProject Parse(RifxList root)
