@@ -302,6 +302,44 @@ public class EffectValueTests
     }
 
     [Fact]
+    public void AnEarlierEmptyInstanceResolvesFromALaterFullOneWithoutEfdG()
+    {
+        // Files with no EfdG list need not keep the full parT on the first instance in parse order.
+        const string slider = "ADBE Slider Control";
+        var first = EffectParade((slider, Sspc(slider, "Early", false, new Param($"{slider}-0001", SliderPard("unused", 0), StaticTdbs(5)))));
+        var later = EffectParade((slider, Sspc(slider, "Late", true, new Param($"{slider}-0001", SliderPard("Slider", 9)))));
+        var root = List("RIFX",
+            ListBlock(List("Layr", ListBlock(List("tdgp", Tdmn("ADBE Effect Parade"), ListBlock(first))))),
+            ListBlock(List("Layr", ListBlock(List("tdgp", Tdmn("ADBE Effect Parade"), ListBlock(later))))));
+        var definitions = EffectDefinitions.FromProject(root);
+
+        var early = Assert.Single(AepProperty.ParseFromList(first, "ADBE Effect Parade", definitions).Properties);
+
+        Assert.Equal("Slider", Assert.Single(early.Properties).Name);
+        Assert.Equal(new[] { 5.0 }, early.Properties[0].Value);
+    }
+
+    [Fact]
+    public void ABorrowedPopupLeftAtItsDefaultHasNoValue()
+    {
+        // A popup selection overwrites pard@56, so the copy borrowed from another instance holds that
+        // instance's choice (2 here), not this instance's default.
+        const string ramp = "ADBE Ramp";
+        var popup = Pard(7, "Ramp Shape", b => BinaryPrimitives.WriteUInt32BigEndian(b, 2));
+        var definition = Sspc(ramp, "", true, new Param($"{ramp}-0005", popup));
+        var root = List("RIFX", ListBlock(List("EfdG", ListBlock(List("EfDf", Tdmn(ramp), ListBlock(definition))))));
+        var definitions = EffectDefinitions.FromProject(root);
+
+        var parade = EffectParade(
+            (ramp, Sspc(ramp, "Chosen", false, new Param($"{ramp}-0005", popup, StaticTdbs(2)))),
+            (ramp, Sspc(ramp, "Default", false, new Param($"{ramp}-0005", popup))));
+        var effects = AepProperty.ParseFromList(parade, "ADBE Effect Parade", definitions).Properties;
+
+        Assert.Equal(new[] { 2.0 }, effects[0].Properties[0].Value);
+        Assert.Null(effects[1].Properties[0].Value);
+    }
+
+    [Fact]
     public void EmptyParTWithoutDefinitionsHasNoParameters()
     {
         const string slider = "ADBE Slider Control";

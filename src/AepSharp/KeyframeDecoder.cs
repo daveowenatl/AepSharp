@@ -11,8 +11,11 @@ namespace AepSharp;
 internal static class KeyframeDecoder
 {
     // Every keyframe item starts with an 8-byte header:
-    //   s32 time (timebase units, layer-relative), u8 in interpolation,
-    //   u8 out interpolation, u8 label, u8 temporal flags.
+    //   s32 time (units of the property's time scale, layer-relative), u8 in
+    //   interpolation, u8 out interpolation, then a big-endian u16 whose bits 6..9
+    //   hold the label colour and whose low byte holds the temporal flags (bit 3
+    //   continuous, 4 auto-Bezier, 5 roving). Label layout per EffectCraft's
+    //   aep-format.md §3.5 (case 057: label 9 turns 0x0007 into 0x0247).
     private const int HeaderSize = 8;
 
     // Non-spatial numeric payload: 5 × dimensions doubles, grouped by kind:
@@ -21,11 +24,31 @@ internal static class KeyframeDecoder
 
     // Spatial payload: 3 pad bytes, u8 spatial flags, 4 pad bytes, then doubles:
     // unknown, in speed, in influence, out speed, out influence, value[d],
-    // in tangent[d], out tangent[d].
+    // in tangent[d], out tangent[d]. Colours use this record too (152 bytes for
+    // ARGB), with one ease and tangents that carry no meaning.
     private static int SpatialSize(int dimensions) => HeaderSize + 8 + 5 * 8 + 3 * dimensions * 8;
+
+    /// <summary>
+    /// The record template a property's keyframes use, from <c>tdb4</c> byte 7: zero for the
+    /// plain per-dimension template, non-zero for the spatial one (3 on points and positions,
+    /// 1 on colours and paths). Paths (one dimension, 64-byte records) are decoded elsewhere.
+    /// </summary>
+    internal static bool UsesSpatialRecord(byte[]? tdb4, int dimensions) =>
+        tdb4 is { Length: >= 8 } && tdb4[7] != 0 && dimensions > 1;
+
+    /// <summary>
+    /// The property's own key time scale (units per second), <c>tdb4</c> u32 at 12: the
+    /// composition timebase multiplied by the layer's stretch when that is 100 % or more.
+    /// Zero when absent.
+    /// </summary>
+    internal static uint TimeScale(byte[]? tdb4) =>
+        tdb4 is { Length: >= 16 } ? BinaryPrimitives.ReadUInt32BigEndian(tdb4.AsSpan(12)) : 0;
 
     internal static IReadOnlyList<AepKeyframe> Decode(RifxList tdbs, int dimensions, bool isSpatial)
     {
+        var tdb4 = tdbs.FindByType("tdb4")?.GetBytes();
+        var spatialRecord = isSpatial || UsesSpatialRecord(tdb4, dimensions);
+        var timeScale = TimeScale(tdb4);
         var list = tdbs.SublistFind("list");
         var lhd3 = list?.FindByType("lhd3")?.GetBytes();
         var ldat = list?.FindByType("ldat")?.GetBytes();
@@ -41,11 +64,15 @@ internal static class KeyframeDecoder
         var available = Math.Min((int)count, ldat.Length / itemSize);
         var keyframes = new List<AepKeyframe>(available);
         for (var i = 0; i < available; i++)
-            keyframes.Add(DecodeItem(ldat.AsSpan(i * itemSize, itemSize), dimensions, isSpatial));
+        {
+            var keyframe = DecodeItem(ldat.AsSpan(i * itemSize, itemSize), dimensions, spatialRecord, isSpatial);
+            keyframe.TimeBase = timeScale;
+            keyframes.Add(keyframe);
+        }
         return keyframes;
     }
 
-    private static AepKeyframe DecodeItem(ReadOnlySpan<byte> item, int dimensions, bool isSpatial)
+    private static AepKeyframe DecodeItem(ReadOnlySpan<byte> item, int dimensions, bool spatialRecord, bool isSpatial)
     {
         var temporalFlags = item[7];
         var keyframe = new AepKeyframe
@@ -53,7 +80,7 @@ internal static class KeyframeDecoder
             TimeUnits = BinaryPrimitives.ReadInt32BigEndian(item),
             InInterpolation = ToInterpolation(item[4]),
             OutInterpolation = ToInterpolation(item[5]),
-            Label = item[6],
+            Label = (BinaryPrimitives.ReadUInt16BigEndian(item[6..]) >> 6) & 0xF,
             TemporalContinuous = (temporalFlags & (1 << 3)) != 0,
             TemporalAutoBezier = (temporalFlags & (1 << 4)) != 0,
             Roving = (temporalFlags & (1 << 5)) != 0,
@@ -62,21 +89,26 @@ internal static class KeyframeDecoder
         if (dimensions <= 0)
             return keyframe;
 
-        if (isSpatial && item.Length >= SpatialSize(dimensions))
+        if (spatialRecord && item.Length >= SpatialSize(dimensions))
         {
             var payload = item[HeaderSize..];
-            var spatialFlags = payload[3];
-            keyframe.SpatialContinuous = (spatialFlags & 1) != 0;
-            keyframe.SpatialAutoBezier = (spatialFlags & (1 << 1)) != 0;
-
             var doubles = payload[8..];
             keyframe.InEase = [Ease(ReadDouble(doubles, 1), ReadDouble(doubles, 2))];
             keyframe.OutEase = [Ease(ReadDouble(doubles, 3), ReadDouble(doubles, 4))];
             keyframe.Value = ReadDoubles(doubles, 5, dimensions);
+            if (!isSpatial)
+                return keyframe;
+
+            var spatialFlags = payload[3];
+            keyframe.SpatialContinuous = (spatialFlags & 1) != 0;
+            keyframe.SpatialAutoBezier = (spatialFlags & (1 << 1)) != 0;
             keyframe.InSpatialTangent = ReadDoubles(doubles, 5 + dimensions, dimensions);
             keyframe.OutSpatialTangent = ReadDoubles(doubles, 5 + 2 * dimensions, dimensions);
             return keyframe;
         }
+
+        if (spatialRecord)
+            return keyframe;
 
         if (item.Length >= MultiDimensionalSize(dimensions))
         {

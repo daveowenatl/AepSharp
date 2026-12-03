@@ -231,7 +231,9 @@ public class AepLayer
     /// A layer with a source (footage, solid or composition) stores its anchor point as a
     /// fraction of the source's size; source-less layers (text, shape, null) store pixels.
     /// Scales the stored value, keyframe values and spatial tangents to layer pixels, as
-    /// py-aep (MIT) resolves them. Ease speeds are already in pixels.
+    /// py-aep (MIT) resolves them. Ease speeds are stored as pixels per second divided by
+    /// the source height (EffectCraft's aep-format.md §3.5, verified on its case 597), so
+    /// they scale by the height alone.
     /// </summary>
     internal void DenormalizeAnchorPoint(double width, double height)
     {
@@ -245,6 +247,8 @@ public class AepLayer
             keyframe.Value = Scaled(keyframe.Value);
             keyframe.InSpatialTangent = Scaled(keyframe.InSpatialTangent);
             keyframe.OutSpatialTangent = Scaled(keyframe.OutSpatialTangent);
+            keyframe.InEase = keyframe.InEase.Select(e => e with { Speed = e.Speed * height }).ToArray();
+            keyframe.OutEase = keyframe.OutEase.Select(e => e with { Speed = e.Speed * height }).ToArray();
         }
     }
 
@@ -260,7 +264,18 @@ public class AepLayer
     /// animated. Null when the property is absent or left at its default.
     /// </summary>
     public IReadOnlyList<double>? TransformValueAt(string matchName, double compositionTime) =>
-        FindTransformProperty(matchName)?.ValueAtTime(compositionTime - StartTime);
+        FindTransformProperty(matchName)?.ValueAtTime(ToLayerTime(compositionTime));
+
+    /// <summary>
+    /// Converts composition time to the layer's own time, the time base of its keyframes:
+    /// <c>(compositionTime − StartTime) ÷ Stretch</c>. A reversed layer (negative stretch) runs
+    /// its layer time backwards.
+    /// </summary>
+    public double ToLayerTime(double compositionTime) =>
+        Stretch == 0 ? compositionTime - StartTime : (compositionTime - StartTime) / Stretch;
+
+    /// <summary>Converts layer time (e.g. <see cref="AepKeyframe.Time"/>) to composition time: <c>StartTime + layerTime × Stretch</c>.</summary>
+    public double ToCompositionTime(double layerTime) => StartTime + layerTime * Stretch;
 
     /// <summary>
     /// The layer's on-screen text copy, decoded from the text-document EngineData
@@ -519,8 +534,12 @@ public class AepLayer
     {
         if (property is null)
             return;
+        // A property's own time scale (tdb4 @12) wins: it carries the layer's stretch.
         foreach (var keyframe in property.Keyframes)
-            keyframe.TimeBase = timeBase;
+        {
+            if (keyframe.TimeBase == 0)
+                keyframe.TimeBase = timeBase;
+        }
         foreach (var child in property.Properties)
             AssignTimeBase(child, timeBase);
     }

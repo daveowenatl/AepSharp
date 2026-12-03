@@ -22,15 +22,15 @@ public sealed class AepKeyframe
     public int TimeUnits { get; internal set; }
 
     /// <summary>
-    /// Units per second for <see cref="TimeUnits"/> (the containing composition's
-    /// internal timebase). Zero when the property was parsed without a composition.
+    /// Units per second for <see cref="TimeUnits"/>: the property's own time scale, which is
+    /// the composition's timebase multiplied by the layer's stretch when that is 100 % or more,
+    /// or the composition's timebase when the property stores none. Zero when neither is known.
     /// </summary>
     public uint TimeBase { get; internal set; }
 
     /// <summary>
-    /// Keyframe time in seconds of layer time (add the layer's
-    /// <see cref="AepLayer.StartTime"/> for composition time). NaN when the
-    /// timebase is unknown.
+    /// Keyframe time in seconds of layer time. Use <see cref="AepLayer.ToCompositionTime"/>
+    /// (<c>StartTime + Time × Stretch</c>) for composition time. NaN when the timebase is unknown.
     /// </summary>
     public double Time => TimeBase == 0 ? double.NaN : (double)TimeUnits / TimeBase;
 

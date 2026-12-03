@@ -103,9 +103,19 @@ public class AepItem
                     var secDividend = BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(38));
                     var secDivisor = BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(42));
                     item.DurationSeconds = (double)secDividend / secDivisor;
+                    // The native frame rate: a whole part at 56 and a 1/65536 fraction at 60 (a
+                    // placeholder's 123.4567 fps needs it, though EffectCraft reads 60 as bits per pixel
+                    // on media). A clip conformed in Interpret Footage keeps these and the duration
+                    // (native frames over the native rate) and stores the rate it plays at as a u32
+                    // at 146, 0 when not conformed (EffectCraft's aep-format.md §3.3, case 645).
                     var fpsWhole = BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(56));
                     var fpsFrac = BinaryPrimitives.ReadUInt16BigEndian(sspc.AsSpan(60));
                     item.Framerate = fpsWhole + ((double)fpsFrac / (1 << 16));
+                    if (sspc.Length >= 150 && BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(146)) is var conformed and > 0)
+                    {
+                        item.Framerate = conformed;
+                        item.DurationSeconds = (double)secDividend / conformed;
+                    }
 
                     item.SourcePath = ReadSourcePath(pinList);
 

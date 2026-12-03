@@ -77,19 +77,21 @@ public class PathAndMaskTests
     [Fact]
     public void ClosedTriangleDecodesVerticesAndTangents()
     {
+        // Records run vertex i, out handle i, in handle i + 1; the last is vertex 0's in handle.
         var shap = Shap(closed: true, (10, 20, 110, 220),
-            (0, 0), (0.1, 0.2), (0.3, 0.4),
-            (1, 0), (1, 0), (1, 0),
-            (0.5, 1), (0.4, 0.9), (0.6, 0.9));
+            (0, 0), (0.1, 0), (0.9, 0.05),
+            (1, 0), (1, 0.2), (0.7, 1),
+            (0.5, 1), (0.3, 1), (0, 0.1));
         var property = AepProperty.ParseFromList(PathProperty(shap, null), "ADBE Mask Shape");
 
         var path = property.Path;
         Assert.NotNull(path);
         Assert.True(path!.Closed);
         Assert.Equal(new AepPathBounds(10, 20, 110, 220), path.Bounds);
-        Assert.Equal([new AepPathPoint(0.1, 0.2), new AepPathPoint(1, 0), new AepPathPoint(0.4, 0.9)], path.Vertices.Select(p => new AepPathPoint(Math.Round(p.X, 4), Math.Round(p.Y, 4))));
-        Assert.Equal([new AepPathPoint(0, 0), new AepPathPoint(1, 0), new AepPathPoint(0.5, 1)], path.InTangents.Select(p => new AepPathPoint(Math.Round(p.X, 4), Math.Round(p.Y, 4))));
-        Assert.Equal([new AepPathPoint(0.3, 0.4), new AepPathPoint(1, 0), new AepPathPoint(0.6, 0.9)], path.OutTangents.Select(p => new AepPathPoint(Math.Round(p.X, 4), Math.Round(p.Y, 4))));
+        static IEnumerable<AepPathPoint> Rounded(IEnumerable<AepPathPoint> points) => points.Select(p => new AepPathPoint(Math.Round(p.X, 4) + 0.0, Math.Round(p.Y, 4) + 0.0));
+        Assert.Equal([new AepPathPoint(0, 0), new AepPathPoint(1, 0), new AepPathPoint(0.5, 1)], Rounded(path.Vertices));
+        Assert.Equal([new AepPathPoint(0, 0.1), new AepPathPoint(-0.1, 0.05), new AepPathPoint(0.2, 0)], Rounded(path.InTangents));
+        Assert.Equal([new AepPathPoint(0.1, 0), new AepPathPoint(0, 0.2), new AepPathPoint(-0.2, 0)], Rounded(path.OutTangents));
         Assert.Null(property.Expression);
     }
 
