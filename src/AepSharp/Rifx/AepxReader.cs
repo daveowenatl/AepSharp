@@ -49,6 +49,9 @@ internal static class AepxReader
 
             var root = new RifxList { Identifier = "Egg!" };
             ReadChildren(reader, root, depth: 0, isRoot: true);
+            // Read to the end so whatever follows the root is checked too (a second root is an XmlException);
+            // trailing comments and processing instructions are allowed.
+            while (reader.Read()) { }
             return root;
         }
         catch (XmlException ex)

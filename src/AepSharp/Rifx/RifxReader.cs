@@ -139,6 +139,8 @@ internal static class RifxReader
             block.Type = "ANON";
             block.Data = combined;
             block.IsAnomalous = true;
+            // A short LIST with an odd size that ends its list has no pad; the writer adds one if a sibling follows.
+            block.MissingPad = block.Size < 4 && block.Size % 2 != 0 && rest.Length == block.Size;
             return (block, bytesRead);
         }
 

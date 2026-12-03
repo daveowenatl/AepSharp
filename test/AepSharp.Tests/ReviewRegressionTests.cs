@@ -150,6 +150,31 @@ public class ReviewRegressionTests
         Assert.Equal("a\r\nb\rc\u0003d", Encoding.UTF8.GetString(root.Blocks.Single().GetBytes()));
     }
 
+    [Fact]
+    public void ShortListThatLostItsPadGetsOneWhenASiblingFollows()
+    {
+        // A terminal LIST declaring 1 byte, with no pad before the container ends.
+        var bytes = Rifx([.. Header("LIST", 1), (byte)'A']);
+        var root = RifxReader.FromStream(new MemoryStream(bytes));
+        Assert.Equal(bytes, RifxWriter.ToBytes(root));
+
+        root.Blocks.Add(new RifxBlock { Type = "next", Data = new byte[] { 1, 2 } });
+        var reread = RifxReader.FromStream(new MemoryStream(RifxWriter.ToBytes(root)));
+
+        Assert.Equal(["ANON", "next"], reread.Blocks.Select(b => b.Type));
+        Assert.Equal(new byte[] { 1, 2 }, reread.Blocks[1].GetBytes());
+    }
+
+    [Theory]
+    [InlineData("<AfterEffectsProject/><!--ok--><other/>")]
+    [InlineData("<AfterEffectsProject/>trailing")]
+    public void ContentAfterTheRootFails(string xml) =>
+        Assert.Throws<InvalidDataException>(() => Xml(xml));
+
+    [Fact]
+    public void CommentsAfterTheRootAreAllowed() =>
+        Assert.Empty(Xml("<AfterEffectsProject/><!--ok--><?pi x?>\n").Blocks);
+
     // ---- D2: bounded memory on untrusted streams ----
 
     private sealed class NonSeekable(Stream inner) : Stream

@@ -68,8 +68,11 @@ internal static class RifxWriter
         if (block.IsAnomalous)
         {
             // Raw bytes as read (an oversized chunk's header and the rest of its list, or a tail too
-            // short for a header): written verbatim.
+            // short for a header, or a LIST too short for its id): written verbatim, plus the pad a short
+            // LIST was missing once a sibling follows it.
             buffer.Write(block.GetBytes());
+            if (block.MissingPad && !isLast)
+                buffer.WriteByte(0);
             return;
         }
 
