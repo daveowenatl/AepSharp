@@ -28,6 +28,7 @@ public class CorpusTests
     private static void AssertValue(double[] expected, IReadOnlyList<double>? actual, double tolerance)
     {
         Assert.NotNull(actual);
+        Assert.Equal(expected.Length, actual!.Count);
         for (var i = 0; i < expected.Length; i++)
             Assert.InRange(actual![i], expected[i] - tolerance, expected[i] + tolerance);
     }
