@@ -19,6 +19,16 @@ internal class RifxBlock
     /// </summary>
     public bool IsAnomalous { get; set; }
 
+    /// <summary>
+    /// The pad byte that followed an odd-sized body, as read (After Effects writes 0, but the value is kept
+    /// so a file writes back byte for byte). Null for even bodies, blocks built in code, and an odd body
+    /// at the very end of its list that had no pad (<see cref="MissingPad"/>).
+    /// </summary>
+    public byte? PadByte { get; set; }
+
+    /// <summary>True when an odd-sized body ended its list without a pad byte; the writer then omits it too.</summary>
+    public bool MissingPad { get; set; }
+
     public byte[] GetBytes() => (byte[])Data;
 
     public string ToAsciiString()

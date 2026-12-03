@@ -15,6 +15,12 @@ internal class RifxList
     /// </summary>
     public byte[]? RawPayload { get; set; }
 
+    /// <summary>
+    /// On the root list only: the bytes after the RIFX container (After Effects appends the project's XMP
+    /// packet there). Kept so a file writes back byte for byte; null when there are none.
+    /// </summary>
+    public byte[]? TrailingBytes { get; set; }
+
     public RifxBlock? FindByType(string type)
     {
         return Blocks.FirstOrDefault(b => b.Type == type);

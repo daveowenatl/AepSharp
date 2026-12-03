@@ -40,7 +40,15 @@ internal static class RifxReader
 
         ReadExact(stream, b4, ref pos);
         var fileSize = BinaryPrimitives.ReadUInt32BigEndian(b4);
-        return ReadList(stream, fileSize, depth: 0, ref pos);
+        var root = ReadList(stream, fileSize, depth: 0, ref pos);
+
+        // Whatever follows the container (the XMP packet) is kept for a byte-exact write back. Only bytes
+        // that are actually there are buffered.
+        using var trailing = new MemoryStream();
+        stream.CopyTo(trailing);
+        if (trailing.Length > 0)
+            root.TrailingBytes = trailing.ToArray();
+        return root;
     }
 
     private static RifxList ReadList(Stream stream, long limit, int depth, ref long pos)
@@ -53,7 +61,7 @@ internal static class RifxReader
 
         var idBytes = new byte[4];
         bytesRead += ReadExact(stream, idBytes, ref pos);
-        list.Identifier = Encoding.ASCII.GetString(idBytes);
+        list.Identifier = Encoding.Latin1.GetString(idBytes);
 
         if (Array.IndexOf(OpaqueListIdentifiers, list.Identifier) >= 0)
         {
@@ -92,7 +100,7 @@ internal static class RifxReader
         Span<byte> b4 = stackalloc byte[4];
 
         bytesRead += ReadExact(stream, b4, ref pos);
-        block.Type = Encoding.ASCII.GetString(b4);
+        block.Type = Encoding.Latin1.GetString(b4);
 
         bytesRead += ReadExact(stream, b4, ref pos);
         block.Size = BinaryPrimitives.ReadUInt32BigEndian(b4);
@@ -102,7 +110,7 @@ internal static class RifxReader
             var rest = ReadBytes(stream, limit - bytesRead, ref pos);
             bytesRead += rest.Length;
             var combined = new byte[HeaderSize + rest.Length];
-            Encoding.ASCII.GetBytes(block.Type).CopyTo(combined, 0);
+            Encoding.Latin1.GetBytes(block.Type).CopyTo(combined, 0);
             b4.CopyTo(combined.AsSpan(4));
             rest.CopyTo(combined, HeaderSize);
             block.Type = "ANON";
@@ -125,10 +133,16 @@ internal static class RifxReader
         }
 
         // An odd body is followed by one pad byte, unless the enclosing list ends first.
-        if (block.Size % 2 != 0 && bytesRead < limit)
+        if (block.Size % 2 != 0)
         {
-            Span<byte> pad = stackalloc byte[1];
-            bytesRead += ReadExact(stream, pad, ref pos);
+            if (bytesRead < limit)
+            {
+                Span<byte> pad = stackalloc byte[1];
+                bytesRead += ReadExact(stream, pad, ref pos);
+                block.PadByte = pad[0];
+            }
+            else
+                block.MissingPad = true;
         }
 
         return (block, bytesRead);
