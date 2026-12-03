@@ -3,11 +3,22 @@ using AepSharp.Rifx;
 
 namespace AepSharp;
 
-/// <summary>How a mask combines with the masks before it, as the <c>mkif</c> block codes it (values observed so far).</summary>
+/// <summary>
+/// How a mask combines with the masks before it, as the <c>mkif</c> block codes it (u32 at 4; codes per
+/// EffectCraft's aep-format.md §3.8, each verified against After Effects).
+/// </summary>
 public enum AepMaskMode
 {
-    Unknown = 0,
+    None = 0,
     Add = 1,
+    Subtract = 2,
+    Intersect = 3,
+    Lighten = 4,
+    Darken = 5,
+    Difference = 6,
+
+    /// <summary>A code this library doesn't name; see <see cref="AepMask.ModeCode"/>.</summary>
+    Unknown = 255,
 }
 
 /// <summary>
@@ -22,6 +33,9 @@ public sealed class AepMask
 
     /// <summary>The raw mode code from <c>mkif</c>, kept for modes this library doesn't name.</summary>
     public uint ModeCode { get; internal set; }
+
+    /// <summary>True when the mask is inverted (<c>mkif</c> byte 0).</summary>
+    public bool Inverted { get; internal set; }
 
     /// <summary>
     /// The mask's id within its layer (<c>mkif</c> u32 at 8), assigned in creation order and kept when
@@ -60,10 +74,12 @@ public sealed class AepMask
             else if (current is not null && block.Type == "mkif")
             {
                 var mkif = block.GetBytes();
+                if (mkif.Length >= 1)
+                    current.Inverted = mkif[0] != 0;
                 if (mkif.Length >= 8)
                 {
                     current.ModeCode = BinaryPrimitives.ReadUInt32BigEndian(mkif.AsSpan(4));
-                    current.Mode = current.ModeCode == 1 ? AepMaskMode.Add : AepMaskMode.Unknown;
+                    current.Mode = current.ModeCode <= (uint)AepMaskMode.Difference ? (AepMaskMode)current.ModeCode : AepMaskMode.Unknown;
                 }
                 if (mkif.Length >= 12)
                     current.Id = BinaryPrimitives.ReadUInt32BigEndian(mkif.AsSpan(8));

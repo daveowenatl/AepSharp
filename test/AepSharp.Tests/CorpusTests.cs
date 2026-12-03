@@ -132,6 +132,167 @@ public class CorpusTests
         Assert.Equal(25.0 / 30, clip.DurationSeconds, 9);
     }
 
+    [SkippableTheory]
+    [InlineData("000-base", 0.0, 5.0, 1.0, false, 180.0, 0.0, 0.0)]
+    [InlineData("035-comp-workarea-1-2", 1.0, 2.0, 1.0, false, 180.0, 0.0, 0.0)]
+    [InlineData("037-comp-pixelaspect2", 0.0, 5.0, 2.0, false, 180.0, 0.0, 0.0)]
+    [InlineData("325-comp-pixelaspect-0.9091", 0.0, 5.0, 10.0 / 11, false, 180.0, 0.0, 0.0)]
+    [InlineData("038-comp-motionblur", 0.0, 5.0, 1.0, true, 180.0, 0.0, 0.0)]
+    [InlineData("034-comp-shutter90", 0.0, 5.0, 1.0, false, 90.0, 0.0, 0.0)]
+    [InlineData("326-comp-shutterphase-m90", 0.0, 5.0, 1.0, false, 180.0, -90.0, 0.0)]
+    [InlineData("327-comp-displaystartframe-100", 0.0, 5.0, 1.0, false, 180.0, 0.0, 4.0)]
+    public void CompositionSettingsMatchAfterEffects(string name, double workStart, double workDuration, double pixelAspect,
+        bool motionBlur, double shutterAngle, double shutterPhase, double displayStart)
+    {
+        var comp = Composition("layers-comps.aep", name);
+
+        Assert.Equal(workStart, comp.WorkAreaStart, 9);
+        Assert.Equal(workDuration, comp.WorkAreaDuration, 9);
+        Assert.Equal(pixelAspect, comp.PixelAspect, 12);
+        Assert.Equal(motionBlur, comp.MotionBlurEnabled);
+        Assert.Equal(shutterAngle, comp.ShutterAngle);
+        Assert.Equal(shutterPhase, comp.ShutterPhase);
+        Assert.Equal(displayStart, comp.DisplayStartTime, 9);
+    }
+
+    [SkippableTheory]
+    [InlineData("015-layer-3d", "ADBE Escher", "Classic 3D")]
+    [InlineData("039-comp-renderer-advanced3d", "ADBE Calder", "Advanced 3D")]
+    public void RendererIsReadFromPrin(string name, string renderer, string rendererName)
+    {
+        var comp = Composition("3d.aep", name);
+
+        Assert.Equal(renderer, comp.Renderer);
+        Assert.Equal(rendererName, comp.RendererName);
+    }
+
+    [SkippableTheory]
+    [InlineData("090-mask-rect", AepMaskMode.Add, false)]
+    [InlineData("091-mask-rect-props", AepMaskMode.Subtract, true)]
+    [InlineData("234-mask-mode-intersect", AepMaskMode.Intersect, false)]
+    [InlineData("235-mask-mode-lighten", AepMaskMode.Lighten, false)]
+    [InlineData("236-mask-mode-darken", AepMaskMode.Darken, false)]
+    [InlineData("237-mask-mode-difference", AepMaskMode.Difference, false)]
+    [InlineData("329-mask-ellipse-mode-none", AepMaskMode.None, false)]
+    public void MaskModeAndInversionMatchAfterEffects(string name, AepMaskMode mode, bool inverted)
+    {
+        var mask = LayerL("masks.aep", name).Masks.Single();
+
+        Assert.Equal(mode, mask.Mode);
+        Assert.Equal(inverted, mask.Inverted);
+    }
+
+    // A mask's box is a fraction of the 1920x1080 source; map the first vertex to pixels.
+    private static double[] FirstVertexInPixels(AepPath path)
+    {
+        var b = path.Bounds;
+        var v = path.Vertices[0];
+        return [(b.Left + v.X * (b.Right - b.Left)) * 1920, (b.Top + v.Y * (b.Bottom - b.Top)) * 1080];
+    }
+
+    [SkippableFact]
+    public void KeyedMaskPathCarriesAPathPerKeyframe()
+    {
+        // 093: rect 400x200 at t=0 (first vertex [760,440]), rect 800x400 at t=1 ([560,340]), linear.
+        var shape = LayerL("masks.aep", "093-mask-path-2keys").Masks.Single().Shape!;
+
+        Assert.Equal([0.0, 1.0], shape.Keyframes.Select(k => Math.Round(k.Time, 9)));
+        AssertValue([760, 440], FirstVertexInPixels(shape.Keyframes[0].Path!), 0.01);
+        AssertValue([560, 340], FirstVertexInPixels(shape.Keyframes[1].Path!), 0.01);
+        AssertValue([660, 390], FirstVertexInPixels(shape.PathAtTime(0.5)!), 0.01);
+    }
+
+    [SkippableTheory]
+    [InlineData("599-key-mask-path-ease-infl75", 849.1606, 434.5803, 760.0, 390.0, 670.8394, 345.4197)]
+    [InlineData("700-key-mask-path-ease-out20-in50", 803.9844, 411.9922, 727.6194, 373.8097, 676.9510, 348.4755)]
+    public void EasedMaskPathMatchesAfterEffects(string name, double x05, double y05, double x10, double y10, double x15, double y15)
+    {
+        // Path keys 200x200 at 0 s and 600x400 at 2 s; AE's read-back of the first vertex at 0.5, 1 and 1.5 s.
+        var shape = LayerL("masks.aep", name).Masks.Single().Shape!;
+
+        AssertValue([x05, y05], FirstVertexInPixels(shape.PathAtTime(0.5)!), 0.01);
+        AssertValue([x10, y10], FirstVertexInPixels(shape.PathAtTime(1.0)!), 0.01);
+        AssertValue([x15, y15], FirstVertexInPixels(shape.PathAtTime(1.5)!), 0.01);
+    }
+
+    [SkippableFact]
+    public void CompositionMarkersAreReadFromSecL()
+    {
+        // 509: two comp markers: 1 s "M1" label 2, and 2.5 s "M2" with duration 0.5.
+        var markers = Composition("markers.aep", "509-marker-comp-two").Markers;
+
+        Assert.Equal(2, markers.Count);
+        Assert.Equal((1.0, "M1", 2, 0.0), (markers[0].Time, markers[0].Comment, markers[0].Label, markers[0].Duration));
+        Assert.Equal((2.5, "M2", 0, 0.5), (markers[1].Time, markers[1].Comment, markers[1].Label, markers[1].Duration));
+        Assert.Equal("CompMarker", Assert.Single(Composition("markers.aep", "122-marker-comp-1s").Markers).Comment);
+    }
+
+    [SkippableFact]
+    public void LayerMarkerCarriesEveryString()
+    {
+        // 249: comment LM, duration 1 s, chapter Chap, URL, frame target _blank, cue point CueX (event cue).
+        var marker = Assert.Single(LayerL("markers.aep", "249-marker-layer-full").Markers);
+
+        Assert.Equal(1.0, marker.Time, 9);
+        Assert.Equal(1.0, marker.Duration, 9);
+        Assert.Equal(("LM", "Chap", "http://a.example/u", "_blank", "CueX"), (marker.Comment, marker.Chapter, marker.Url, marker.FrameTarget, marker.CuePointName));
+        Assert.Equal(AepMarkerCueType.Event, marker.CueType);
+        Assert.Empty(marker.Parameters);
+    }
+
+    [SkippableFact]
+    public void LayerMarkerCueTypesLabelsAndParameters()
+    {
+        Assert.Equal(3, Assert.Single(LayerL("markers.aep", "347-marker-layer-label3").Markers).Label);
+        Assert.Equal(AepMarkerCueType.Navigation, Assert.Single(LayerL("markers.aep", "348-marker-layer-navigation-cue").Markers).CueType);
+
+        var cue = Assert.Single(LayerL("markers.aep", "349-marker-layer-event-cue-params").Markers);
+        Assert.Equal(("CueE", AepMarkerCueType.Event), (cue.CuePointName, cue.CueType));
+        Assert.Equal([new("speaker", "A"), new("n", "2")], cue.Parameters);
+    }
+
+    [SkippableFact]
+    public void FractionalMarkerTimesAndDurationsAreExact()
+    {
+        // 510: layer marker at 0.52 s with duration 0.3 s.
+        var marker = Assert.Single(LayerL("markers.aep", "510-marker-layer-0.52-dur0.3").Markers);
+
+        Assert.Equal(0.52, marker.Time, 9);
+        Assert.Equal(0.3, marker.Duration, 9);
+    }
+
+    private static AepLayer Named(string file, string composition, string layer) =>
+        Composition(file, composition).CompositionLayers.Single(l => l.Name == layer);
+
+    [SkippableFact]
+    public void LightTypeAndOptionsMatchAfterEffects()
+    {
+        var point = Named("3d.aep", "252-light-point", "Light 1");
+        Assert.Equal(LightType.Point, point.LightType);
+
+        var spot = Named("3d.aep", "254-light-spot-intensity-50", "Light 1");
+        Assert.Equal(LightType.Spot, spot.LightType);
+        Assert.Equal(new[] { 50.0 }, spot.FindOption("ADBE Light Intensity")!.Value);
+
+        Assert.Equal(new[] { 255.0, 255, 0, 0 }, Named("3d.aep", "343-light-spot-color-red", "Light 1").FindOption("ADBE Light Color")!.Value);
+        Assert.Equal(new[] { 60.0 }, Named("3d.aep", "344-light-spot-coneangle-60", "Light 1").FindOption("ADBE Light Cone Angle")!.Value);
+        Assert.Equal(new[] { 30.0 }, Named("3d.aep", "345-light-spot-conefeather-30", "Light 1").FindOption("ADBE Light Cone Feather 2")!.Value);
+        Assert.Null(Named("3d.aep", "252-light-point", "Light 1").CameraOptions);
+    }
+
+    [SkippableFact]
+    public void CameraOptionsMatchAfterEffects()
+    {
+        Assert.Equal(new[] { 2000.0 }, Named("3d.aep", "341-camera-zoom-2000", "Camera 1").FindOption("ADBE Camera Zoom")!.Value);
+
+        var dof = Named("3d.aep", "342-camera-dof-800-30", "Camera 1");
+        Assert.Equal(new[] { 1.0 }, dof.FindOption("ADBE Camera Depth of Field")!.Value);
+        Assert.Equal(new[] { 800.0 }, dof.FindOption("ADBE Camera Focus Distance")!.Value);
+        Assert.Equal(new[] { 30.0 }, dof.FindOption("ADBE Camera Aperture")!.Value);
+        Assert.Null(dof.LightType);
+        Assert.Null(dof.LightOptions);
+    }
+
     [SkippableFact]
     public void EffectSwitchIsReadFromTheValueGroup()
     {

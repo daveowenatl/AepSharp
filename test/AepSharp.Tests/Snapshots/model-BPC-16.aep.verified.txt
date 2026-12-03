@@ -3,6 +3,8 @@
   Depth: Bpc16,
   RootFolder: {
     Name: root,
-    BackgroundColor: AAAA
+    BackgroundColor: AAAA,
+    PixelAspect: 1.0,
+    MotionBlurEnabled: false
   }
 }

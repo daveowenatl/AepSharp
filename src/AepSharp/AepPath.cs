@@ -96,6 +96,41 @@ public sealed class AepPath
 
     private static AepPathPoint Offset(AepPathPoint handle, AepPathPoint vertex) => new(handle.X - vertex.X, handle.Y - vertex.Y);
 
+    private static readonly AepPathBounds UnitBounds = new(0, 0, 1, 1);
+
+    /// <summary>
+    /// Blends two paths with the same vertex count point by point in their absolute coordinates (each
+    /// path's points mapped through its own bounds); null when the vertex counts differ.
+    /// </summary>
+    internal static AepPath? Blend(AepPath a, AepPath b, double t)
+    {
+        if (a.Vertices.Count != b.Vertices.Count)
+            return null;
+        static double Lerp(double x, double y, double t) => x + (y - x) * t;
+        AepPathPoint[] Points(Func<AepPath, IReadOnlyList<AepPathPoint>> select, bool offset) =>
+            Enumerable.Range(0, a.Vertices.Count).Select(i =>
+            {
+                var (pa, pb) = (Absolute(a, select(a)[i], offset), Absolute(b, select(b)[i], offset));
+                return new AepPathPoint(Lerp(pa.X, pb.X, t), Lerp(pa.Y, pb.Y, t));
+            }).ToArray();
+        return new AepPath
+        {
+            Closed = a.Closed,
+            Bounds = UnitBounds,
+            Vertices = Points(p => p.Vertices, offset: false),
+            InTangents = Points(p => p.InTangents, offset: true),
+            OutTangents = Points(p => p.OutTangents, offset: true),
+        };
+    }
+
+    // A point (or, for a tangent, an offset) in the coordinates the bounds are given in.
+    private static AepPathPoint Absolute(AepPath path, AepPathPoint point, bool offset)
+    {
+        var b = path.Bounds;
+        var (w, h) = (b.Right - b.Left, b.Bottom - b.Top);
+        return offset ? new(point.X * w, point.Y * h) : new(b.Left + point.X * w, b.Top + point.Y * h);
+    }
+
     private static AepPathPoint Point(byte[] ldat, int offset) =>
         new(BinaryPrimitives.ReadSingleBigEndian(ldat.AsSpan(offset)), BinaryPrimitives.ReadSingleBigEndian(ldat.AsSpan(offset + 4)));
 }
