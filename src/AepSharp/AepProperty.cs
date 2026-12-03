@@ -96,6 +96,42 @@ public class AepProperty
     /// ease, spatial paths, auto-Bezier). Returns the static <see cref="Value"/> when
     /// the property is not animated, or null when neither is available.
     /// </summary>
+    /// <summary>The <c>tdbs</c> list the static value was read from; the chunk <see cref="SetValue"/> writes.</summary>
+    internal RifxList? ValueList { get; set; }
+
+    /// <summary>Per-component factors from stored to exposed units (an anchor point's source size); null for 1.</summary>
+    internal double[]? ValueScale { get; set; }
+
+    /// <summary>
+    /// Sets the property's static value in the project, in the units <see cref="Value"/> uses, to be written by
+    /// <see cref="AepProject.Save(Stream)"/>. Only a property that stores a static value can be set: not a group,
+    /// an animated property (one with keyframes), a property left at its default (After Effects writes no value
+    /// for it), or a mask or layer reference.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The property has no stored static value to replace.</exception>
+    /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s.</exception>
+    public void SetValue(params double[] value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (KeyframeCount > 0 || Keyframes.Count > 0)
+            throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
+        if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
+            throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
+        if (Value is null || ValueList?.FindByType("cdat") is not { } cdat)
+            throw new InvalidOperationException($"'{MatchName}' stores no static value (a group, or left at its default)");
+        if (value.Length != Value.Count)
+            throw new ArgumentException($"'{MatchName}' has {Value.Count} components, got {value.Length}", nameof(value));
+
+        var bytes = cdat.GetBytes().ToArray();
+        for (var i = 0; i < value.Length; i++)
+        {
+            var scale = ValueScale is { } s && i < s.Length ? s[i] : 1;
+            BinaryPrimitives.WriteDoubleBigEndian(bytes.AsSpan(i * 8), value[i] / scale);
+        }
+        cdat.SetBytes(bytes);
+        Value = value.ToArray();
+    }
+
     public IReadOnlyList<double>? ValueAtTime(double layerTime) =>
         Keyframes.Count == 0 ? Value : KeyframeInterpolator.Interpolate(layerTime, Keyframes, IsSpatial);
 
@@ -191,6 +227,7 @@ public class AepProperty
         if (propHead.Identifier == "tdbs")
         {
             prop.Value = DecodeStaticValue(propHead);
+            prop.ValueList = propHead;
             prop.KeyframeCount = DecodeKeyframeCount(propHead);
             DecodeValueMetadata(prop, propHead);
             prop.Keyframes = KeyframeDecoder.Decode(propHead, prop.Dimensions, prop.IsSpatial);
@@ -294,6 +331,7 @@ public class AepProperty
         var pardValue = parameter.Value;
         var stored = ParseFromList(tdbs, parameter.MatchName);
         parameter.Value = stored.Value;
+        parameter.ValueList = tdbs;
         parameter.KeyframeCount = stored.KeyframeCount;
         parameter.Dimensions = stored.Dimensions;
         parameter.IsSpatial = stored.IsSpatial;

@@ -11,6 +11,36 @@ public class AepProject
 
     internal EffectDefinitions EffectDefinitions { get; private set; } = new();
 
+    /// <summary>The chunk tree the project was read from; edits write into it and <see cref="Save(Stream)"/> writes it out.</summary>
+    internal RifxList Tree { get; private set; } = null!;
+
+    /// <summary>
+    /// Writes the project as a binary <c>.aep</c> (also when it was read from an <c>.aepx</c>): the file as read,
+    /// byte for byte, apart from the edits made through <see cref="AepItem.Rename"/>, <see cref="AepLayer.Rename"/>,
+    /// <see cref="AepProperty.SetValue"/> and <see cref="AepMarker.SetComment"/>.
+    /// </summary>
+    public void Save(Stream output) => RifxWriter.Write(Tree, output);
+
+    /// <summary>
+    /// Writes the project to <paramref name="path"/> as a binary <c>.aep</c>. The bytes go to a temporary file
+    /// beside it first, so a failed save never leaves a half-written project (or damages the one it was opened from).
+    /// </summary>
+    public void Save(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var temp = Path.Combine(Path.GetDirectoryName(full)!, $".{Path.GetFileName(full)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var stream = File.Create(temp))
+                Save(stream);
+            File.Move(temp, full, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
     public static AepProject Open(string path)
     {
         using var stream = File.OpenRead(path);
@@ -98,7 +128,7 @@ public class AepProject
         if (root.Identifier != "Egg!")
             throw new InvalidDataException($"Expected an After Effects project (RIFX form 'Egg!'), got '{root.Identifier}'");
 
-        var project = new AepProject();
+        var project = new AepProject { Tree = root };
 
         if (root.FindByType("head")?.GetBytes() is { Length: >= 8 } headBytes)
             project.FileVersion = AeVersion.Decode(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(headBytes.AsSpan(4)));

@@ -46,6 +46,14 @@ internal class RifxBlock
         return Encoding.UTF8.GetString(data).TrimEnd('\0');
     }
 
+    /// <summary>Replaces a data chunk's body; the writer pads and sizes it afresh.</summary>
+    public void SetBytes(byte[] data)
+    {
+        Data = data;
+        Size = (uint)data.Length;
+        PadByte = null;
+    }
+
     public ushort ToUInt16() => BinaryPrimitives.ReadUInt16BigEndian(GetBytes());
     public uint ToUInt32() => BinaryPrimitives.ReadUInt32BigEndian(GetBytes());
 }

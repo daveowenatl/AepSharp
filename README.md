@@ -5,7 +5,7 @@
 
 AepSharp reads Adobe After Effects project files (`.aep`, and the XML form `.aepx`) from C#. You get the item tree,
 compositions, footage, layers, transforms and keyframes, effects, shape contents and text,
-without After Effects installed and without ExtendScript.
+without After Effects installed and without ExtendScript. It can also edit a template in place and save it.
 
 ## Install
 
@@ -30,6 +30,27 @@ foreach (var comp in project.Items.Values.Where(i => i.ItemType == ItemType.Comp
         Console.WriteLine($"  {layer.Index} {layer.Name} ({layer.LayerType}) {layer.CompositionInPoint}s–{layer.CompositionOutPoint}s");
 }
 ```
+
+## Editing a template
+
+Names, static property values and marker comments can be changed and the project saved as a binary `.aep`.
+Everything you don't edit is written back byte for byte.
+
+```csharp
+var project = AepProject.Open("template.aep");
+var comp = project.Items.Values.First(i => i.Name == "Main");
+
+comp.Rename("Main - Spring Sale");
+comp.CompositionLayers[0].Rename("Headline");
+comp.CompositionLayers[0].FindTransformProperty("ADBE Opacity")?.SetValue(0.8);   // as stored: 80% is 0.8
+comp.Markers[0].SetComment("Swap the product shot here");
+
+project.Save("output.aep");   // written to a temporary file first, then moved into place
+```
+
+`SetValue` replaces a value the file already stores. It refuses animated properties, references, and
+properties left at their default, because After Effects stores no value for those. Changing keyframes or
+Source Text is not supported yet.
 
 ## Building
 

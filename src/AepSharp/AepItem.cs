@@ -8,6 +8,27 @@ namespace AepSharp;
 public class AepItem
 {
     public string Name { get; internal set; } = "";
+
+    /// <summary>The item's own <c>Utf8</c> name chunk (empty when footage shows its file name); null for the root folder.</summary>
+    internal RifxBlock? NameBlock { get; set; }
+
+    /// <summary>Renames the item in the project, to be written by <see cref="AepProject.Save(Stream)"/>.</summary>
+    /// <exception cref="ArgumentException">The name is empty.</exception>
+    /// <exception cref="InvalidOperationException">The item is the root folder, or was read without a name chunk.</exception>
+    public void Rename(string name)
+    {
+        WriteName(NameBlock, name);
+        Name = name;
+    }
+
+    internal static void WriteName(RifxBlock? block, string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        if (block is null)
+            throw new InvalidOperationException("This object has no name chunk to write");
+        block.SetBytes(Encoding.UTF8.GetBytes(name));
+    }
+
     public uint Id { get; internal set; }
     public ItemType ItemType { get; internal set; }
     public List<AepItem> FolderContents { get; internal set; } = new();
@@ -90,6 +111,7 @@ public class AepItem
         {
             // Parse name
             var nameBlock = itemHead.FindByType("Utf8");
+            item.NameBlock = nameBlock;
             if (nameBlock != null)
                 item.Name = nameBlock.ToAsciiString();
 

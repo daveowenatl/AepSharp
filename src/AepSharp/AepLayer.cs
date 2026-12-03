@@ -8,6 +8,19 @@ public class AepLayer
 {
     public uint Index { get; internal set; }
     public string Name { get; internal set; } = "";
+
+    /// <summary>The layer's own <c>Utf8</c> name chunk (empty when the layer shows its source's name).</summary>
+    internal Rifx.RifxBlock? NameBlock { get; set; }
+
+    /// <summary>Renames the layer in the project, to be written by <see cref="AepProject.Save(Stream)"/>.</summary>
+    /// <exception cref="ArgumentException">The name is empty.</exception>
+    /// <exception cref="InvalidOperationException">The layer was read without a name chunk.</exception>
+    public void Rename(string name)
+    {
+        AepItem.WriteName(NameBlock, name);
+        Name = name;
+    }
+
     public uint SourceId { get; internal set; }
     public LayerQuality Quality { get; internal set; }
     public LayerSamplingMode SamplingMode { get; internal set; }
@@ -242,6 +255,7 @@ public class AepLayer
         IReadOnlyList<double>? Scaled(IReadOnlyList<double>? v) =>
             v?.Select((c, i) => i == 0 ? c * width : i == 1 ? c * height : c).ToArray();
         anchor.Value = Scaled(anchor.Value);
+        anchor.ValueScale = [width, height];
         foreach (var keyframe in anchor.Keyframes)
         {
             keyframe.Value = Scaled(keyframe.Value);
@@ -390,6 +404,7 @@ public class AepLayer
 
         // Layer name
         var nameBlock = layerHead.FindByType("Utf8");
+        layer.NameBlock = nameBlock;
         if (nameBlock != null)
             layer.Name = nameBlock.ToAsciiString();
 
