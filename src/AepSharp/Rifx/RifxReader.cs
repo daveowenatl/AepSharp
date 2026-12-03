@@ -3,6 +3,13 @@ using System.Text;
 
 namespace AepSharp.Rifx;
 
+/// <summary>
+/// Reads a RIFX (big-endian RIFF) stream into a tree of lists and blocks. Hostile input fails with
+/// <see cref="EndOfStreamException"/> or <see cref="InvalidDataException"/>: sizes are tracked as 64-bit
+/// values so a short list cannot wrap its remaining length round, nothing is allocated from a size the
+/// file merely declares (the bytes must exist first), and nesting stops at <see cref="MaxDepth"/>
+/// instead of overflowing the stack. Limits as in EffectCraft's craft-aep reader.
+/// </summary>
 internal static class RifxReader
 {
     /// <summary>
@@ -12,6 +19,15 @@ internal static class RifxReader
     /// oversized chunk. Captured raw into <see cref="RifxList.RawPayload"/> instead.
     /// </summary>
     private static readonly string[] OpaqueListIdentifiers = ["btdk"];
+
+    /// <summary>Deepest LIST nesting accepted. The deepest test project (a shape layer) nests 13 levels.</summary>
+    internal const int MaxDepth = 64;
+
+    private const int HeaderSize = 8;
+
+    // Larger payloads on a stream that cannot report its length are read in pieces of this size,
+    // so a declared size never becomes one allocation before its bytes have arrived.
+    private const int ChunkedReadSize = 1 << 20;
 
     public static RifxList FromStream(Stream stream)
     {
@@ -24,13 +40,16 @@ internal static class RifxReader
 
         ReadExact(stream, b4, ref pos);
         var fileSize = BinaryPrimitives.ReadUInt32BigEndian(b4);
-        return ReadList(stream, fileSize, ref pos);
+        return ReadList(stream, fileSize, depth: 0, ref pos);
     }
 
-    private static RifxList ReadList(Stream stream, uint limit, ref long pos)
+    private static RifxList ReadList(Stream stream, long limit, int depth, ref long pos)
     {
+        if (depth > MaxDepth)
+            throw new InvalidDataException($"RIFX lists nest deeper than {MaxDepth} levels");
+
         var list = new RifxList { Offset = pos };
-        uint bytesRead = 0;
+        long bytesRead = 0;
 
         var idBytes = new byte[4];
         bytesRead += ReadExact(stream, idBytes, ref pos);
@@ -38,15 +57,27 @@ internal static class RifxReader
 
         if (Array.IndexOf(OpaqueListIdentifiers, list.Identifier) >= 0)
         {
-            var payload = new byte[limit - bytesRead];
-            ReadExact(stream, payload, ref pos);
-            list.RawPayload = payload;
+            list.RawPayload = ReadBytes(stream, limit - bytesRead, ref pos);
             return list;
         }
 
         while (bytesRead < limit)
         {
-            var (block, n) = ReadBlock(stream, limit - bytesRead, ref pos);
+            var remaining = limit - bytesRead;
+            if (remaining < HeaderSize)
+            {
+                // Too few bytes left for a chunk header: keep them rather than reading past the list.
+                list.Blocks.Add(new RifxBlock
+                {
+                    Offset = pos,
+                    Type = "ANON",
+                    Data = ReadBytes(stream, remaining, ref pos),
+                    Size = (uint)remaining,
+                    IsAnomalous = true,
+                });
+                break;
+            }
+            var (block, n) = ReadBlock(stream, remaining, depth, ref pos);
             bytesRead += n;
             list.Blocks.Add(block);
         }
@@ -54,10 +85,10 @@ internal static class RifxReader
         return list;
     }
 
-    private static (RifxBlock block, uint bytesRead) ReadBlock(Stream stream, uint limit, ref long pos)
+    private static (RifxBlock block, long bytesRead) ReadBlock(Stream stream, long limit, int depth, ref long pos)
     {
         var block = new RifxBlock { Offset = pos };
-        uint bytesRead = 0;
+        long bytesRead = 0;
         Span<byte> b4 = stackalloc byte[4];
 
         bytesRead += ReadExact(stream, b4, ref pos);
@@ -68,36 +99,69 @@ internal static class RifxReader
 
         if (block.Size > limit - bytesRead)
         {
-            var rest = new byte[limit - bytesRead];
-            bytesRead += ReadExact(stream, rest, ref pos);
-            var combined = new byte[4 + 4 + rest.Length];
+            var rest = ReadBytes(stream, limit - bytesRead, ref pos);
+            bytesRead += rest.Length;
+            var combined = new byte[HeaderSize + rest.Length];
             Encoding.ASCII.GetBytes(block.Type).CopyTo(combined, 0);
             b4.CopyTo(combined.AsSpan(4));
-            rest.CopyTo(combined, 8);
+            rest.CopyTo(combined, HeaderSize);
             block.Type = "ANON";
             block.Data = combined;
             block.IsAnomalous = true;
+            return (block, bytesRead);
         }
-        else if (block.Type == "LIST")
+
+        if (block.Type == "LIST")
         {
-            var subList = ReadList(stream, block.Size, ref pos);
+            var subList = ReadList(stream, block.Size, depth + 1, ref pos);
             bytesRead += block.Size;
             block.Data = subList;
         }
         else
         {
-            var data = new byte[block.Size];
-            bytesRead += ReadExact(stream, data, ref pos);
+            var data = ReadBytes(stream, block.Size, ref pos);
+            bytesRead += data.Length;
             block.Data = data;
         }
 
-        if (block.Size % 2 != 0)
+        // An odd body is followed by one pad byte, unless the enclosing list ends first.
+        if (block.Size % 2 != 0 && bytesRead < limit)
         {
-            var pad = new byte[1];
+            Span<byte> pad = stackalloc byte[1];
             bytesRead += ReadExact(stream, pad, ref pos);
         }
 
         return (block, bytesRead);
+    }
+
+    /// <summary>
+    /// Reads <paramref name="count"/> bytes, allocating only for bytes that exist: a seekable stream
+    /// is checked against its length first, any other stream is read in pieces.
+    /// </summary>
+    private static byte[] ReadBytes(Stream stream, long count, ref long pos)
+    {
+        if (count <= 0)
+            return [];
+        if (stream.CanSeek && count > stream.Length - stream.Position)
+            throw new EndOfStreamException("Unexpected end of RIFX stream");
+        if (count > Array.MaxLength)
+            throw new InvalidDataException("RIFX chunk is larger than this reader can hold");
+        if (stream.CanSeek || count <= ChunkedReadSize)
+        {
+            var bytes = new byte[count];
+            ReadExact(stream, bytes, ref pos);
+            return bytes;
+        }
+
+        using var buffer = new MemoryStream();
+        var piece = new byte[ChunkedReadSize];
+        for (var left = count; left > 0; left -= piece.Length)
+        {
+            var span = piece.AsSpan(0, (int)Math.Min(piece.Length, left));
+            ReadExact(stream, span, ref pos);
+            buffer.Write(span);
+        }
+        return buffer.ToArray();
     }
 
     private static uint ReadExact(Stream stream, Span<byte> buffer, ref long pos)

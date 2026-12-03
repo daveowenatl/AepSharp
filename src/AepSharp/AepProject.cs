@@ -36,6 +36,9 @@ public class AepProject
 
     internal static AepProject Parse(RifxList root)
     {
+        if (root.Identifier != "Egg!")
+            throw new InvalidDataException($"Expected an After Effects project (RIFX form 'Egg!'), got '{root.Identifier}'");
+
         var project = new AepProject();
 
         // Parse expression engine

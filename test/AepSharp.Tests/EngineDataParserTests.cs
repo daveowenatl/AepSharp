@@ -101,6 +101,20 @@ public class EngineDataParserTests
     }
 
     [Fact]
+    public void DeepNestingFailsInsteadOfOverflowingTheStack()
+    {
+        Assert.Throws<InvalidDataException>(() => Parse("/0 " + new string('[', 200_000)));
+        Assert.Throws<InvalidDataException>(() => Parse("/0 " + string.Concat(Enumerable.Repeat("<< /a ", 200_000))));
+    }
+
+    [Fact]
+    public void NestingUpToTheLimitStillParses()
+    {
+        var depth = EngineDataParser.MaxDepth;
+        Assert.IsType<EngineDict>(Parse("/0 " + new string('[', depth) + new string(']', depth)));
+    }
+
+    [Fact]
     public void ParsesUtf16BeStrings()
     {
         var dict = Assert.IsType<EngineDict>(ParseBytes("<< /0 ", Str("2026 RAM"), " >>"));
