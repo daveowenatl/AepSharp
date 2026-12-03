@@ -1,0 +1,107 @@
+using System.Buffers.Binary;
+using System.Text;
+
+namespace AepSharp.Rifx;
+
+/// <summary>
+/// Writes a RIFX tree back to bytes. Sizes are recomputed from the tree, so blocks can be changed, added
+/// or removed; everything the reader keeps (pad byte values, opaque <c>btdk</c> payloads, anomalous blobs
+/// written verbatim, the bytes after the container) comes back unchanged, so <c>Write(Read(x)) == x</c>
+/// for a file After Effects wrote. Odd bodies get a pad byte (0 unless one was read), as RIFF requires.
+/// </summary>
+internal static class RifxWriter
+{
+    public static byte[] ToBytes(RifxList root)
+    {
+        using var stream = new MemoryStream();
+        Write(root, stream);
+        return stream.ToArray();
+    }
+
+    public static void Write(RifxList root, Stream output)
+    {
+        var buffer = output as MemoryStream ?? new MemoryStream();
+        var start = buffer.Position;
+        buffer.Write("RIFX"u8);
+        WriteSizedList(buffer, root, depth: 0);
+        if (root.TrailingBytes is { } trailing)
+            buffer.Write(trailing);
+        if (!ReferenceEquals(buffer, output))
+        {
+            buffer.Position = start;
+            buffer.CopyTo(output);
+            buffer.Dispose();
+        }
+    }
+
+    // A u32 size, then the list's identifier and body; the size is patched once the body is written.
+    private static void WriteSizedList(MemoryStream buffer, RifxList list, int depth)
+    {
+        if (depth > RifxReader.MaxDepth)
+            throw new InvalidOperationException($"RIFX lists nest deeper than {RifxReader.MaxDepth} levels");
+        var sizeAt = buffer.Position;
+        buffer.Write(stackalloc byte[4]);
+        WriteId(buffer, list.Identifier);
+        if (list.RawPayload is { } raw)
+            buffer.Write(raw);
+        else
+        {
+            foreach (var block in list.Blocks)
+                WriteBlock(buffer, block, depth);
+        }
+        PatchSize(buffer, sizeAt);
+    }
+
+    private static void WriteBlock(MemoryStream buffer, RifxBlock block, int depth)
+    {
+        if (block.IsAnomalous)
+        {
+            // Raw bytes as read (an oversized chunk's header and the rest of its list, or a tail too
+            // short for a header): written verbatim.
+            buffer.Write(block.GetBytes());
+            return;
+        }
+
+        WriteId(buffer, block.Type);
+        long bodySize;
+        if (block.Data is RifxList list)
+        {
+            var bodyStart = buffer.Position + 4;
+            WriteSizedList(buffer, list, depth + 1);
+            bodySize = buffer.Position - bodyStart;
+        }
+        else
+        {
+            var data = block.GetBytes();
+            Span<byte> size = stackalloc byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(size, (uint)data.Length);
+            buffer.Write(size);
+            buffer.Write(data);
+            bodySize = data.Length;
+        }
+
+        if (bodySize % 2 != 0 && !block.MissingPad)
+            buffer.WriteByte(block.PadByte ?? 0);
+    }
+
+    private static void PatchSize(MemoryStream buffer, long sizeAt)
+    {
+        var size = buffer.Position - sizeAt - 4;
+        if (size > uint.MaxValue)
+            throw new InvalidOperationException("RIFX list is larger than 4 GB");
+        var end = buffer.Position;
+        Span<byte> bytes = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes, (uint)size);
+        buffer.Position = sizeAt;
+        buffer.Write(bytes);
+        buffer.Position = end;
+    }
+
+    private static void WriteId(MemoryStream buffer, string id)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        bytes.Fill((byte)' ');
+        Encoding.Latin1.GetBytes(id.AsSpan(0, Math.Min(4, id.Length)), bytes);
+        buffer.Write(bytes);
+    }
+}
