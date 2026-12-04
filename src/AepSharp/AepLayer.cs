@@ -589,6 +589,7 @@ public class AepLayer
         if (property is null)
             return;
         // A property's own time scale (tdb4 @12) wins: it carries the layer's stretch.
+        property.LayerTimeBase = timeBase;
         foreach (var keyframe in property.Keyframes)
         {
             if (keyframe.TimeBase == 0)

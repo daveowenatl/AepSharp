@@ -86,7 +86,7 @@ public sealed class AepKeyframe
     internal int Index { get; set; } = -1;
 
     // The key's place among its owner's keys, checked: -1 when the key is not where it was put.
-    private int Place() =>
+    internal int Place() =>
         Owner?.Keyframes is { } keys && Index >= 0 && Index < keys.Count && ReferenceEquals(keys[Index], this) ? Index : -1;
 
     /// <summary>
@@ -128,34 +128,13 @@ public sealed class AepKeyframe
             changed |= ValueEncoding.Write(bytes.AsSpan(RecordOffset + ValueOffset + i * 8, 8), value[i], scale);
         }
 
-        // A spatial record caches at 16 the length of the segment to the next key (EffectCraft's aep-format.md
-        // section 3.5): this key's and the previous key's segments end elsewhere now. A neighbour with automatic
-        // spatial tangents takes them from the keys on both sides of it, so its other segment (the one before the
-        // previous key, or the one after the next) changes shape too. After Effects computes the length by
-        // integration, so it cannot be matched to the bit; 0 is what EffectCraft's exporter writes and After Effects
-        // reads back and fills in (aep-export.md R25, read-back y2).
+        // This key's and the previous key's segments end elsewhere now.
         if (changed && spatial)
         {
             var place = Place();
-            ClearSegmentLength(place);
-            ClearSegmentLength(place - 1);
-            if (KeyAt(place - 1) is { SpatialAutoBezier: true })
-                ClearSegmentLength(place - 2);
-            if (KeyAt(place + 1) is { SpatialAutoBezier: true })
-                ClearSegmentLength(place + 1);
+            Owner!.ClearSegmentLengths(place - 1, place);
         }
         Value = value.ToArray();
-    }
-
-    private AepKeyframe? KeyAt(int place) =>
-        Owner is { Keyframes: var keys } && place >= 0 && place < keys.Count ? keys[place] : null;
-
-    // Clears the cached length of the segment starting at the key at <paramref name="place"/>, if it shares this
-    // key's record.
-    private void ClearSegmentLength(int place)
-    {
-        if (KeyAt(place) is { Record: { } record } key && ReferenceEquals(record, Record))
-            record.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
     }
 
     /// <summary>

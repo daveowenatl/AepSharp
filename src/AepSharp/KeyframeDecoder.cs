@@ -16,18 +16,18 @@ internal static class KeyframeDecoder
     //   hold the label colour and whose low byte holds the temporal flags (bit 3
     //   continuous, 4 auto-Bezier, 5 roving). Label layout per EffectCraft's
     //   aep-format.md §3.5 (case 057: label 9 turns 0x0007 into 0x0247).
-    private const int HeaderSize = 8;
+    internal const int HeaderSize = 8;
 
     // Non-spatial numeric payload: 5 × dimensions doubles, grouped by kind:
     // values, in speeds, in influences, out speeds, out influences.
-    private static int MultiDimensionalSize(int dimensions) => HeaderSize + 5 * dimensions * 8;
+    internal static int MultiDimensionalSize(int dimensions) => HeaderSize + 5 * dimensions * 8;
 
     // Spatial payload: 3 pad bytes, u8 spatial flags, 4 pad bytes, then doubles:
     // the cached length of the segment to the next key (arc length, or colour
     // distance; EffectCraft's aep-format.md §3.5), in speed, in influence, out speed,
     // out influence, value[d], in tangent[d], out tangent[d]. Colours use this record
     // too (152 bytes for ARGB), with one ease and tangents that carry no meaning.
-    private static int SpatialSize(int dimensions) => HeaderSize + 8 + 5 * 8 + 3 * dimensions * 8;
+    internal static int SpatialSize(int dimensions) => HeaderSize + 8 + 5 * 8 + 3 * dimensions * 8;
 
     /// <summary>The byte offset of a spatial record's cached segment length.</summary>
     internal const int SpatialSegmentLengthOffset = HeaderSize + 8;
@@ -47,6 +47,16 @@ internal static class KeyframeDecoder
         tdb4 is { Length: >= 8 } && tdb4[7] != 0 && dimensions > 1;
 
     /// <summary>
+    /// Whether records of <paramref name="itemSize"/> bytes use the spatial template. Byte 7 of the header is not
+    /// enough: a shape's Fill Color holds 0 there yet After Effects keys it in 152-byte colour records. The size
+    /// decides wherever the two templates differ in length; at three dimensions both are 128 bytes, and the header
+    /// decides.
+    /// </summary>
+    internal static bool IsSpatialRecord(bool spatialHeader, int dimensions, int itemSize) =>
+        spatialHeader
+        || (dimensions > 1 && itemSize == SpatialSize(dimensions) && itemSize != MultiDimensionalSize(dimensions));
+
+    /// <summary>
     /// The property's own key time scale (units per second), <c>tdb4</c> u32 at 12: the
     /// composition timebase multiplied by the layer's stretch when that is 100 % or more.
     /// Zero when absent.
@@ -57,7 +67,7 @@ internal static class KeyframeDecoder
     internal static IReadOnlyList<AepKeyframe> Decode(RifxList tdbs, int dimensions, bool isSpatial)
     {
         var tdb4 = tdbs.FindByType("tdb4")?.GetBytes();
-        var spatialRecord = isSpatial || UsesSpatialRecord(tdb4, dimensions);
+        var spatialRecordHeader = isSpatial || UsesSpatialRecord(tdb4, dimensions);
         var timeScale = TimeScale(tdb4);
         var list = tdbs.SublistFind("list");
         var lhd3 = list?.FindByType("lhd3")?.GetBytes();
@@ -70,6 +80,7 @@ internal static class KeyframeDecoder
         var itemSize = BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(18));
         if (count == 0 || itemSize < HeaderSize)
             return Array.Empty<AepKeyframe>();
+        var spatialRecord = IsSpatialRecord(spatialRecordHeader, dimensions, itemSize);
 
         // A truncated ldat yields only the complete items it holds.
         var available = Math.Min((int)count, ldat.Length / itemSize);
@@ -125,7 +136,7 @@ internal static class KeyframeDecoder
         return keyframes;
     }
 
-    private static AepKeyframe DecodeItem(ReadOnlySpan<byte> item, int dimensions, bool spatialRecord, bool isSpatial)
+    internal static AepKeyframe DecodeItem(ReadOnlySpan<byte> item, int dimensions, bool spatialRecord, bool isSpatial)
     {
         var temporalFlags = item[7];
         var keyframe = new AepKeyframe
