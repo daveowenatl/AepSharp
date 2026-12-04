@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using AepSharp.Rifx;
+
 namespace AepSharp;
 
 /// <summary>How a property's value changes into or out of a keyframe.</summary>
@@ -66,6 +69,130 @@ public sealed class AepKeyframe
     /// other properties. See <see cref="AepProperty.PathAtTime"/> for the path between keys.
     /// </summary>
     public AepPath? Path { get; internal set; }
+
+    /// <summary>The <c>ldat</c> chunk holding the key's record; null for a keyframe built in code.</summary>
+    internal RifxBlock? Record { get; set; }
+
+    /// <summary>The byte offset of the key's record in <see cref="Record"/>.</summary>
+    internal int RecordOffset { get; set; }
+
+    /// <summary>The byte offset of the first value in the key's record; -1 when it holds none.</summary>
+    internal int ValueOffset { get; set; } = -1;
+
+    /// <summary>The property the key belongs to, for its value scale and its neighbouring keys.</summary>
+    internal AepProperty? Owner { get; set; }
+
+    /// <summary>The key's place in its <see cref="Owner"/>'s keyframes, set with them.</summary>
+    internal int Index { get; set; } = -1;
+
+    // The key's place among its owner's keys, checked: -1 when the key is not where it was put.
+    private int Place() =>
+        Owner?.Keyframes is { } keys && Index >= 0 && Index < keys.Count && ReferenceEquals(keys[Index], this) ? Index : -1;
+
+    /// <summary>
+    /// Sets the key's value in the project, in the units <see cref="Value"/> uses, to be written by
+    /// <see cref="AepProject.Save(Stream)"/>. The key's ease, interpolation and spatial tangents are kept as stored:
+    /// a speed is in value units per second, so a large change in value can change the curve's shape. On a spatial or
+    /// colour key, the cached length of the segments into and out of the key, and of the next segment out past a
+    /// neighbour whose spatial tangents are automatic, is cleared (written 0, which After
+    /// Effects reads as not yet computed and fills in itself). A Position whose dimensions are separated is read from
+    /// X/Y/Z Position instead, so its own keys' values and times have no effect there.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The key holds no numeric value this library can write (a path or
+    /// marker key, or a record of a size it does not know), belongs to a layer or mask reference parameter, or was not
+    /// read from a project.</exception>
+    /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component
+    /// is not a finite number.</exception>
+    public void SetValue(params double[] value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (Value is null || Record is null || ValueOffset < 0)
+            throw new InvalidOperationException("This keyframe stores no numeric value this library can replace");
+        if (Owner?.PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
+            throw new InvalidOperationException($"'{Owner.MatchName}' is a reference, not a value");
+        var spatial = ValueOffset == KeyframeDecoder.SpatialValueOffset;
+        if (spatial && Place() < 0)
+            throw new InvalidOperationException("This keyframe is not among its property's keyframes");
+        if (value.Length != Value.Count)
+            throw new ArgumentException($"The keyframe has {Value.Count} components, got {value.Length}", nameof(value));
+        if (value.Any(v => !double.IsFinite(v)))
+            throw new ArgumentException("A keyframe takes finite numbers only", nameof(value));
+
+        // Written in place: every check is done, and the chunk keeps its length (one copy per edit would make
+        // editing all of a property's keys quadratic in their number).
+        var bytes = Record.GetBytes();
+        var changed = false;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var scale = Owner?.ValueScale is { } s && i < s.Length ? s[i] : 1;
+            changed |= ValueEncoding.Write(bytes.AsSpan(RecordOffset + ValueOffset + i * 8, 8), value[i], scale);
+        }
+
+        // A spatial record caches at 16 the length of the segment to the next key (EffectCraft's aep-format.md
+        // section 3.5): this key's and the previous key's segments end elsewhere now. A neighbour with automatic
+        // spatial tangents takes them from the keys on both sides of it, so its other segment (the one before the
+        // previous key, or the one after the next) changes shape too. After Effects computes the length by
+        // integration, so it cannot be matched to the bit; 0 is what EffectCraft's exporter writes and After Effects
+        // reads back and fills in (aep-export.md R25, read-back y2).
+        if (changed && spatial)
+        {
+            var place = Place();
+            ClearSegmentLength(place);
+            ClearSegmentLength(place - 1);
+            if (KeyAt(place - 1) is { SpatialAutoBezier: true })
+                ClearSegmentLength(place - 2);
+            if (KeyAt(place + 1) is { SpatialAutoBezier: true })
+                ClearSegmentLength(place + 1);
+        }
+        Value = value.ToArray();
+    }
+
+    private AepKeyframe? KeyAt(int place) =>
+        Owner is { Keyframes: var keys } && place >= 0 && place < keys.Count ? keys[place] : null;
+
+    // Clears the cached length of the segment starting at the key at <paramref name="place"/>, if it shares this
+    // key's record.
+    private void ClearSegmentLength(int place)
+    {
+        if (KeyAt(place) is { Record: { } record } key && ReferenceEquals(record, Record))
+            record.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
+    }
+
+    /// <summary>
+    /// Moves the key to <paramref name="time"/> seconds of layer time (as <see cref="Time"/> reads it), rounded to the
+    /// property's time scale, to be written by <see cref="AepProject.Save(Stream)"/>. The key keeps its place among
+    /// the property's keys: the new time must lie strictly between its neighbours'. The key's ease speeds (and an
+    /// auto-Bezier key's stored tangents) are kept as stored, as with <see cref="SetValue"/>. Edits to one project are
+    /// not safe from several threads at once: the property's keys share one record, written in place.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The key was not read from a project, its time scale is unknown, or it
+    /// is roving (After Effects times a roving key itself).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The time is not finite, does not fit the stored range, or does not
+    /// lie strictly between the neighbouring keys' times.</exception>
+    public void SetTime(double time)
+    {
+        if (Record is null || Owner is null)
+            throw new InvalidOperationException("This keyframe was not read from a project");
+        if (TimeBase == 0)
+            throw new InvalidOperationException("This keyframe's time scale is unknown");
+        if (Roving)
+            throw new InvalidOperationException("A roving keyframe's time is set by After Effects");
+        var scaled = time * TimeBase;
+        if (!double.IsFinite(scaled) || Math.Round(scaled) is < int.MinValue or > int.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(time), time, "The time does not fit the keyframe's stored range");
+        var units = (int)Math.Round(scaled);
+
+        var keys = Owner.Keyframes;
+        var index = Place();
+        if (index < 0)
+            throw new InvalidOperationException("This keyframe is not among its property's keyframes");
+        if ((index > 0 && units <= keys[index - 1].TimeUnits) || (index < keys.Count - 1 && units >= keys[index + 1].TimeUnits))
+            throw new ArgumentOutOfRangeException(nameof(time), time, "A keyframe's new time must lie strictly between its neighbours' times");
+
+        // In place, as in SetValue: the chunk keeps its length.
+        BinaryPrimitives.WriteInt32BigEndian(Record.GetBytes().AsSpan(RecordOffset), units);
+        TimeUnits = units;
+    }
 
     private const uint SyntheticTimeBase = 1_000_000;
 

@@ -47,7 +47,21 @@ public class AepProperty
     /// carry ARGB 0–255; keyframes whose kind has no numeric value (markers, shapes)
     /// have a null <see cref="AepKeyframe.Value"/>.
     /// </summary>
-    public IReadOnlyList<AepKeyframe> Keyframes { get; internal set; } = Array.Empty<AepKeyframe>();
+    public IReadOnlyList<AepKeyframe> Keyframes
+    {
+        get => keyframes;
+        internal set
+        {
+            keyframes = value;
+            for (var i = 0; i < value.Count; i++)
+            {
+                value[i].Owner = this;
+                value[i].Index = i;
+            }
+        }
+    }
+
+    private IReadOnlyList<AepKeyframe> keyframes = Array.Empty<AepKeyframe>();
 
     /// <summary>
     /// The property's expression source, or null if it has none. An enabled
@@ -147,7 +161,7 @@ public class AepProperty
         for (var i = 0; i < value.Length; i++)
         {
             var scale = ValueScale is { } s && i < s.Length ? s[i] : 1;
-            BinaryPrimitives.WriteDoubleBigEndian(bytes.AsSpan(i * 8), value[i] / scale);
+            ValueEncoding.Write(bytes.AsSpan(i * 8, 8), value[i], scale);
         }
         cdat.SetBytes(bytes);
         Value = value.ToArray();

@@ -23,10 +23,20 @@ internal static class KeyframeDecoder
     private static int MultiDimensionalSize(int dimensions) => HeaderSize + 5 * dimensions * 8;
 
     // Spatial payload: 3 pad bytes, u8 spatial flags, 4 pad bytes, then doubles:
-    // unknown, in speed, in influence, out speed, out influence, value[d],
-    // in tangent[d], out tangent[d]. Colours use this record too (152 bytes for
-    // ARGB), with one ease and tangents that carry no meaning.
+    // the cached length of the segment to the next key (arc length, or colour
+    // distance; EffectCraft's aep-format.md §3.5), in speed, in influence, out speed,
+    // out influence, value[d], in tangent[d], out tangent[d]. Colours use this record
+    // too (152 bytes for ARGB), with one ease and tangents that carry no meaning.
     private static int SpatialSize(int dimensions) => HeaderSize + 8 + 5 * 8 + 3 * dimensions * 8;
+
+    /// <summary>The byte offset of a spatial record's cached segment length.</summary>
+    internal const int SpatialSegmentLengthOffset = HeaderSize + 8;
+
+    /// <summary>The byte offset of a spatial record's first value.</summary>
+    internal const int SpatialValueOffset = HeaderSize + 8 + 5 * 8;
+
+    /// <summary>The byte offset of a plain record's first value.</summary>
+    internal const int PlainValueOffset = HeaderSize;
 
     /// <summary>
     /// The record template a property's keyframes use, from <c>tdb4</c> byte 7: zero for the
@@ -51,7 +61,8 @@ internal static class KeyframeDecoder
         var timeScale = TimeScale(tdb4);
         var list = tdbs.SublistFind("list");
         var lhd3 = list?.FindByType("lhd3")?.GetBytes();
-        var ldat = list?.FindByType("ldat")?.GetBytes();
+        var ldatBlock = list?.FindByType("ldat");
+        var ldat = ldatBlock?.GetBytes();
         if (lhd3 is null || lhd3.Length < 20 || ldat is null)
             return Array.Empty<AepKeyframe>();
 
@@ -67,6 +78,8 @@ internal static class KeyframeDecoder
         {
             var keyframe = DecodeItem(ldat.AsSpan(i * itemSize, itemSize), dimensions, spatialRecord, isSpatial);
             keyframe.TimeBase = timeScale;
+            keyframe.Record = ldatBlock;
+            keyframe.RecordOffset = i * itemSize;
             keyframes.Add(keyframe);
         }
         return keyframes;
@@ -82,7 +95,8 @@ internal static class KeyframeDecoder
         var timeScale = TimeScale(tdbs.FindByType("tdb4")?.GetBytes());
         var list = tdbs.SublistFind("list");
         var lhd3 = list?.FindByType("lhd3")?.GetBytes();
-        var ldat = list?.FindByType("ldat")?.GetBytes();
+        var ldatBlock = list?.FindByType("ldat");
+        var ldat = ldatBlock?.GetBytes();
         if (lhd3 is null || lhd3.Length < 20 || ldat is null)
             return Array.Empty<AepKeyframe>();
 
@@ -104,6 +118,8 @@ internal static class KeyframeDecoder
                 keyframe.OutEase = [Ease(ReadDouble(item[24..], 2), ReadDouble(item[24..], 3))];
             }
             keyframe.Path = i < shapes.Count ? shapes[i] : null;
+            keyframe.Record = ldatBlock;
+            keyframe.RecordOffset = i * itemSize;
             keyframes.Add(keyframe);
         }
         return keyframes;
@@ -133,6 +149,9 @@ internal static class KeyframeDecoder
             keyframe.InEase = [Ease(ReadDouble(doubles, 1), ReadDouble(doubles, 2))];
             keyframe.OutEase = [Ease(ReadDouble(doubles, 3), ReadDouble(doubles, 4))];
             keyframe.Value = ReadDoubles(doubles, 5, dimensions);
+            // Writable only when the record is exactly this template: a guessed template must not be written to.
+            if (item.Length == SpatialSize(dimensions))
+                keyframe.ValueOffset = SpatialValueOffset;
             if (!isSpatial)
                 return keyframe;
 
@@ -151,6 +170,8 @@ internal static class KeyframeDecoder
         {
             var doubles = item[HeaderSize..];
             keyframe.Value = ReadDoubles(doubles, 0, dimensions);
+            if (item.Length == MultiDimensionalSize(dimensions))
+                keyframe.ValueOffset = PlainValueOffset;
             var inEase = new AepKeyframeEase[dimensions];
             var outEase = new AepKeyframeEase[dimensions];
             for (var d = 0; d < dimensions; d++)
