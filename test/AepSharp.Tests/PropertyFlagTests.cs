@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using AepSharp.Rifx;
+
 namespace AepSharp.Tests;
 
 /// <summary>
@@ -57,5 +60,115 @@ public class PropertyFlagTests
 
         Assert.Equal(separated, layer.PositionDimensionsSeparated);
         Assert.Equal(separated, layer.Position is null);
+    }
+
+    // A property's value container with the given flags, holding the static value [1, 2, 3].
+    private static RifxList Tdbs(byte[] flags)
+    {
+        var tdb4 = new byte[124];
+        tdb4[0] = 0xDB;
+        tdb4[1] = 0x99;
+        BinaryPrimitives.WriteUInt16BigEndian(tdb4.AsSpan(2), 3);
+        var cdat = new byte[3 * 8];
+        for (var i = 0; i < 3; i++)
+            BinaryPrimitives.WriteDoubleBigEndian(cdat.AsSpan(i * 8), i + 1);
+        return new RifxList
+        {
+            Identifier = "tdbs",
+            Blocks =
+            {
+                new RifxBlock { Type = "tdsb", Size = 4, Data = flags },
+                new RifxBlock { Type = "tdb4", Size = 124, Data = tdb4 },
+                new RifxBlock { Type = "cdat", Size = (uint)cdat.Length, Data = cdat },
+            },
+        };
+    }
+
+    // The flags as After Effects writes them: 00 00 08 03 on the separated Position of py-aep's transform_separated
+    // and keyframe_separated_dimensions (both read back as dimensionsSeparated), 00 00 00 01 on the unseparated one
+    // of transform_unseparated, 00 00 00 03 on an ambient light's hidden Position. Only a Position is a leader.
+    [Theory]
+    [InlineData(new byte[] { 0, 0, 8, 3 }, "ADBE Position", true)]
+    [InlineData(new byte[] { 0, 0, 8, 1 }, "ADBE Position", true)]
+    [InlineData(new byte[] { 0, 0, 0, 1 }, "ADBE Position", false)]
+    [InlineData(new byte[] { 0, 0, 0, 3 }, "ADBE Position", false)]
+    [InlineData(new byte[] { 0, 0, 8, 3 }, "ADBE Anchor Point", false)]
+    public void SeparationIsReadFromByte2Bit3(byte[] flags, string matchName, bool separated)
+    {
+        var property = AepProperty.ParseFromList(Tdbs(flags), matchName);
+
+        Assert.Equal(separated, property.DimensionsSeparated);
+        Assert.True(property.Enabled);
+        Assert.Equal([1, 2, 3], property.Value);
+    }
+
+    // After Effects reads a separated Position from X/Y/Z Position, so its own value would save and change nothing.
+    [Fact]
+    public void ASeparatedPositionsValueIsNotSet()
+    {
+        var tdbs = Tdbs([0, 0, 8, 3]);
+        var property = AepProperty.ParseFromList(tdbs, "ADBE Position");
+        var stored = tdbs.FindByType("cdat")!.GetBytes().ToArray();
+
+        var refused = Assert.Throws<InvalidOperationException>(() => property.SetValue(4, 5, 6));
+
+        Assert.Contains("separated", refused.Message);
+        Assert.Equal(stored, tdbs.FindByType("cdat")!.GetBytes());
+        Assert.Equal([1, 2, 3], property.Value);
+    }
+
+    [Fact]
+    public void AnUnseparatedPositionsValueIsSet()
+    {
+        var property = AepProperty.ParseFromList(Tdbs([0, 0, 0, 1]), "ADBE Position");
+
+        property.SetValue(4, 5, 6);
+
+        Assert.Equal([4, 5, 6], property.Value);
+    }
+
+    // The keys of a separated Position, which After Effects ignores: neither their values nor their times are edited.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASeparatedPositionsKeysAreNotEdited(bool separated)
+    {
+        const int size = KeyframeDecoder.SpatialValueOffset + 3 * 2 * 8;
+        var ldat = new RifxBlock { Type = "ldat", Data = new byte[2 * size], Size = 2 * size };
+        var keys = Enumerable.Range(0, 2).Select(i =>
+        {
+            var key = AepKeyframe.Create(i, [0, 0, 0]);
+            key.Locate(ldat, i * size);
+            key.Layout = KeyRecordLayout.Point;
+            return key;
+        }).ToList();
+        var property = new AepProperty
+        {
+            MatchName = "ADBE Position",
+            DimensionsSeparated = separated,
+            Dimensions = 3,
+            IsSpatial = true,
+            ValueList = new RifxList { Identifier = "tdbs" },
+            Keyframes = keys,
+            KeyframeCount = 2,
+        };
+        var stored = ldat.GetBytes().ToArray();
+
+        void SetValue() => keys[0].SetValue(1, 2, 3);
+        void SetTime() => keys[1].SetTime(0.5);
+
+        if (separated)
+        {
+            Assert.Throws<InvalidOperationException>(SetValue);
+            Assert.Throws<InvalidOperationException>(SetTime);
+            Assert.Equal(stored, ldat.GetBytes());
+        }
+        else
+        {
+            SetValue();
+            SetTime();
+            Assert.Equal([1, 2, 3], keys[0].Value);
+            Assert.Equal(0.5, keys[1].Time);
+        }
     }
 }

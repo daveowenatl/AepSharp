@@ -139,17 +139,20 @@ public class AepProperty
     /// an animated property (one with keyframes), or a mask or layer reference. An effect parameter left at its
     /// default has no stored value; setting a slider, angle, checkbox, popup, colour or 2D point adds the value
     /// record After Effects writes once it is changed (other kinds of parameter at their default are refused). The stored value is what After Effects shows when nothing overrides
-    /// it: an enabled <see cref="Expression"/> still decides the rendered value, and a Position whose dimensions are
-    /// separated is read from X/Y/Z Position instead. A property exposed in the Essential Graphics panel also has the
-    /// panel's own stored value (<see cref="AepEssentialProperty"/>), which this does not change.
+    /// it: an enabled <see cref="Expression"/> still decides the rendered value. A Position whose dimensions are
+    /// separated is refused: After Effects reads it from X/Y/Z Position, so its own value would have no effect. A
+    /// property exposed in the Essential Graphics panel also has the panel's own stored value
+    /// (<see cref="AepEssentialProperty"/>), which this does not change.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The property has no stored static value to replace.</exception>
+    /// <exception cref="InvalidOperationException">The property has no stored static value to replace, or is a Position
+    /// whose dimensions are separated.</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component is
     /// not a finite number.</exception>
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
         ValueEncoding.CheckFinite(value, $"'{MatchName}'");
+        RefuseIfSeparated();
         if (KeyframeCount > 0 || Keyframes.Count > 0)
             throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
@@ -357,13 +360,20 @@ public class AepProperty
         keyframe.Detach();
     }
 
+    // A separated Position's own value and keys have no effect: After Effects reads X/Y/Z Position instead, so an
+    // edit to them would save without error and change nothing.
+    internal void RefuseIfSeparated()
+    {
+        if (DimensionsSeparated)
+            throw new InvalidOperationException($"'{MatchName}' has its dimensions separated: X/Y/Z Position hold its values");
+    }
+
     // Kinds of property whose keys are not added or removed here.
     private void RefuseKeyEdits()
     {
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
-        if (DimensionsSeparated)
-            throw new InvalidOperationException($"'{MatchName}' has its dimensions separated: X/Y/Z Position hold its values");
+        RefuseIfSeparated();
         if (Path is not null || Keyframes.Any(k => k.Path is not null))
             throw new InvalidOperationException($"'{MatchName}' is a path; its keys cannot be added or removed yet");
     }

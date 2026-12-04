@@ -129,12 +129,12 @@ public sealed class AepKeyframe
     /// a speed is in value units per second, so a large change in value can change the curve's shape. On a spatial or
     /// colour key, the cached length of the segments into and out of the key, and of the next segment out past a
     /// neighbour whose spatial tangents are automatic, is cleared (written 0, which After
-    /// Effects reads as not yet computed and fills in itself). A Position whose dimensions are separated is read from
-    /// X/Y/Z Position instead, so its own keys' values and times have no effect there.
+    /// Effects reads as not yet computed and fills in itself). A key of a Position whose dimensions are separated is
+    /// refused: After Effects reads X/Y/Z Position instead, so the edit would have no effect.
     /// </summary>
     /// <exception cref="InvalidOperationException">The key holds no numeric value this library can write (a path or
-    /// marker key, or a record of a size it does not know), belongs to a layer or mask reference parameter, or was not
-    /// read from a project.</exception>
+    /// marker key, or a record of a size it does not know), belongs to a layer or mask reference parameter or to a
+    /// Position whose dimensions are separated, or was not read from a project.</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component
     /// is not a finite number.</exception>
     public void SetValue(params double[] value)
@@ -144,6 +144,7 @@ public sealed class AepKeyframe
             throw new InvalidOperationException("This keyframe stores no numeric value this library can replace");
         if (Owner?.PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{Owner.MatchName}' is a reference, not a value");
+        Owner?.RefuseIfSeparated();
         var spatial = HasSpatialRecord;
         if (spatial && Place() < 0)
             throw new InvalidOperationException("This keyframe is not among its property's keyframes");
@@ -170,14 +171,16 @@ public sealed class AepKeyframe
     /// auto-Bezier key's stored tangents) are kept as stored, as with <see cref="SetValue"/>. Edits to one project are
     /// not safe from several threads at once: the property's keys share one record, written in place.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The key was not read from a project, its time scale is unknown, or it
-    /// is roving (After Effects times a roving key itself).</exception>
+    /// <exception cref="InvalidOperationException">The key was not read from a project, its time scale is unknown, it
+    /// is roving (After Effects times a roving key itself), or it belongs to a Position whose dimensions are separated
+    /// (After Effects reads X/Y/Z Position instead).</exception>
     /// <exception cref="ArgumentOutOfRangeException">The time is not finite, does not fit the stored range, or does not
     /// lie strictly between the neighbouring keys' times.</exception>
     public void SetTime(double time)
     {
         if (Record is null || Owner is null)
             throw new InvalidOperationException("This keyframe was not read from a project");
+        Owner.RefuseIfSeparated();
         if (TimeBase == 0)
             throw new InvalidOperationException("This keyframe's time scale is unknown");
         if (Roving)
