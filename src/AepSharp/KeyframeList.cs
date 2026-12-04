@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using AepSharp.Rifx;
 
 namespace AepSharp;
@@ -130,10 +131,10 @@ internal static class KeyframeList
     /// the reader takes them, and the <c>ldat</c> holding the records. False when the list, its header or its data
     /// is missing, or the header is too short to hold the record size.
     /// </summary>
-    internal static bool TryReadList(RifxList? list, out int count, out int recordSize, out RifxBlock ldat)
+    internal static bool TryReadList(RifxList? list, out int count, out int recordSize, [MaybeNullWhen(false)] out RifxBlock ldat)
     {
         count = recordSize = 0;
-        ldat = null!;
+        ldat = null;
         if (list?.FindByType("lhd3")?.GetBytes() is not { Length: >= 20 } lhd3 || list.FindByType("ldat") is not { } data)
             return false;
         count = ReadCount(lhd3);

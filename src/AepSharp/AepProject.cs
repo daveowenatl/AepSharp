@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using AepSharp.Rifx;
 
 namespace AepSharp;
@@ -7,7 +8,9 @@ public class AepProject
     public string ExpressionEngine { get; internal set; } = "";
     public BitsPerChannel Depth { get; internal set; }
     public AepItem RootFolder { get; internal set; } = null!;
-    public IReadOnlyDictionary<uint, AepItem> Items => ItemTable;
+    public IReadOnlyDictionary<uint, AepItem> Items => items ??= ItemTable.AsReadOnly();
+
+    private ReadOnlyDictionary<uint, AepItem>? items;
 
     /// <summary>The items by id, which the parser fills; read-only to callers, as removing one would not change the file.</summary>
     internal Dictionary<uint, AepItem> ItemTable { get; } = new();

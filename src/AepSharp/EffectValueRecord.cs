@@ -23,7 +23,6 @@ internal static class EffectValueRecord
     private const uint ColorClass = 0x0002_ffff;
     private const uint SpatialClass = 0xffff_ffff;
 
-
     // Bytes 59 and 60 are constant per kind over every record of the corpus (EffectCraft leaves them zero, which
     // After Effects accepts); writing them makes a built record byte for byte After Effects' own.
     private readonly record struct Spec(byte Dims, byte Spatial, uint Class, bool Limits, byte B59, byte B60);

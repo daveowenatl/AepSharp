@@ -20,4 +20,17 @@ public class ProjectTests
         var project = AepProject.Open(path);
         Assert.Equal(expected, project.Depth);
     }
+
+    // Items is the parser's table, which Save never writes back: a caller must not be able to change it, even by
+    // casting it back to a dictionary.
+    [Fact]
+    public void ItemsCannotBeChangedThroughACast()
+    {
+        var project = AepProject.Open("data/BPC-8.aep");
+        var count = project.Items.Count;
+
+        Assert.False(project.Items is Dictionary<uint, AepItem>);
+        Assert.Throws<NotSupportedException>(() => ((IDictionary<uint, AepItem>)project.Items).Clear());
+        Assert.Equal(count, project.Items.Count);
+    }
 }
