@@ -630,6 +630,12 @@ public class AepProperty
         prop.Value = DecodeStaticValue(tdbs);
         prop.ValueList = tdbs;
         prop.KeyframeCount = DecodeKeyframeCount(tdbs);
+        // The container alone states these: an effect parameter's pard default must not stand in for a tdb4 the
+        // container lacks, or its keys would be decoded, and written, as a record no header vouches for.
+        prop.Dimensions = 0;
+        prop.IsSpatial = false;
+        prop.Expression = null;
+        prop.ExpressionEnabled = false;
         DecodeValueMetadata(prop, tdbs);
         prop.Keyframes = KeyframeDecoder.Decode(tdbs, prop.Dimensions, prop.IsSpatial);
     }

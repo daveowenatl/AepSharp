@@ -228,6 +228,28 @@ public class EffectValueTests
         Assert.Null(StrokePath(MaskTdbs(7), 1, 1, 2).Value);
     }
 
+    // A value record without a tdb4 states no component count, so its keys are of a record this library cannot
+    // verify: the parameter reads as holding none, whatever its pard's default holds, and its keys are not edited.
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(5)]
+    public void AStoredValueWithoutAWholeTdb4HoldsNoComponents(int tdb4Length)
+    {
+        var tdbs = AnimatedTdbs((0, 1), (1, 2));
+        var tdb4 = tdbs.FindByType("tdb4")!;
+        if (tdb4Length < 0)
+            tdbs.Blocks.Remove(tdb4);
+        else
+            tdbs.Blocks[tdbs.Blocks.IndexOf(tdb4)] = Block("tdb4", tdb4.GetBytes()[..tdb4Length]);
+        var layer = Layer(EffectParade((Resize, Sspc(Resize, "Sliders", true,
+            new Param($"{Resize}-0001", SliderPard("Float", 1.5), tdbs)))));
+
+        var slider = Assert.Single(Assert.Single(layer.Effects).Properties);
+        Assert.Equal(0, slider.Dimensions);
+        Assert.Equal(2, slider.Keyframes.Count);
+        Assert.Throws<InvalidOperationException>(() => slider.Keyframes[0].SetValue(9));
+    }
+
     [Fact]
     public void EverySliderKindIsAOneDimensionalNumber()
     {
