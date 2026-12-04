@@ -309,7 +309,7 @@ public class AepItem
                 }
         }
 
-        project.Items[item.Id] = item;
+        project.ItemTable[item.Id] = item;
         return item;
     }
 

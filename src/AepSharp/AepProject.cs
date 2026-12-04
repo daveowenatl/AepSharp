@@ -7,7 +7,10 @@ public class AepProject
     public string ExpressionEngine { get; internal set; } = "";
     public BitsPerChannel Depth { get; internal set; }
     public AepItem RootFolder { get; internal set; } = null!;
-    public Dictionary<uint, AepItem> Items { get; } = new();
+    public IReadOnlyDictionary<uint, AepItem> Items => ItemTable;
+
+    /// <summary>The items by id, which the parser fills; read-only to callers, as removing one would not change the file.</summary>
+    internal Dictionary<uint, AepItem> ItemTable { get; } = new();
 
     internal EffectDefinitions EffectDefinitions { get; private set; } = new();
 
