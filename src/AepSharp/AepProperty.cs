@@ -54,10 +54,7 @@ public class AepProperty
         {
             keyframes = value;
             for (var i = 0; i < value.Count; i++)
-            {
-                value[i].Owner = this;
-                value[i].Index = i;
-            }
+                value[i].Bind(this, i);
         }
     }
 
@@ -145,8 +142,7 @@ public class AepProperty
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (value.Any(v => !double.IsFinite(v)))
-            throw new ArgumentException($"'{MatchName}' takes finite numbers only", nameof(value));
+        ValueEncoding.CheckFinite(value, $"'{MatchName}'");
         if (KeyframeCount > 0 || Keyframes.Count > 0)
             throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
@@ -155,18 +151,13 @@ public class AepProperty
         var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Value?.Count;
         if (components is null || (!creates && ValueList?.FindByType("cdat") is null))
             throw new InvalidOperationException($"'{MatchName}' stores no static value (a group, or a parameter at its default of a kind that cannot be set yet)");
-        if (value.Length != components)
-            throw new ArgumentException($"'{MatchName}' has {components} components, got {value.Length}", nameof(value));
+        ValueEncoding.CheckComponents(value, components, $"'{MatchName}'");
 
         if (creates)
             CreateEffectRecord();
         var cdat = ValueList!.FindByType("cdat")!;
         var bytes = cdat.GetBytes().ToArray();
-        for (var i = 0; i < value.Length; i++)
-        {
-            var scale = ValueScale is { } s && i < s.Length ? s[i] : 1;
-            ValueEncoding.Write(bytes.AsSpan(i * 8, 8), value[i], scale);
-        }
+        ValueEncoding.WriteAll(bytes, value, ValueScale);
         cdat.SetBytes(bytes);
         Value = value.ToArray();
         Dimensions = value.Length;
@@ -254,10 +245,8 @@ public class AepProperty
         var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Dimensions;
         if (!creates && (ValueList is null || components <= 0))
             throw new InvalidOperationException($"'{MatchName}' stores no value that can be keyed");
-        if (value.Length != components)
-            throw new ArgumentException($"'{MatchName}' has {components} components, got {value.Length}", nameof(value));
-        if (value.Any(v => !double.IsFinite(v)))
-            throw new ArgumentException($"'{MatchName}' takes finite numbers only", nameof(value));
+        ValueEncoding.CheckComponents(value, components, $"'{MatchName}'");
+        ValueEncoding.CheckFinite(value, $"'{MatchName}'");
         // The keys' own time base, which falls back to the layer's when tdb4 holds none (AepLayer.AssignTimeBase).
         var timeScale = creates ? SiblingTimeScale()!.Value
             : Keyframes.Count > 0 ? Keyframes[0].TimeBase
@@ -302,11 +291,7 @@ public class AepProperty
         var record = KeyframeList.NewRecord(layout, Dimensions, units, hold: PropertyType is PropertyType.Boolean or PropertyType.Select);
         // The key starts from the static value's stored bits, so a value passed as read keeps them.
         staticValue?.AsSpan(0, Dimensions * 8).CopyTo(record.AsSpan(KeyframeList.ValueOffset(layout)));
-        for (var i = 0; i < value.Length; i++)
-        {
-            var scale = ValueScale is { } s && i < s.Length ? s[i] : 1;
-            ValueEncoding.Write(record.AsSpan(KeyframeList.ValueOffset(layout) + i * 8, 8), value[i], scale);
-        }
+        ValueEncoding.WriteAll(record.AsSpan(KeyframeList.ValueOffset(layout)), value, ValueScale);
         var key = KeyframeDecoder.DecodeItem(record, Dimensions, layout != KeyRecordLayout.Plain, IsSpatial);
         key.TimeBase = timeScale;
         key.Value = value.ToArray();
@@ -362,10 +347,7 @@ public class AepProperty
             KeyframeCount = 0;
         }
 
-        keyframe.Owner = null;
-        keyframe.Index = -1;
-        keyframe.Record = null;
-        keyframe.ValueOffset = -1;
+        keyframe.Detach();
     }
 
     // Kinds of property whose keys are not added or removed here.
@@ -384,12 +366,11 @@ public class AepProperty
     {
         var first = Keyframes[0];
         var list = ValueList?.SublistFind("list");
-        if (first.ValueOffset < 0 || first.Record is not { } ldat || list?.FindByType("ldat") != ldat
+        if (first.Layout is not { } layout || first.Record is not { } ldat || list?.FindByType("ldat") != ldat
             || list.FindByType("lhd3")?.GetBytes() is not { Length: >= KeyframeList.Lhd3MinLength } lhd3
             || ValueList!.FindByType("tdb4")?.GetBytes() is not { Length: >= KeyframeList.Tdb4MinLength }
-            || Keyframes.Any(k => !ReferenceEquals(k.Record, ldat) || k.ValueOffset != first.ValueOffset))
+            || Keyframes.Any(k => !ReferenceEquals(k.Record, ldat) || k.Layout != layout))
             throw new InvalidOperationException($"The keys of '{MatchName}' are of a record this library cannot write");
-        var layout = KeyframeList.LayoutOf(first, IsSpatial);
         var size = KeyframeList.RecordSize(layout, Dimensions);
         // Rewriting the list keeps only the decoded keys, so every stored byte must be one of them.
         if (BinaryPrimitives.ReadUInt32BigEndian(lhd3.AsSpan(16)) != size
@@ -414,10 +395,7 @@ public class AepProperty
         }
         ldat.SetBytes(bytes);
         for (var i = 0; i < keys.Count; i++)
-        {
-            keys[i].Record = ldat;
-            keys[i].RecordOffset = i * size;
-        }
+            keys[i].Locate(ldat, i * size);
 
         var lhd3 = list.FindByType("lhd3")!;
         var header = lhd3.GetBytes().ToArray();
@@ -441,7 +419,7 @@ public class AepProperty
         AepKeyframe? At(int i) => i >= 0 && i < keys.Count ? keys[i] : null;
         void Clear(int i)
         {
-            if (At(i) is { Record: { } record, ValueOffset: KeyframeDecoder.SpatialValueOffset } key)
+            if (At(i) is { Record: { } record, HasSpatialRecord: true } key)
                 record.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
         }
 

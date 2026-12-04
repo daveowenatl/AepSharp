@@ -14,6 +14,22 @@ public class KeyframeTests
 {
     private const uint TimeBase = 1000; // keyframe units per second in these tests
 
+    // A key is writable only when its record is exactly its template's size, and the decoder names the template:
+    // Point for a spatial property, Colour for a spatial-sized record of one that is not, Plain otherwise.
+    [Theory]
+    [InlineData((int)KeyRecordLayout.Point, 2, true)]
+    [InlineData((int)KeyRecordLayout.Colour, 4, false)]
+    [InlineData((int)KeyRecordLayout.Plain, 3, false)]
+    public void TheDecoderRecordsTheTemplateOfAWritableKey(int template, int dimensions, bool isSpatial)
+    {
+        var layout = (KeyRecordLayout)template;
+        var record = KeyframeList.NewRecord(layout, dimensions, timeUnits: 0, hold: false);
+        var spatialRecord = layout != KeyRecordLayout.Plain;
+
+        Assert.Equal(layout, KeyframeDecoder.DecodeItem(record, dimensions, spatialRecord, isSpatial).Layout);
+        Assert.Null(KeyframeDecoder.DecodeItem([.. record, .. new byte[8]], dimensions, spatialRecord, isSpatial).Layout);
+    }
+
     private sealed record Kf(
         double Time,
         double[] Value,

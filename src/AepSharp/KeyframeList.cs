@@ -63,12 +63,6 @@ internal static class KeyframeList
         return size <= ushort.MaxValue && readAsSpatial == (layout != KeyRecordLayout.Plain) ? layout : null;
     }
 
-    /// <summary>The template of a decoded, writable key.</summary>
-    internal static KeyRecordLayout LayoutOf(AepKeyframe key, bool isSpatial) =>
-        key.ValueOffset == KeyframeDecoder.SpatialValueOffset
-            ? isSpatial ? KeyRecordLayout.Point : KeyRecordLayout.Colour
-            : KeyRecordLayout.Plain;
-
     internal static int RecordSize(KeyRecordLayout layout, int dimensions) =>
         layout == KeyRecordLayout.Plain ? KeyframeDecoder.MultiDimensionalSize(dimensions) : KeyframeDecoder.SpatialSize(dimensions);
 

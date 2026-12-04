@@ -54,7 +54,7 @@ public class KeyframeAddTests
     {
         if (key.ValueOffset < 0)
             return false;
-        var layout = KeyframeList.LayoutOf(key, p.IsSpatial);
+        var layout = key.Layout!.Value;
         var expected = KeyframeList.NewRecord(layout, p.Dimensions, key.TimeUnits, hold: p.PropertyType is PropertyType.Boolean or PropertyType.Select);
         if (expected.Length != record.Length)
             return false;
@@ -73,7 +73,7 @@ public class KeyframeAddTests
         var project = AepProject.Open(path);
         var candidates = Valued(project).Where(p => p.Keyframes.Count > 0 && p.MatchName != "ADBE Time Remapping"
             && !p.DimensionsSeparated && p.Keyframes.All(k => !k.Roving && ShapedAsANewKey(p, k, RecordOf(k, p)))).ToList();
-        foreach (var key in candidates.SelectMany(p => p.Keyframes).Where(k => k.ValueOffset == KeyframeDecoder.SpatialValueOffset))
+        foreach (var key in candidates.SelectMany(p => p.Keyframes).Where(k => k.HasSpatialRecord))
             key.Record!.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
         var expected = Saved(project);
 
@@ -358,9 +358,8 @@ public class KeyframeAddTests
         var keys = Enumerable.Range(0, 5).Select(i =>
         {
             var key = AepKeyframe.Create(i, [0, 0]);
-            key.Record = ldat;
-            key.RecordOffset = i * size;
-            key.ValueOffset = KeyframeDecoder.SpatialValueOffset;
+            key.Locate(ldat, i * size);
+            key.Layout = KeyRecordLayout.Point;
             key.SpatialAutoBezier = autoBezier;
             BinaryPrimitives.WriteInt32BigEndian(ldat.GetBytes().AsSpan(i * size), key.TimeUnits);
             BinaryPrimitives.WriteDoubleBigEndian(ldat.GetBytes().AsSpan(i * size + KeyframeDecoder.SpatialSegmentLengthOffset), 1);
@@ -408,11 +407,18 @@ public class KeyframeAddTests
     public void ARemovedSpatialKeyClearsTheSegmentsItChanges(bool autoBezier)
     {
         var (position, segmentLength) = FiveSpatialKeys(autoBezier);
+        var removed = position.Keyframes[2];
 
-        position.RemoveKeyframe(position.Keyframes[2]);
+        position.RemoveKeyframe(removed);
 
         double outer = autoBezier ? 0 : 1;
         Assert.Equal([outer, 0, outer, 1], position.Keyframes.Select(segmentLength));
+        // The removed key is cut off from the list: an edit to it must not land in the record that now holds key 3.
+        Assert.Null(removed.Owner);
+        Assert.Equal(-1, removed.Index);
+        Assert.Null(removed.Record);
+        Assert.Null(removed.Layout);
+        Assert.Throws<InvalidOperationException>(() => removed.SetValue(7, 8));
     }
 
     [SkippableFact]

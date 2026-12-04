@@ -89,8 +89,7 @@ internal static class KeyframeDecoder
         {
             var keyframe = DecodeItem(ldat.AsSpan(i * itemSize, itemSize), dimensions, spatialRecord, isSpatial);
             keyframe.TimeBase = timeScale;
-            keyframe.Record = ldatBlock;
-            keyframe.RecordOffset = i * itemSize;
+            keyframe.Locate(ldatBlock!, i * itemSize);
             keyframes.Add(keyframe);
         }
         return keyframes;
@@ -129,8 +128,7 @@ internal static class KeyframeDecoder
                 keyframe.OutEase = [Ease(ReadDouble(item[24..], 2), ReadDouble(item[24..], 3))];
             }
             keyframe.Path = i < shapes.Count ? shapes[i] : null;
-            keyframe.Record = ldatBlock;
-            keyframe.RecordOffset = i * itemSize;
+            keyframe.Locate(ldatBlock!, i * itemSize);
             keyframes.Add(keyframe);
         }
         return keyframes;
@@ -162,7 +160,7 @@ internal static class KeyframeDecoder
             keyframe.Value = ReadDoubles(doubles, 5, dimensions);
             // Writable only when the record is exactly this template: a guessed template must not be written to.
             if (item.Length == SpatialSize(dimensions))
-                keyframe.ValueOffset = SpatialValueOffset;
+                keyframe.Layout = isSpatial ? KeyRecordLayout.Point : KeyRecordLayout.Colour;
             if (!isSpatial)
                 return keyframe;
 
@@ -182,7 +180,7 @@ internal static class KeyframeDecoder
             var doubles = item[HeaderSize..];
             keyframe.Value = ReadDoubles(doubles, 0, dimensions);
             if (item.Length == MultiDimensionalSize(dimensions))
-                keyframe.ValueOffset = PlainValueOffset;
+                keyframe.Layout = KeyRecordLayout.Plain;
             var inEase = new AepKeyframeEase[dimensions];
             var outEase = new AepKeyframeEase[dimensions];
             for (var d = 0; d < dimensions; d++)

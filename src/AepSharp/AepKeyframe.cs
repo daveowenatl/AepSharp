@@ -71,19 +71,53 @@ public sealed class AepKeyframe
     public AepPath? Path { get; internal set; }
 
     /// <summary>The <c>ldat</c> chunk holding the key's record; null for a keyframe built in code.</summary>
-    internal RifxBlock? Record { get; set; }
+    internal RifxBlock? Record { get; private set; }
 
     /// <summary>The byte offset of the key's record in <see cref="Record"/>.</summary>
-    internal int RecordOffset { get; set; }
+    internal int RecordOffset { get; private set; }
 
-    /// <summary>The byte offset of the first value in the key's record; -1 when it holds none.</summary>
-    internal int ValueOffset { get; set; } = -1;
+    /// <summary>The template of the key's record, when this library can write it; null when it cannot (a path or
+    /// marker key, or a record whose size is not its template's).</summary>
+    internal KeyRecordLayout? Layout { get; set; }
+
+    /// <summary>The byte offset of the first value in the key's record; -1 when it is not writable.</summary>
+    internal int ValueOffset => Layout is { } layout ? KeyframeList.ValueOffset(layout) : -1;
+
+    /// <summary>Whether the key's record is of the spatial template (a point or a colour), which caches the length of
+    /// the segment to the next key.</summary>
+    internal bool HasSpatialRecord => Layout is KeyRecordLayout.Point or KeyRecordLayout.Colour;
 
     /// <summary>The property the key belongs to, for its value scale and its neighbouring keys.</summary>
-    internal AepProperty? Owner { get; set; }
+    internal AepProperty? Owner { get; private set; }
 
     /// <summary>The key's place in its <see cref="Owner"/>'s keyframes, set with them.</summary>
-    internal int Index { get; set; } = -1;
+    internal int Index { get; private set; } = -1;
+
+    /// <summary>Makes the key the <paramref name="index"/>th of <paramref name="owner"/>'s keyframes.</summary>
+    internal void Bind(AepProperty owner, int index)
+    {
+        Owner = owner;
+        Index = index;
+    }
+
+    /// <summary>Points the key at its record: <paramref name="offset"/> bytes into <paramref name="record"/>.</summary>
+    internal void Locate(RifxBlock record, int offset)
+    {
+        Record = record;
+        RecordOffset = offset;
+    }
+
+    /// <summary>
+    /// Cuts the key off from the project once it is removed: it belongs to no property and writes to no record, so
+    /// an edit to it is refused instead of landing in a chunk now holding other keys.
+    /// </summary>
+    internal void Detach()
+    {
+        Owner = null;
+        Index = -1;
+        Record = null;
+        Layout = null;
+    }
 
     // The key's place among its owner's keys, checked: -1 when the key is not where it was put.
     internal int Place() =>
@@ -106,27 +140,19 @@ public sealed class AepKeyframe
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (Value is null || Record is null || ValueOffset < 0)
+        if (Value is null || Record is null || Layout is null)
             throw new InvalidOperationException("This keyframe stores no numeric value this library can replace");
         if (Owner?.PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{Owner.MatchName}' is a reference, not a value");
-        var spatial = ValueOffset == KeyframeDecoder.SpatialValueOffset;
+        var spatial = HasSpatialRecord;
         if (spatial && Place() < 0)
             throw new InvalidOperationException("This keyframe is not among its property's keyframes");
-        if (value.Length != Value.Count)
-            throw new ArgumentException($"The keyframe has {Value.Count} components, got {value.Length}", nameof(value));
-        if (value.Any(v => !double.IsFinite(v)))
-            throw new ArgumentException("A keyframe takes finite numbers only", nameof(value));
+        ValueEncoding.CheckComponents(value, Value.Count, "The keyframe");
+        ValueEncoding.CheckFinite(value, "A keyframe");
 
         // Written in place: every check is done, and the chunk keeps its length (one copy per edit would make
         // editing all of a property's keys quadratic in their number).
-        var bytes = Record.GetBytes();
-        var changed = false;
-        for (var i = 0; i < value.Length; i++)
-        {
-            var scale = Owner?.ValueScale is { } s && i < s.Length ? s[i] : 1;
-            changed |= ValueEncoding.Write(bytes.AsSpan(RecordOffset + ValueOffset + i * 8, 8), value[i], scale);
-        }
+        var changed = ValueEncoding.WriteAll(Record.GetBytes().AsSpan(RecordOffset + ValueOffset), value, Owner?.ValueScale);
 
         // This key's and the previous key's segments end elsewhere now.
         if (changed && spatial)
