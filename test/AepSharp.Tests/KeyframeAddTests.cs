@@ -415,6 +415,40 @@ public class KeyframeAddTests
         Assert.Equal([outer, 0, outer, 1], position.Keyframes.Select(segmentLength));
     }
 
+    [SkippableFact]
+    public void AStaticPropertyWithoutAHeaderTimeScaleIsKeyedOnItsLayersTimeBase()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var index = Valued(project).IndexOf(Named(project, "ADBE Opacity", animated: false));
+        var tdb4 = Valued(project)[index].ValueList!.FindByType("tdb4")!;
+        var header = tdb4.GetBytes().ToArray();
+        BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(12), 0);
+        tdb4.SetBytes(header);
+        var opacity = Valued(Reopen(project))[index];
+        Skip.If(opacity.LayerTimeBase == 0, "no layer time base to fall back on");
+
+        var key = opacity.AddKeyframe(1.5, 0.5);
+        opacity.RemoveKeyframe(key);
+        var again = opacity.AddKeyframe(2, 0.25);
+
+        Assert.Equal(opacity.LayerTimeBase, again.TimeBase);
+        Assert.Equal(2, again.Time, 9);
+    }
+
+    [SkippableFact]
+    public void AStaticValueBesideAKeyListIsNotKeyed()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var opacity = Named(project, "ADBE Opacity", animated: false);
+        opacity.ValueList!.Blocks.Insert(0, new RifxBlock { Type = "LIST", Data = new RifxList { Identifier = "list" } });
+        var before = Saved(project);
+
+        Assert.Throws<InvalidOperationException>(() => opacity.AddKeyframe(1, 0.5));
+
+        Assert.NotNull(opacity.Value);
+        Assert.Equal(before, Saved(project));
+    }
+
     // A key list whose header or payload holds more than the decoded keys: rewriting it would drop the rest.
     [SkippableTheory]
     [InlineData("slack")]
@@ -495,6 +529,9 @@ public class KeyframeAddTests
     [InlineData(96, 4, false, false, (int)KeyRecordLayout.Colour)]
     [InlineData(120, 3, false, false, (int)KeyRecordLayout.Plain)]
     [InlineData(120, 3, false, true, -1)]
+    [InlineData(120, 3, true, false, -1)]
+    [InlineData(5 * 1638 * 8, 1638, false, false, (int)KeyRecordLayout.Plain)]
+    [InlineData(5 * 1639 * 8, 1639, false, false, -1)]
     [InlineData(4, 1, false, false, -1)]
     public void AStaticValueIsKeyedOnlyWithATemplateTheReaderAgreesWith(int cdat, int dimensions, bool spatial, bool spatialHeader, int expected) =>
         Assert.Equal(expected, (int?)KeyframeList.LayoutOfStatic(cdat, dimensions, spatial, spatialHeader) ?? -1);

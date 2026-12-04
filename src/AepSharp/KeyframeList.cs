@@ -41,25 +41,26 @@ internal static class KeyframeList
     /// <remarks>
     /// A static value holds the record's doubles but the ease: 5 n for the plain template, 3 n (value and tangents)
     /// for the spatial one (every static record of the corpus, its tail always zero). The lengths differ for every
-    /// n, so a shape's Fill Color (whose header says plain) is still recognised as a colour. At three dimensions
-    /// both key records are 128 bytes and the reader goes by the header (KeyframeDecoder.IsSpatialRecord), so a
-    /// colour is keyed only when <paramref name="spatialHeader"/> says so, and a plain value only when it does not,
-    /// so the keys read back as written.
+    /// n, so a shape's Fill Color (whose header says plain) is still recognised as a colour. The template is kept
+    /// only when the reader would decode keys of its size the same way (KeyframeDecoder.IsSpatialRecord, which goes
+    /// by the header where both templates are 128 bytes, at three dimensions) and the size fits the 16 bits the
+    /// reader takes it from, so the keys read back as written. <paramref name="spatialHeader"/> is the header's
+    /// own say (<c>tdb4</c> byte 7).
     /// </remarks>
     internal static KeyRecordLayout? LayoutOfStatic(int cdatLength, int dimensions, bool isSpatial, bool spatialHeader)
     {
         if (dimensions <= 0)
             return null;
+        KeyRecordLayout layout;
         if (cdatLength == 5 * dimensions * 8)
-            return spatialHeader && dimensions > 1 ? null : KeyRecordLayout.Plain;
-        if (cdatLength == 3 * dimensions * 8 && dimensions > 1)
-        {
-            if (isSpatial)
-                return KeyRecordLayout.Point;
-            if (dimensions != 3 || spatialHeader)
-                return KeyRecordLayout.Colour;
-        }
-        return null;
+            layout = KeyRecordLayout.Plain;
+        else if (cdatLength == 3 * dimensions * 8 && dimensions > 1)
+            layout = isSpatial ? KeyRecordLayout.Point : KeyRecordLayout.Colour;
+        else
+            return null;
+        var size = RecordSize(layout, dimensions);
+        var readAsSpatial = KeyframeDecoder.IsSpatialRecord(isSpatial || spatialHeader, dimensions, size);
+        return size <= ushort.MaxValue && readAsSpatial == (layout != KeyRecordLayout.Plain) ? layout : null;
     }
 
     /// <summary>The template of a decoded, writable key.</summary>

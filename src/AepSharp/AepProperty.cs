@@ -107,6 +107,9 @@ public class AepProperty
     /// <summary>The <c>tdbs</c> list the static value was read from; the chunk <see cref="SetValue"/> writes.</summary>
     internal RifxList? ValueList { get; set; }
 
+    /// <summary>The owning layer's time base, which keys use when the property's own time scale (tdb4 @12) is 0.</summary>
+    internal uint LayerTimeBase { get; set; }
+
     /// <summary>An effect parameter's definition (<c>pard</c>): its kind, default and slider range.</summary>
     internal RifxBlock? Definition { get; set; }
 
@@ -257,7 +260,7 @@ public class AepProperty
         // The keys' own time base, which falls back to the layer's when tdb4 holds none (AepLayer.AssignTimeBase).
         var timeScale = creates ? SiblingTimeScale()!.Value
             : Keyframes.Count > 0 ? Keyframes[0].TimeBase
-            : KeyframeDecoder.TimeScale(ValueList!.FindByType("tdb4")?.GetBytes());
+            : KeyframeDecoder.TimeScale(ValueList!.FindByType("tdb4")?.GetBytes()) is var own and not 0 ? own : LayerTimeBase;
         if (timeScale == 0)
             throw new InvalidOperationException($"The time scale of '{MatchName}' is unknown");
         var scaled = time * timeScale;
@@ -282,7 +285,8 @@ public class AepProperty
             if (creates)
                 CreateEffectRecord();
             var cdat = ValueList!.FindByType("cdat");
-            if (cdat is null || KeyframeCount > 0
+            // A key list beside the static value would be the one written to, not a new one.
+            if (cdat is null || KeyframeCount > 0 || ValueList.SublistFind("list") is not null
                 || ValueList.FindByType("tdb4")?.GetBytes() is not { Length: >= KeyframeList.Tdb4MinLength } tdb4
                 || KeyframeList.LayoutOfStatic(cdat.GetBytes().Length, Dimensions, IsSpatial,
                     KeyframeDecoder.UsesSpatialRecord(tdb4, Dimensions)) is not { } staticLayout)
