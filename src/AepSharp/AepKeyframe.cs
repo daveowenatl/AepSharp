@@ -82,14 +82,23 @@ public sealed class AepKeyframe
     /// <summary>The property the key belongs to, for its value scale and its neighbouring keys.</summary>
     internal AepProperty? Owner { get; set; }
 
+    /// <summary>The key's place in its <see cref="Owner"/>'s keyframes, set with them.</summary>
+    internal int Index { get; set; } = -1;
+
+    // The key's place among its owner's keys, checked: -1 when the key is not where it was put.
+    private int Place() =>
+        Owner?.Keyframes is { } keys && Index >= 0 && Index < keys.Count && ReferenceEquals(keys[Index], this) ? Index : -1;
+
     /// <summary>
     /// Sets the key's value in the project, in the units <see cref="Value"/> uses, to be written by
     /// <see cref="AepProject.Save(Stream)"/>. The key's ease, interpolation and spatial tangents are kept as stored:
     /// a speed is in value units per second, so a large change in value can change the curve's shape. On a spatial or
     /// colour key, the cached length of the segments into and out of the key is cleared (written 0, which After
-    /// Effects reads as not yet computed and fills in itself).
+    /// Effects reads as not yet computed and fills in itself). A Position whose dimensions are separated is read from
+    /// X/Y/Z Position instead, so its own keys' values and times have no effect there.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The key holds no numeric value (a path or marker key) or was not
+    /// <exception cref="InvalidOperationException">The key holds no numeric value this library can write (a path or
+    /// marker key, or a record of a size it does not know), belongs to a layer or mask reference parameter, or was not
     /// read from a project.</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component
     /// is not a finite number.</exception>
@@ -97,60 +106,48 @@ public sealed class AepKeyframe
     {
         ArgumentNullException.ThrowIfNull(value);
         if (Value is null || Record is null || ValueOffset < 0)
-            throw new InvalidOperationException("This keyframe stores no numeric value to replace");
+            throw new InvalidOperationException("This keyframe stores no numeric value this library can replace");
+        if (Owner?.PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
+            throw new InvalidOperationException($"'{Owner.MatchName}' is a reference, not a value");
+        var spatial = ValueOffset == KeyframeDecoder.SpatialValueOffset;
+        if (spatial && Place() < 0)
+            throw new InvalidOperationException("This keyframe is not among its property's keyframes");
         if (value.Length != Value.Count)
             throw new ArgumentException($"The keyframe has {Value.Count} components, got {value.Length}", nameof(value));
         if (value.Any(v => !double.IsFinite(v)))
             throw new ArgumentException("A keyframe takes finite numbers only", nameof(value));
 
-        var bytes = Record.GetBytes().ToArray();
+        // Written in place: every check is done, and the chunk keeps its length (one copy per edit would make
+        // editing all of a property's keys quadratic in their number).
+        var bytes = Record.GetBytes();
         var changed = false;
         for (var i = 0; i < value.Length; i++)
         {
-            // A component passed back as read keeps its stored bits: a value scaled to pixels and divided again
-            // need not return the stored double (0.1 * 3 / 3 is 0.10000000000000002).
-            if (BitConverter.DoubleToInt64Bits(value[i]) == BitConverter.DoubleToInt64Bits(Value[i]))
-                continue;
             var scale = Owner?.ValueScale is { } s && i < s.Length ? s[i] : 1;
-            var at = bytes.AsSpan(RecordOffset + ValueOffset + i * 8, 8);
-            var stored = value[i] / scale;
-            changed |= BinaryPrimitives.ReadInt64BigEndian(at) != BitConverter.DoubleToInt64Bits(stored);
-            BinaryPrimitives.WriteDoubleBigEndian(at, stored);
+            changed |= ValueEncoding.Write(bytes.AsSpan(RecordOffset + ValueOffset + i * 8, 8), value[i], scale);
         }
 
         // A spatial record caches at 16 the length of the segment to the next key (EffectCraft's aep-format.md
         // section 3.5): this key's and the previous key's segments end elsewhere now. After Effects computes the
         // length by integration, so it cannot be matched to the bit; 0 is what EffectCraft's exporter writes and
         // After Effects reads back and fills in (aep-export.md R25, read-back y2).
-        if (changed && ValueOffset == SpatialValueOffset)
+        if (changed && spatial)
         {
-            bytes.AsSpan(RecordOffset + SegmentLengthOffset, 8).Clear();
+            bytes.AsSpan(RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
             if (Previous() is { Record: var record } previous && ReferenceEquals(record, Record))
-                bytes.AsSpan(previous.RecordOffset + SegmentLengthOffset, 8).Clear();
+                bytes.AsSpan(previous.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
         }
-        Record.SetBytes(bytes);
         Value = value.ToArray();
     }
 
-    // The spatial template: the 8-byte header, a u32 and the segment length, four ease doubles, then the values.
-    internal const int SpatialValueOffset = 56;
-    private const int SegmentLengthOffset = 16;
-
-    private AepKeyframe? Previous()
-    {
-        var keys = Owner?.Keyframes;
-        if (keys is null)
-            return null;
-        for (var i = 1; i < keys.Count; i++)
-            if (ReferenceEquals(keys[i], this))
-                return keys[i - 1];
-        return null;
-    }
+    private AepKeyframe? Previous() => Place() is > 0 and var place ? Owner!.Keyframes[place - 1] : null;
 
     /// <summary>
     /// Moves the key to <paramref name="time"/> seconds of layer time (as <see cref="Time"/> reads it), rounded to the
     /// property's time scale, to be written by <see cref="AepProject.Save(Stream)"/>. The key keeps its place among
-    /// the property's keys: the new time must lie strictly between its neighbours'.
+    /// the property's keys: the new time must lie strictly between its neighbours'. The key's ease speeds (and an
+    /// auto-Bezier key's stored tangents) are kept as stored, as with <see cref="SetValue"/>. Edits to one project are
+    /// not safe from several threads at once: the property's keys share one record, written in place.
     /// </summary>
     /// <exception cref="InvalidOperationException">The key was not read from a project, its time scale is unknown, or it
     /// is roving (After Effects times a roving key itself).</exception>
@@ -170,16 +167,14 @@ public sealed class AepKeyframe
         var units = (int)Math.Round(scaled);
 
         var keys = Owner.Keyframes;
-        var index = -1;
-        for (var i = 0; i < keys.Count; i++)
-            if (ReferenceEquals(keys[i], this))
-                index = i;
-        if ((index > 0 && units <= keys[index - 1].TimeUnits) || (index >= 0 && index < keys.Count - 1 && units >= keys[index + 1].TimeUnits))
+        var index = Place();
+        if (index < 0)
+            throw new InvalidOperationException("This keyframe is not among its property's keyframes");
+        if ((index > 0 && units <= keys[index - 1].TimeUnits) || (index < keys.Count - 1 && units >= keys[index + 1].TimeUnits))
             throw new ArgumentOutOfRangeException(nameof(time), time, "A keyframe's new time must lie strictly between its neighbours' times");
 
-        var bytes = Record.GetBytes().ToArray();
-        BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(RecordOffset), units);
-        Record.SetBytes(bytes);
+        // In place, as in SetValue: the chunk keeps its length.
+        BinaryPrimitives.WriteInt32BigEndian(Record.GetBytes().AsSpan(RecordOffset), units);
         TimeUnits = units;
     }
 

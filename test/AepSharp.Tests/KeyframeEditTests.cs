@@ -78,21 +78,110 @@ public class KeyframeEditTests
     }
 
     [SkippableFact]
+    public void AValueEditedInTheReadArrayIsStillWritten()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var opacity = Keyed(project).First(p => p.MatchName == "ADBE Opacity");
+        var index = Keyed(project).IndexOf(opacity);
+        var key = opacity.Keyframes[1];
+
+        // The array behind Value, edited in place and passed back: the edit is not a no-op.
+        if (key.Value is not double[] values)
+            throw new SkipException("Value is not array-backed");
+        values[0] = 0.25;
+        key.SetValue(values);
+
+        Assert.Equal([0.25], Keyed(Reopen(project))[index].Keyframes[1].Value);
+    }
+
+    [SkippableFact]
+    public void AStaticValueEditedInTheReadArrayIsStillWritten()
+    {
+        static List<AepProperty> Opacities(AepProject p) =>
+            p.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers)
+                .Select(l => l.FindTransformProperty("ADBE Opacity")).OfType<AepProperty>()
+                .Where(o => o.Keyframes.Count == 0 && o.Value is not null).ToList();
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var opacity = Opacities(project).First();
+        var index = Opacities(project).IndexOf(opacity);
+
+        if (opacity.Value is not double[] values)
+            throw new SkipException("Value is not array-backed");
+        values[0] = values[0] == 0.25 ? 0.5 : 0.25;
+        var target = values[0];
+        opacity.SetValue(values);
+
+        Assert.Equal([target], Opacities(Reopen(project))[index].Value);
+    }
+
+    [SkippableFact]
+    public void ABadValueIsRefusedAndWritesNothing()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var before = Saved(project);
+        var key = Keyed(project).First(p => p.MatchName == "ADBE Opacity").Keyframes[1];
+
+        Assert.Throws<ArgumentException>(() => key.SetValue(1, 2));
+        Assert.Throws<ArgumentException>(() => key.SetValue(double.NaN));
+        Assert.Throws<ArgumentException>(() => key.SetValue(double.PositiveInfinity));
+        Assert.Throws<ArgumentNullException>(() => key.SetValue(null!));
+
+        Assert.Equal(before, Saved(project));
+    }
+
+    [SkippableFact]
     public void ASpatialKeysValueReadsBackAndClearsTheSegmentLengthsAroundIt()
     {
         var project = AepProject.Open(Corpus("keyframes.aep"));
         var position = Keyed(project).First(p => p.MatchName == "ADBE Position" && p.Keyframes.Count == 3 && !p.Keyframes.Any(k => k.Roving));
         var index = Keyed(project).IndexOf(position);
         var keys = position.Keyframes;
-        double SegmentLength(AepKeyframe key) => BinaryPrimitives.ReadDoubleBigEndian(key.Record!.GetBytes().AsSpan(key.RecordOffset + 16));
+        double SegmentLength(AepKeyframe key) => BinaryPrimitives.ReadDoubleBigEndian(key.Record!.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset));
         Assert.NotEqual(0, SegmentLength(keys[0]));
+        var next = SegmentLength(keys[2]);
 
         var target = keys[1].Value!.Select(v => v + 25).ToArray();
         keys[1].SetValue(target);
 
         Assert.Equal(0, SegmentLength(keys[0]));
         Assert.Equal(0, SegmentLength(keys[1]));
+        Assert.Equal(next, SegmentLength(keys[2]));   // the segment after the next key does not touch this one
         Assert.Equal(target, Keyed(Reopen(project))[index].Keyframes[1].Value);
+    }
+
+    [SkippableFact]
+    public void AColourKeysValueClearsTheColourDistancesAroundIt()
+    {
+        double Distance(AepKeyframe key) => BinaryPrimitives.ReadDoubleBigEndian(key.Record!.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset));
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        // After Effects itself leaves some colour distances at 0; take a colour whose first segment has one.
+        var colour = Keyed(project).First(p => p.Keyframes.Count >= 2 && p.Keyframes[0].Value?.Count == 4 && Distance(p.Keyframes[0]) != 0);
+        var keys = colour.Keyframes;
+        Assert.Equal(KeyframeDecoder.SpatialValueOffset, keys[1].ValueOffset);
+
+        keys[1].SetValue(keys[1].Value!.Select(v => v == 255 ? 254 : v + 1).ToArray());
+
+        Assert.Equal(0, Distance(keys[0]));
+        Assert.Equal(0, Distance(keys[1]));
+    }
+
+    [SkippableFact]
+    public void APlainMultiDimensionalKeyChangesOnlyItsValueBytesAndReadsBack()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var scale = Keyed(project).First(p => p.MatchName == "ADBE Scale");
+        var index = Keyed(project).IndexOf(scale);
+        var key = scale.Keyframes[0];
+        Assert.Equal(KeyframeDecoder.PlainValueOffset, key.ValueOffset);
+        var before = Saved(project);
+
+        var target = key.Value!.Select(v => v + 0.07).ToArray();
+        key.SetValue(target);
+
+        // Only the value doubles change: they are the first Value.Count doubles of the record's payload.
+        var changed = ChangedBytes(before, Saved(project));
+        Assert.True(changed[^1] - changed[0] < 8 * target.Length);
+        Assert.Equal(target, Keyed(Reopen(project))[index].Keyframes[0].Value);
     }
 
     [SkippableFact]
@@ -182,8 +271,10 @@ public class KeyframeEditTests
         var before = Saved(project);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => keys[1].SetTime(keys[0].Time));
+        Assert.Throws<ArgumentOutOfRangeException>(() => keys[1].SetTime(keys[2].Time));
         Assert.Throws<ArgumentOutOfRangeException>(() => keys[1].SetTime(keys[2].Time + 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => keys[1].SetTime(double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => keys[^1].SetTime(1e12));
         Assert.Equal(before, Saved(project));
 
         var time = (keys[0].Time + keys[2].Time) / 3;
@@ -213,13 +304,31 @@ public class KeyframeEditTests
         var shape = Keyed(project).First(p => p.Keyframes[0].Path is not null);
         var index = Keyed(project).IndexOf(shape);
         var last = shape.Keyframes[^1];
+        var originalUnits = last.TimeUnits;
 
         Assert.Throws<InvalidOperationException>(() => last.SetValue(1));
         last.SetTime(last.Time + 0.5);
 
         var moved = Keyed(Reopen(project))[index].Keyframes[^1];
-        Assert.Equal(last.TimeUnits, moved.TimeUnits);
+        Assert.Equal(originalUnits + (int)Math.Round(0.5 * last.TimeBase), moved.TimeUnits);
         Assert.NotNull(moved.Path);
+    }
+
+    [Theory]
+    [InlineData(PropertyType.LayerSelect)]
+    [InlineData(PropertyType.Mask)]
+    public void AKeyOfAReferenceParameterIsRefusedAndWritesNothing(PropertyType kind)
+    {
+        // A keyed Layer or Mask menu, built as a decoded one would be: a plain one-dimensional record.
+        var ldat = new Rifx.RifxBlock { Type = "ldat", Data = new byte[48], Size = 48 };
+        var key = AepKeyframe.Create(0, [1]);
+        key.Record = ldat;
+        key.ValueOffset = KeyframeDecoder.PlainValueOffset;
+        var property = new AepProperty { PropertyType = kind, Keyframes = [key] };
+
+        Assert.Throws<InvalidOperationException>(() => key.SetValue(2));
+        Assert.All(ldat.GetBytes(), b => Assert.Equal(0, b));
+        Assert.Same(property, key.Owner);
     }
 
     [Fact]
