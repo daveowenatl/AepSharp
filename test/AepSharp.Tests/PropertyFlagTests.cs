@@ -111,6 +111,7 @@ public class PropertyFlagTests
         var stored = tdbs.FindByType("cdat")!.GetBytes().ToArray();
 
         var refused = Assert.Throws<InvalidOperationException>(() => property.SetValue(4, 5, 6));
+        Assert.Throws<InvalidOperationException>(() => property.SetValue(double.NaN, 5, 6));
 
         Assert.Contains("separated", refused.Message);
         Assert.Equal(stored, tdbs.FindByType("cdat")!.GetBytes());

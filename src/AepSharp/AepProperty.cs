@@ -151,8 +151,8 @@ public class AepProperty
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        ValueEncoding.CheckFinite(value, $"'{MatchName}'");
         RefuseIfSeparated();
+        ValueEncoding.CheckFinite(value, $"'{MatchName}'");
         if (KeyframeCount > 0 || Keyframes.Count > 0)
             throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
