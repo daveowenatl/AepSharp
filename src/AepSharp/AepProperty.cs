@@ -764,6 +764,9 @@ public class AepProperty
                         {
                             var data = block.GetBytes();
                             prop.Definition = block;
+                            // A header cut short is read as far as it goes, as DecodePardValue reads its body.
+                            if (data.Length < 16)
+                                break;
                             var typeValue = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(14));
                             // The integer (1) and float (10) sliders read as one-dimensional numbers, as the fixed slider (2) does.
                             prop.PropertyType = typeValue is 0x01 or 0x0a
@@ -772,7 +775,7 @@ public class AepProperty
 
                             // NUL-terminated: the rest of the 32-byte field can hold stale
                             // bytes ("Opacity\0olor").
-                            var nameField = data.AsSpan(16, 32);
+                            var nameField = data.AsSpan(16, Math.Min(32, data.Length - 16));
                             var nameEnd = nameField.IndexOf((byte)0);
                             var pardName = Encoding.UTF8.GetString(nameEnd < 0 ? nameField : nameField[..nameEnd]);
                             if (!string.IsNullOrEmpty(pardName))

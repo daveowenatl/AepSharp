@@ -206,10 +206,13 @@ public sealed class AepKeyframe
 
     /// <summary>
     /// A keyframe built by a caller rather than read from a file, for <see cref="Keyframes.Evaluate"/>:
-    /// <paramref name="time"/> in seconds (microsecond resolution), the value as After Effects stores
+    /// <paramref name="time"/> in seconds (to the microsecond up to 2,147 s either side of zero, and to a coarser
+    /// step, still under a second, beyond), the value as After Effects stores
     /// it (percent properties as fractions), and one ease per dimension applied on both sides when
     /// given (the After Effects default ease, speed 0 and influence 16.67 %, otherwise).
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The time is not finite, or lies more than 2,147,483,647 s from
+    /// zero.</exception>
     public static AepKeyframe Create(
         double time,
         IReadOnlyList<double> value,
@@ -217,11 +220,19 @@ public sealed class AepKeyframe
         AepKeyframeEase? inEase = null,
         AepKeyframeEase? outEase = null)
     {
+        // Evaluation reads Time (units over base), so each key may take its own base: a microsecond where the time
+        // fits the stored int, a tenth as fine for each power of ten it does not.
+        var timeBase = SyntheticTimeBase;
+        while (double.IsFinite(time) && timeBase > 1 && Math.Abs(Math.Round(time * timeBase)) > int.MaxValue)
+            timeBase /= 10;
+        var scaled = Math.Round(time * timeBase);
+        if (!double.IsFinite(scaled) || Math.Abs(scaled) > int.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(time), time, "The time does not fit a keyframe's stored range");
         var defaultEase = new AepKeyframeEase(0, 100.0 / 6);
         return new AepKeyframe
         {
-            TimeUnits = checked((int)Math.Round(time * SyntheticTimeBase)),
-            TimeBase = SyntheticTimeBase,
+            TimeUnits = (int)scaled,
+            TimeBase = timeBase,
             InInterpolation = interpolation,
             OutInterpolation = interpolation,
             Value = value.ToArray(),
