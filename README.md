@@ -34,7 +34,8 @@ foreach (var comp in project.Items.Values.Where(i => i.ItemType == ItemType.Comp
 ## Editing a template
 
 Names, static property values and marker comments can be changed and the project saved as a binary `.aep`.
-Everything you don't edit is written back byte for byte.
+When the project was read from an `.aep`, everything you don't edit is written back byte for byte; a project read
+from an `.aepx` is converted to the binary form.
 
 ```csharp
 var project = AepProject.Open("template.aep");

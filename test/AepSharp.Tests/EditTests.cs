@@ -158,6 +158,21 @@ public class EditTests
     }
 
     [Fact]
+    public void ALayerWhoseNameChunkHoldsOnlyANulFollowsItsSource()
+    {
+        // The parser treats a name that decodes to empty (here a lone NUL) as inherited, so a rename must too.
+        var original = AepProject.Open(Fixture("Item-01.aep"));
+        Layers(original).Single(l => l.SourceId == 78).NameBlock!.SetBytes([0]);
+        var project = Reopen(original);
+        var layer = Layers(project).Single(l => l.SourceId == 78);
+        Assert.Equal("Null 1", layer.Name);
+
+        project.Items[78].Rename("Controller");
+
+        Assert.Equal("Controller", layer.Name);
+    }
+
+    [Fact]
     public void ARenamedSolidsNameIsCutToItsField()
     {
         var project = AepProject.Open(Fixture("Item-01.aep"));

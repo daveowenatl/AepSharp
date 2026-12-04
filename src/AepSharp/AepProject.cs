@@ -24,7 +24,9 @@ public class AepProject
     /// <summary>
     /// Writes the project to <paramref name="path"/> as a binary <c>.aep</c>. The bytes go to a temporary file
     /// beside it first, flushed to disk, so a failed save never leaves a half-written project (or damages the one it
-    /// was opened from). A file it replaces keeps its permissions.
+    /// was opened from). A file it replaces keeps its permissions: its ACLs on Windows, its mode elsewhere (where the
+    /// temporary file is owner-only until then). On Unix the replaced file's owner and group are not carried over: the
+    /// saved file belongs to the saving user and their default group.
     /// </summary>
     /// <exception cref="ArgumentException">The path ends in <c>.aepx</c>: Save writes the binary form only.</exception>
     public void Save(string path)
@@ -34,14 +36,19 @@ public class AepProject
         var full = Path.GetFullPath(path);
         var folder = Path.GetDirectoryName(full) ?? throw new ArgumentException("The path names no file", nameof(path));
         var temp = Path.Combine(folder, $".aepsharp-{Guid.NewGuid():N}.tmp");
+        var replacing = File.Exists(full);
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        // Replacing a file on Unix: keep the copy owner-only while it is written, then give it the file's own mode.
+        if (replacing && !OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         try
         {
-            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+            using (var stream = new FileStream(temp, options))
             {
                 Save(stream);
                 stream.Flush(flushToDisk: true);
             }
-            if (File.Exists(full))
+            if (replacing)
             {
                 // File.Replace keeps the replaced file's ACLs on Windows; elsewhere the mode is carried over.
                 if (!OperatingSystem.IsWindows())

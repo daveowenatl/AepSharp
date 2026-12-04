@@ -45,7 +45,7 @@ public class AepItem
             return;
         foreach (var layer in Project.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers))
         {
-            if (layer.SourceId == Id && layer.NameBlock is { } own && own.GetBytes().Length == 0)
+            if (layer.SourceId == Id && string.IsNullOrEmpty(layer.NameBlock?.ToAsciiString()))
                 layer.Name = name;
         }
     }
