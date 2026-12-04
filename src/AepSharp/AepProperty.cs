@@ -85,6 +85,18 @@ public class AepProperty
     public bool DimensionsSeparated { get; internal set; }
 
     /// <summary>
+    /// True when After Effects ignores this property's own value and keys: a Position whose dimensions are separated
+    /// (X/Y/Z Position hold them), or an X/Y/Z Position ("ADBE Position_0/_1/_2") while they are not (Position
+    /// holds them). <see cref="SetValue"/>, <see cref="AddKeyframe"/>, <see cref="RemoveKeyframe"/> and a key's
+    /// <see cref="AepKeyframe.SetValue"/> and <see cref="AepKeyframe.SetTime"/> refuse such a property, as an edit
+    /// to it would save and change nothing.
+    /// </summary>
+    public bool IsOverridden => DimensionsSeparated || UnusedFollower;
+
+    /// <summary>True for X/Y/Z Position of a Transform group whose Position is not separated.</summary>
+    internal bool UnusedFollower { get; set; }
+
+    /// <summary>
     /// For a layer-select effect parameter (e.g. Layer Control): the <see cref="AepLayer.Id"/>
     /// of the referenced layer in the same composition, or null when none is chosen or the
     /// property is not a layer reference. Read from the value's <c>tdpi</c> block.
@@ -139,19 +151,19 @@ public class AepProperty
     /// an animated property (one with keyframes), or a mask or layer reference. An effect parameter left at its
     /// default has no stored value; setting a slider, angle, checkbox, popup, colour or 2D point adds the value
     /// record After Effects writes once it is changed (other kinds of parameter at their default are refused). The stored value is what After Effects shows when nothing overrides
-    /// it: an enabled <see cref="Expression"/> still decides the rendered value. A Position whose dimensions are
-    /// separated is refused: After Effects reads it from X/Y/Z Position, so its own value would have no effect. A
-    /// property exposed in the Essential Graphics panel also has the panel's own stored value
-    /// (<see cref="AepEssentialProperty"/>), which this does not change.
+    /// it: an enabled <see cref="Expression"/> still decides the rendered value. A property After Effects ignores
+    /// (<see cref="IsOverridden"/>: a separated Position, or X/Y/Z Position while Position is not separated) is
+    /// refused, as its own value would have no effect. A property exposed in the Essential Graphics panel also has
+    /// the panel's own stored value (<see cref="AepEssentialProperty"/>), which this does not change.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The property has no stored static value to replace, or is a Position
-    /// whose dimensions are separated.</exception>
+    /// <exception cref="InvalidOperationException">The property has no stored static value to replace, or After
+    /// Effects ignores it (<see cref="IsOverridden"/>).</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component is
     /// not a finite number.</exception>
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        RefuseIfSeparated();
+        RefuseIfOverridden();
         ValueEncoding.CheckFinite(value, $"'{MatchName}'");
         if (KeyframeCount > 0 || Keyframes.Count > 0)
             throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
@@ -240,8 +252,8 @@ public class AepProperty
     /// </summary>
     /// <returns>The new key, among <see cref="Keyframes"/> in time order.</returns>
     /// <exception cref="InvalidOperationException">The property holds no value this library can key: a group, a path,
-    /// a text document, a layer or mask reference, a Position whose dimensions are separated (X/Y/Z Position hold
-    /// its values), a static Time Remapping (enabling the remap is not supported), keys of a record this library
+    /// a text document, a layer or mask reference, a property After Effects ignores (<see cref="IsOverridden"/>: a
+    /// separated Position, or X/Y/Z Position while Position is not separated), a static Time Remapping (enabling the remap is not supported), keys of a record this library
     /// does not know or holding more than its decoded keys, a property already holding 65,535 keys (the most a key
     /// list holds), or a parameter at its default of a kind that cannot be set yet.</exception>
     /// <exception cref="ArgumentException">The number of components is not the property's, a component is not a
@@ -360,12 +372,14 @@ public class AepProperty
         keyframe.Detach();
     }
 
-    // A separated Position's own value and keys have no effect: After Effects reads X/Y/Z Position instead, so an
-    // edit to them would save without error and change nothing.
-    internal void RefuseIfSeparated()
+    // A property After Effects ignores (IsOverridden): an edit to its value or keys would save without error and
+    // change nothing.
+    internal void RefuseIfOverridden()
     {
         if (DimensionsSeparated)
             throw new InvalidOperationException($"'{MatchName}' has its dimensions separated: X/Y/Z Position hold its values");
+        if (UnusedFollower)
+            throw new InvalidOperationException($"'{MatchName}' is unused while Position's dimensions are not separated: Position holds the values");
     }
 
     // Kinds of property whose keys are not added or removed here.
@@ -373,7 +387,7 @@ public class AepProperty
     {
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
-        RefuseIfSeparated();
+        RefuseIfOverridden();
         if (Path is not null || Keyframes.Any(k => k.Path is not null))
             throw new InvalidOperationException($"'{MatchName}' is a path; its keys cannot be added or removed yet");
     }
@@ -529,6 +543,17 @@ public class AepProperty
             var subProp = ParseFromList(subData, subNames[i], effectDefinitions);
             subProp.Index = (uint)++subIndex;
             prop.Properties.Add(subProp);
+        }
+
+        // X/Y/Z Position are read only while their sibling Position's dimensions are separated. A Position at its
+        // default is not stored (1,385 of the corpus's 5,025 groups holding X/Y/Z Position lack it, as they lack a
+        // default Scale or Opacity); separation is a flag of its record, so a group without one is not separated.
+        if (matchName == "ADBE Transform Group")
+        {
+            var separated = prop.Properties.FirstOrDefault(p => p.MatchName == "ADBE Position")?.DimensionsSeparated ?? false;
+            foreach (var follower in prop.Properties)
+                if (follower.MatchName.StartsWith("ADBE Position_", StringComparison.Ordinal))
+                    follower.UnusedFollower = !separated;
         }
 
         // A property group (a shape group, Trim Paths, a mask atom) carries the name the user gave it in a
