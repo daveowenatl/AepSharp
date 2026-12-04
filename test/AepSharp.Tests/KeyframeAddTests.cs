@@ -407,11 +407,18 @@ public class KeyframeAddTests
     public void ARemovedSpatialKeyClearsTheSegmentsItChanges(bool autoBezier)
     {
         var (position, segmentLength) = FiveSpatialKeys(autoBezier);
+        var removed = position.Keyframes[2];
 
-        position.RemoveKeyframe(position.Keyframes[2]);
+        position.RemoveKeyframe(removed);
 
         double outer = autoBezier ? 0 : 1;
         Assert.Equal([outer, 0, outer, 1], position.Keyframes.Select(segmentLength));
+        // The removed key is cut off from the list: an edit to it must not land in the record that now holds key 3.
+        Assert.Null(removed.Owner);
+        Assert.Equal(-1, removed.Index);
+        Assert.Null(removed.Record);
+        Assert.Null(removed.Layout);
+        Assert.Throws<InvalidOperationException>(() => removed.SetValue(7, 8));
     }
 
     [SkippableFact]
