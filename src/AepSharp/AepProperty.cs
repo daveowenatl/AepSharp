@@ -105,6 +105,13 @@ public class AepProperty
     /// <summary>The <c>tdbs</c> list the static value was read from; the chunk <see cref="SetValue"/> writes.</summary>
     internal RifxList? ValueList { get; set; }
 
+    /// <summary>What a <c>tdsn</c> holds for a group, effect or mask left at its default name.</summary>
+    internal const string DefaultNameMarker = "-_0_/-";
+
+    /// <summary>The name a user gave, from a <c>tdsn</c> block; null when it is empty or the default name's marker.</summary>
+    internal static string? UserName(RifxBlock? tdsn) =>
+        tdsn?.ToAsciiString() is { Length: > 0 } name && name != DefaultNameMarker ? name : null;
+
     /// <summary>The owning layer's time base, which keys use when the property's own time scale (tdb4 @12) is 0.</summary>
     internal uint LayerTimeBase { get; set; }
 
@@ -515,14 +522,10 @@ public class AepProperty
         }
 
         // A property group (a shape group, Trim Paths, a mask atom) carries the name the user gave it in a
-        // tdsn block; "-_0_/-" marks a group left at its default name. Expressions address shape contents
+        // tdsn block; DefaultNameMarker marks a group left at its default name. Expressions address shape contents
         // by this name (content("Line")), so it is exposed as the Label, as an effect's is.
-        if (propHead.Identifier == "tdgp" && propHead.FindByType("tdsn") is { } groupName)
-        {
-            var label = groupName.ToAsciiString();
-            if (label.Length > 0 && label != "-_0_/-")
-                prop.Label = label;
-        }
+        if (propHead.Identifier == "tdgp" && UserName(propHead.FindByType("tdsn")) is { } groupName)
+            prop.Label = groupName;
 
         // A tdbs list is a property's value container: tdb4 describes the value
         // (component count at u16 offset 2), cdat holds the static value as
@@ -578,13 +581,8 @@ public class AepProperty
                 if (tdgpBlock.FindByType("tdsb")?.GetBytes() is { Length: >= 4 } fxFlags)
                     prop.Enabled = (fxFlags[3] & 1) != 0;
 
-                var tdsnBlock = tdgpBlock.FindByType("tdsn");
-                if (tdsnBlock != null)
-                {
-                    var label = tdsnBlock.ToAsciiString();
-                    if (label != "-_0_/-")
-                        prop.Label = label;
-                }
+                if (UserName(tdgpBlock.FindByType("tdsn")) is { } effectName)
+                    prop.Label = effectName;
             }
 
             // Pseudo effects (Animation Presets, scripted controls) have an empty fnam; the
