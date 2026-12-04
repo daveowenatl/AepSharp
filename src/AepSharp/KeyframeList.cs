@@ -160,7 +160,8 @@ internal static class KeyframeList
         header[79] = (byte)(!animated && layout != KeyRecordLayout.Plain ? 1 : 0);
         tdb4.SetBytes(header);
 
-        // An animated record is written (tdsb 1, never 3, the default state); one made static again stays written.
+        // An animated record of the corpus has tdsb 1 (bit 1, the Timeline's hidden flag, clear), as After Effects
+        // writes a property it animates; After Effects recomputes the flag on load, so a record made static keeps it.
         if (animated && tdbs.FindByType("tdsb") is { } tdsb && tdsb.GetBytes() is { Length: >= 4 } flags)
         {
             var written = flags.ToArray();

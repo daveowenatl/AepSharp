@@ -81,8 +81,9 @@ public class AepProperty
 
     /// <summary>
     /// True when a separable property (a layer's Position) is split into X/Y/Z Position
-    /// followers ("ADBE Position_0/_1/_2"), which then hold the values. Bit 1 of byte 3 of
-    /// the tdsb block, per py-aep's TdsbChunk.
+    /// followers ("ADBE Position_0/_1/_2"), which then hold the values. Bit 3 of byte 2 of
+    /// the tdsb block, per py-aep's TdsbChunk (not bit 1 of byte 3: that is the Timeline's hidden flag, also set on
+    /// the unseparated Position of an ambient or environment light).
     /// </summary>
     public bool DimensionsSeparated { get; internal set; }
 
@@ -517,8 +518,9 @@ public class AepProperty
         if (propHead.FindByType("tdsb")?.GetBytes() is { Length: >= 4 } flags)
         {
             prop.Enabled = (flags[3] & 1) != 0;
-            // The bit is only meaningful on a separation leader; py-aep reads it for Position.
-            prop.DimensionsSeparated = matchName == "ADBE Position" && (flags[3] & 2) != 0;
+            // The lock byte's bit 3, only meaningful on a separation leader (py-aep's TdsbChunk; After Effects reports
+            // dimensionsSeparated exactly where it is set in py-aep's samples).
+            prop.DimensionsSeparated = matchName == "ADBE Position" && (flags[2] & 8) != 0;
         }
 
         // Parse sub-properties from tdgp groups. Walk the (match name, list) pairs in
