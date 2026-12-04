@@ -90,12 +90,6 @@ public class AepProperty
     /// </summary>
     public AepPath? Path { get; internal set; }
 
-    /// <summary>
-    /// The property's pre-expression value at <paramref name="layerTime"/> seconds of
-    /// layer time, interpolated from its keyframes (hold, linear, Bezier with temporal
-    /// ease, spatial paths, auto-Bezier). Returns the static <see cref="Value"/> when
-    /// the property is not animated, or null when neither is available.
-    /// </summary>
     /// <summary>The <c>tdbs</c> list the static value was read from; the chunk <see cref="SetValue"/> writes.</summary>
     internal RifxList? ValueList { get; set; }
 
@@ -106,13 +100,19 @@ public class AepProperty
     /// Sets the property's static value in the project, in the units <see cref="Value"/> uses, to be written by
     /// <see cref="AepProject.Save(Stream)"/>. Only a property that stores a static value can be set: not a group,
     /// an animated property (one with keyframes), a property left at its default (After Effects writes no value
-    /// for it), or a mask or layer reference.
+    /// for it), or a mask or layer reference. The stored value is what After Effects shows when nothing overrides
+    /// it: an enabled <see cref="Expression"/> still decides the rendered value, and a Position whose dimensions are
+    /// separated is read from X/Y/Z Position instead. A property exposed in the Essential Graphics panel also has the
+    /// panel's own stored value (<see cref="AepEssentialProperty"/>), which this does not change.
     /// </summary>
     /// <exception cref="InvalidOperationException">The property has no stored static value to replace.</exception>
-    /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s.</exception>
+    /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component is
+    /// not a finite number.</exception>
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        if (value.Any(v => !double.IsFinite(v)))
+            throw new ArgumentException($"'{MatchName}' takes finite numbers only", nameof(value));
         if (KeyframeCount > 0 || Keyframes.Count > 0)
             throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
@@ -132,6 +132,12 @@ public class AepProperty
         Value = value.ToArray();
     }
 
+    /// <summary>
+    /// The property's pre-expression value at <paramref name="layerTime"/> seconds of
+    /// layer time, interpolated from its keyframes (hold, linear, Bezier with temporal
+    /// ease, spatial paths, auto-Bezier). Returns the static <see cref="Value"/> when
+    /// the property is not animated, or null when neither is available.
+    /// </summary>
     public IReadOnlyList<double>? ValueAtTime(double layerTime) =>
         Keyframes.Count == 0 ? Value : KeyframeInterpolator.Interpolate(layerTime, Keyframes, IsSpatial);
 

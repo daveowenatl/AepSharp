@@ -142,6 +142,120 @@ public class EditTests
     }
 
     [Fact]
+    public void ARenamedSolidKeepsItsNameAndItsLayersFollow()
+    {
+        // Solid 78 "Null 1" names itself in opti; the layer "Null 1" has no name of its own and shows the solid's.
+        var project = AepProject.Open(Fixture("Item-01.aep"));
+        var solid = project.Items[78];
+        var layer = Layers(project).Single(l => l.SourceId == 78);
+
+        solid.Rename("Controller");
+
+        Assert.Equal("Controller", layer.Name);
+        var reread = Reopen(project);
+        Assert.Equal("Controller", reread.Items[78].Name);
+        Assert.Equal("Controller", Layers(reread).Single(l => l.SourceId == 78).Name);
+    }
+
+    [Fact]
+    public void ARenamedSolidsNameIsCutToItsField()
+    {
+        var project = AepProject.Open(Fixture("Item-01.aep"));
+
+        project.Items[74].Rename(new string('a', 400));   // the field holds 255 characters and a NUL
+
+        Assert.Equal(new string('a', 255), Reopen(project).Items[74].Name);
+        Assert.Equal(new string('a', 255), project.Items[74].Name);
+        Assert.Throws<ArgumentException>(() => project.Items[74].Rename("Solid ✓"));
+    }
+
+    [Fact]
+    public void RenamingAPlaceholderIsRefused()
+    {
+        var project = AepProject.Open(Fixture("Item-01.aep"));
+
+        Assert.Throws<InvalidOperationException>(() => project.Items[71].Rename("x"));
+        Assert.Equal("Missing Footage", project.Items[71].Name);
+    }
+
+    [Fact]
+    public void ReferenceParametersAreRefused()
+    {
+        var project = AepProject.Open(Fixture("Property-01.aep"));
+        var reference = EffectParameters(project).First(p => p.PropertyType is PropertyType.LayerSelect or PropertyType.Mask && p.ValueList is not null);
+
+        Assert.Throws<InvalidOperationException>(() => reference.SetValue(1));
+    }
+
+    [Fact]
+    public void NamesAndValuesThatCannotRoundTripAreRefused()
+    {
+        var project = AepProject.Open(Fixture("Layer-01.aep"));
+
+        Assert.Throws<ArgumentException>(() => Layers(project).First().Rename("a\0b"));
+        Assert.Throws<ArgumentException>(() => project.Save(Path.Combine(Path.GetTempPath(), "x.AEPX")));
+    }
+
+    [Fact]
+    public void AFailedSaveLeavesNoTemporaryFile()
+    {
+        var folder = Directory.CreateTempSubdirectory("aepsharp-fail-").FullName;
+        try
+        {
+            var target = Path.Combine(folder, "project.aep");
+            Directory.CreateDirectory(target);   // a folder where the file should go: the final move fails
+
+            Assert.ThrowsAny<IOException>(() => AepProject.Open(Fixture("Layer-01.aep")).Save(target));
+            Assert.Empty(Directory.GetFiles(folder));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SavingOverAProjectKeepsItsPermissions()
+    {
+        var folder = Directory.CreateTempSubdirectory("aepsharp-acl-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "project.aep");
+            File.Copy(Fixture("Layer-01.aep"), path);
+            if (OperatingSystem.IsWindows())
+                AssertSavingKeepsAnAccessRule(path);
+            else
+            {
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+                AepProject.Open(path).Save(path);
+
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+            }
+            Assert.Equal(["project.aep"], Directory.GetFiles(folder).Select(Path.GetFileName));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void AssertSavingKeepsAnAccessRule(string path)
+    {
+        var guests = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinGuestsSid, null);
+        var acl = new FileInfo(path).GetAccessControl();
+        acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(guests, System.Security.AccessControl.FileSystemRights.Read, System.Security.AccessControl.AccessControlType.Deny));
+        new FileInfo(path).SetAccessControl(acl);
+
+        AepProject.Open(path).Save(path);
+
+        var rules = new FileInfo(path).GetAccessControl().GetAccessRules(true, false, typeof(System.Security.Principal.SecurityIdentifier));
+        Assert.Contains(rules.Cast<System.Security.AccessControl.FileSystemAccessRule>(),
+            r => r.IdentityReference.Equals(guests) && r.AccessControlType == System.Security.AccessControl.AccessControlType.Deny);
+    }
+
+    [Fact]
     public void SavingToAPathReplacesTheFileAndLeavesNoTemporaryFile()
     {
         var folder = Directory.CreateTempSubdirectory("aepsharp-save-").FullName;
@@ -202,6 +316,25 @@ public class EditTests
         Assert.Equal("Swap the product shot here", Layers(reread).First(l => l.Id == layer.Id).Markers[0].Comment);
         Assert.Equal("", reread.Items[comp.Id].Markers[^1].Comment);
         Assert.Equal(layer.Markers[0].Time, Layers(reread).First(l => l.Id == layer.Id).Markers[0].Time);
+        Assert.Throws<ArgumentNullException>(() => layer.Markers[0].SetComment(null!));
+    }
+
+    [SkippableFact]
+    public void ACommentEditLeavesTheMarkersOtherStringsAlone()
+    {
+        var project = AepProject.Open(Corpus("markers.aep"));
+        var all = Layers(project).SelectMany(l => l.Markers).Concat(project.Items.Values.SelectMany(i => i.Markers)).ToList();
+        var marker = all.First(m => m.Chapter.Length > 0 || m.Url.Length > 0 || m.Parameters.Count > 0);
+        var index = all.IndexOf(marker);
+        var (chapter, url, target, cue, parameters) = (marker.Chapter, marker.Url, marker.FrameTarget, marker.CuePointName, marker.Parameters.ToList());
+
+        marker.SetComment("A much longer comment than the one the marker had before");
+        var reread = Reopen(project);
+        var after = Layers(reread).SelectMany(l => l.Markers).Concat(reread.Items.Values.SelectMany(i => i.Markers)).ElementAt(index);
+
+        Assert.Equal("A much longer comment than the one the marker had before", after.Comment);
+        Assert.Equal((chapter, url, target, cue), (after.Chapter, after.Url, after.FrameTarget, after.CuePointName));
+        Assert.Equal(parameters, after.Parameters);
     }
 
     [SkippableFact]

@@ -12,18 +12,68 @@ public class AepItem
     /// <summary>The item's own <c>Utf8</c> name chunk (empty when footage shows its file name); null for the root folder.</summary>
     internal RifxBlock? NameBlock { get; set; }
 
-    /// <summary>Renames the item in the project, to be written by <see cref="AepProject.Save(Stream)"/>.</summary>
-    /// <exception cref="ArgumentException">The name is empty.</exception>
-    /// <exception cref="InvalidOperationException">The item is the root folder, or was read without a name chunk.</exception>
+    /// <summary>A solid's <c>opti</c> chunk, whose name field (bytes 26 to 281) is the solid's name.</summary>
+    internal RifxBlock? SolidOptions { get; set; }
+
+    /// <summary>The project the item was read into; its layers that show this item's name follow a rename.</summary>
+    internal AepProject? Project { get; set; }
+
+    // A solid's name field in opti: 255 bytes of UTF-8 and a NUL (EffectCraft's emit.rs, MAX_SOLID_NAME).
+    private const int SolidNameOffset = 26;
+    private const int SolidNameField = 256;
+
+    /// <summary>
+    /// Renames the item in the project, to be written by <see cref="AepProject.Save(Stream)"/>; layers that show the
+    /// item's name follow. A solid's name must be ASCII (the encoding of its name field is unverified: readers disagree
+    /// on UTF-8 and Latin-1) and is cut to the 255 characters the field holds. Unlike a rename in After
+    /// Effects, expressions that refer to the item by name (<c>comp("…")</c>) are not updated.
+    /// </summary>
+    /// <exception cref="ArgumentException">The name is empty, holds a NUL character, or is not ASCII for a solid.</exception>
+    /// <exception cref="InvalidOperationException">The item is the root folder or a placeholder, or was read without a
+    /// name chunk.</exception>
     public void Rename(string name)
     {
-        WriteName(NameBlock, name);
+        if (ItemType == ItemType.Footage && FootageType == FootageType.Placeholder)
+            throw new InvalidOperationException("Renaming a placeholder is not supported: its name field's layout is unverified");
+        if (ItemType == ItemType.Footage && FootageType == FootageType.Solid)
+            name = WriteSolidName(name);
+        else
+            WriteName(NameBlock, name);
+
         Name = name;
+        if (Project is null)
+            return;
+        foreach (var layer in Project.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers))
+        {
+            if (layer.SourceId == Id && layer.NameBlock is { } own && own.GetBytes().Length == 0)
+                layer.Name = name;
+        }
+    }
+
+    // Writes the name into the solid's opti field, cut at a character boundary to fit; returns the name as stored.
+    private string WriteSolidName(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        if (name.Contains('\0'))
+            throw new ArgumentException("A name cannot hold a NUL character", nameof(name));
+        if (!Ascii.IsValid(name))
+            throw new ArgumentException("A solid's name must be ASCII: the encoding of its name field is unverified", nameof(name));
+        if (SolidOptions?.GetBytes() is not { Length: >= SolidNameOffset + SolidNameField } opti)
+            throw new InvalidOperationException("This solid has no name field to write");
+
+        var stored = name.Length < SolidNameField ? name : name[..(SolidNameField - 1)];
+        var bytes = opti.ToArray();
+        bytes.AsSpan(SolidNameOffset, SolidNameField).Clear();
+        Encoding.ASCII.GetBytes(stored, bytes.AsSpan(SolidNameOffset));
+        SolidOptions.SetBytes(bytes);
+        return stored;
     }
 
     internal static void WriteName(RifxBlock? block, string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
+        if (name.Contains('\0'))
+            throw new ArgumentException("A name cannot hold a NUL character", nameof(name));
         if (block is null)
             throw new InvalidOperationException("This object has no name chunk to write");
         block.SetBytes(Encoding.UTF8.GetBytes(name));
@@ -99,7 +149,7 @@ public class AepItem
 
     internal static AepItem Parse(RifxList itemHead, AepProject project, bool isRoot = false)
     {
-        var item = new AepItem();
+        var item = new AepItem { Project = project };
 
         if (isRoot)
         {
@@ -178,6 +228,7 @@ public class AepItem
                     item.SourcePath = ReadSourcePath(pinList);
 
                     var optiBlock = pinList.FindByType("opti");
+                    item.SolidOptions = optiBlock;
                     if (optiBlock != null)
                     {
                         var optiData = optiBlock.GetBytes();

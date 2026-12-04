@@ -12,8 +12,11 @@ public class AepLayer
     /// <summary>The layer's own <c>Utf8</c> name chunk (empty when the layer shows its source's name).</summary>
     internal Rifx.RifxBlock? NameBlock { get; set; }
 
-    /// <summary>Renames the layer in the project, to be written by <see cref="AepProject.Save(Stream)"/>.</summary>
-    /// <exception cref="ArgumentException">The name is empty.</exception>
+    /// <summary>
+    /// Renames the layer in the project, to be written by <see cref="AepProject.Save(Stream)"/>. A layer showing its
+    /// source's name gets a name of its own, and expressions that refer to it by name are not updated.
+    /// </summary>
+    /// <exception cref="ArgumentException">The name is empty or holds a NUL character.</exception>
     /// <exception cref="InvalidOperationException">The layer was read without a name chunk.</exception>
     public void Rename(string name)
     {

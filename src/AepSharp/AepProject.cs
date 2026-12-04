@@ -15,25 +15,41 @@ public class AepProject
     internal RifxList Tree { get; private set; } = null!;
 
     /// <summary>
-    /// Writes the project as a binary <c>.aep</c> (also when it was read from an <c>.aepx</c>): the file as read,
-    /// byte for byte, apart from the edits made through <see cref="AepItem.Rename"/>, <see cref="AepLayer.Rename"/>,
-    /// <see cref="AepProperty.SetValue"/> and <see cref="AepMarker.SetComment"/>.
+    /// Writes the project as a binary <c>.aep</c>: an <c>.aep</c> as read, byte for byte, apart from the edits made through <see cref="AepItem.Rename"/>, <see cref="AepLayer.Rename"/>,
+    /// <see cref="AepProperty.SetValue"/> and <see cref="AepMarker.SetComment"/>. A project read from an <c>.aepx</c>
+    /// is converted: its chunks as the XML reader built them (see <see cref="FromStream"/>).
     /// </summary>
     public void Save(Stream output) => RifxWriter.Write(Tree, output);
 
     /// <summary>
     /// Writes the project to <paramref name="path"/> as a binary <c>.aep</c>. The bytes go to a temporary file
-    /// beside it first, so a failed save never leaves a half-written project (or damages the one it was opened from).
+    /// beside it first, flushed to disk, so a failed save never leaves a half-written project (or damages the one it
+    /// was opened from). A file it replaces keeps its permissions.
     /// </summary>
+    /// <exception cref="ArgumentException">The path ends in <c>.aepx</c>: Save writes the binary form only.</exception>
     public void Save(string path)
     {
+        if (Path.GetExtension(path).Equals(".aepx", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Save writes a binary .aep; an .aepx name would make After Effects read it as XML", nameof(path));
         var full = Path.GetFullPath(path);
-        var temp = Path.Combine(Path.GetDirectoryName(full)!, $".{Path.GetFileName(full)}.{Guid.NewGuid():N}.tmp");
+        var folder = Path.GetDirectoryName(full) ?? throw new ArgumentException("The path names no file", nameof(path));
+        var temp = Path.Combine(folder, $".aepsharp-{Guid.NewGuid():N}.tmp");
         try
         {
-            using (var stream = File.Create(temp))
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+            {
                 Save(stream);
-            File.Move(temp, full, overwrite: true);
+                stream.Flush(flushToDisk: true);
+            }
+            if (File.Exists(full))
+            {
+                // File.Replace keeps the replaced file's ACLs on Windows; elsewhere the mode is carried over.
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(temp, File.GetUnixFileMode(full));
+                File.Replace(temp, full, destinationBackupFileName: null);
+            }
+            else
+                File.Move(temp, full);
         }
         finally
         {

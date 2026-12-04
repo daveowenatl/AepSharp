@@ -49,7 +49,10 @@ project.Save("output.aep");   // written to a temporary file first, then moved i
 ```
 
 `SetValue` replaces a value the file already stores. It refuses animated properties, references, and
-properties left at their default, because After Effects stores no value for those. Changing keyframes or
+properties left at their default, because After Effects stores no value for those. A property exposed in
+the Essential Graphics panel keeps the panel's own stored value unchanged. Renaming a placeholder is not
+supported, a solid's new name must be ASCII (the encoding of its name field is not yet verified), and
+expressions that refer to a renamed comp or layer are not updated. Changing keyframes or
 Source Text is not supported yet.
 
 ## Building

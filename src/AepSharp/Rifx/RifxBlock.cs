@@ -52,6 +52,7 @@ internal class RifxBlock
         Data = data;
         Size = (uint)data.Length;
         PadByte = null;
+        MissingPad = false;
     }
 
     public ushort ToUInt16() => BinaryPrimitives.ReadUInt16BigEndian(GetBytes());
