@@ -9,9 +9,9 @@
   <!-- NuGet package metadata -->
   <PropertyGroup>
     <PackageId>AepSharp</PackageId>
-    <Version>0.10.0</Version>
+    <Version>0.11.0</Version>
     <Authors>Dave Owen</Authors>
-    <Description>A native C# reader for Adobe After Effects (.aep) project files: compositions, footage, layers, transforms with keyframes and interpolation, effects, masks, shape contents, text documents and styles, and expressions, markers, cameras and lights, from the RIFX binary (.aep) or XML (.aepx) form, with the After Effects version the file states; edits names, static values and marker comments and saves the project. No After Effects install or ExtendScript required. Builds on boltframe/aftereffects-aep-parser and py-aep (MIT).</Description>
+    <Description>A native C# reader for Adobe After Effects (.aep) project files: compositions, footage, layers, transforms with keyframes and interpolation, effects, masks, shape contents, text documents and styles, and expressions, markers, cameras and lights, from the RIFX binary (.aep) or XML (.aepx) form, with the After Effects version the file states; edits names, static values (including effect parameters left at their default) and marker comments and saves the project. No After Effects install or ExtendScript required. Builds on boltframe/aftereffects-aep-parser and py-aep (MIT).</Description>
     <PackageTags>after-effects;aep;adobe;parser;rifx;riff;nexrender;motion-graphics</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>

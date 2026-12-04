@@ -78,17 +78,6 @@ public class EditTests
         Layers(project).SelectMany(l => l.Effects.SelectMany(Flatten));
 
     [Fact]
-    public void AParameterLeftAtItsDefaultIsRefused()
-    {
-        // The slider was never changed, so After Effects stored no value for it (only parT's default).
-        var project = AepProject.Open(Fixture("Property-01.aep"));
-        var slider = EffectParameters(project).First(p => p.MatchName == "ADBE Slider Control-0001");
-
-        Assert.Equal([0.0], slider.Value);
-        Assert.Throws<InvalidOperationException>(() => slider.SetValue(1));
-    }
-
-    [Fact]
     public void ObjectsWithoutAValueOrNameAreRefused()
     {
         var project = AepProject.Open(Fixture("Property-01.aep"));

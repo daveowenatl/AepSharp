@@ -44,13 +44,22 @@ var comp = project.Items.Values.First(i => i.Name == "Main");
 comp.Rename("Main - Spring Sale");
 comp.CompositionLayers[0].Rename("Headline");
 comp.CompositionLayers[0].FindTransformProperty("ADBE Opacity")?.SetValue(0.8);   // as stored: 80% is 0.8
+comp.CompositionLayers[0].Effects[0].Properties.First(p => p.Name == "Slider").SetValue(42);
 comp.Markers[0].SetComment("Swap the product shot here");
 
 project.Save("output.aep");   // written to a temporary file first, then moved into place
 ```
 
-`SetValue` replaces a value the file already stores. It refuses animated properties, references, and
-properties left at their default, because After Effects stores no value for those. A property exposed in
+`SetValue` takes values in the units `Value` reports, which are the stored units: an effect's percent slider
+may store 0 to 255 (Drop Shadow's Opacity reads 127.5 at 50%), and an effect's point is a fraction of the layer
+size. It refuses animated properties and references.
+
+An effect parameter left at its default has no stored value; After Effects keeps only the default in the
+effect's definition. Setting a slider, angle, checkbox, popup, colour or 2D point at its default adds the value
+record After Effects writes once a parameter is changed, built as the corpus shows it (every static value record
+of the corpus is rebuilt byte for byte by the tests). Other kinds of parameter at their default are refused.
+
+A property exposed in
 the Essential Graphics panel keeps the panel's own stored value unchanged. Renaming a placeholder is not
 supported, a solid's new name must be ASCII (the encoding of its name field is not yet verified), and
 expressions that refer to a renamed comp or layer are not updated. Changing keyframes or
