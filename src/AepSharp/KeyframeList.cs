@@ -1,0 +1,149 @@
+using System.Buffers.Binary;
+using AepSharp.Rifx;
+
+namespace AepSharp;
+
+/// <summary>The record template of a property's keys (EffectCraft's aep-format.md section 3.5).</summary>
+internal enum KeyRecordLayout
+{
+    /// <summary>Values, then per dimension in speed, in influence, out speed, out influence (8 + 40 n bytes).</summary>
+    Plain,
+
+    /// <summary>A position or point: one ease, the values, the spatial in and out tangents (56 + 24 n bytes).</summary>
+    Point,
+
+    /// <summary>A colour: the spatial template with flags 0x0001 and no meaningful tangents (56 + 24 n bytes).</summary>
+    Colour,
+}
+
+/// <summary>
+/// Builds what turning a static property into an animated one, adding a key or removing one writes: a key's record,
+/// the key list header (<c>lhd3</c>), and the static value (<c>cdat</c>) a property goes back to. The rules are
+/// EffectCraft's (aep-export.md R12, R25, R44), each checked against every record of AepSharp's corpus: a static
+/// and an animated record of one property differ in <c>tdsb</c> (3 or 1 to 1), <c>tdb4</c> byte 5 bit 0 (static),
+/// byte 68 (has keys) and byte 79 (1 on a static point, position, colour or path, 0 once animated), and in holding
+/// <c>cdat</c> or a <c>LIST list</c> in its place.
+/// </summary>
+internal static class KeyframeList
+{
+    private const int Lhd3Size = 52;
+
+    /// <summary>The template a static value of <paramref name="cdatLength"/> bytes is keyed with, or null.</summary>
+    /// <remarks>
+    /// A static value holds the record's doubles but the ease: 5 n for the plain template, 3 n (value and tangents)
+    /// for the spatial one (every static record of the corpus, its tail always zero). The lengths differ for every
+    /// n, so a shape's Fill Color (whose header says plain) is still recognised as a colour.
+    /// </remarks>
+    internal static KeyRecordLayout? LayoutOfStatic(int cdatLength, int dimensions, bool isSpatial)
+    {
+        if (dimensions <= 0)
+            return null;
+        if (cdatLength == 5 * dimensions * 8)
+            return KeyRecordLayout.Plain;
+        if (cdatLength == 3 * dimensions * 8 && dimensions > 1)
+            return isSpatial ? KeyRecordLayout.Point : KeyRecordLayout.Colour;
+        return null;
+    }
+
+    /// <summary>The template of a decoded, writable key.</summary>
+    internal static KeyRecordLayout LayoutOf(AepKeyframe key, bool isSpatial) =>
+        key.ValueOffset == KeyframeDecoder.SpatialValueOffset
+            ? isSpatial ? KeyRecordLayout.Point : KeyRecordLayout.Colour
+            : KeyRecordLayout.Plain;
+
+    internal static int RecordSize(KeyRecordLayout layout, int dimensions) =>
+        layout == KeyRecordLayout.Plain ? KeyframeDecoder.MultiDimensionalSize(dimensions) : KeyframeDecoder.SpatialSize(dimensions);
+
+    internal static int ValueOffset(KeyRecordLayout layout) =>
+        layout == KeyRecordLayout.Plain ? KeyframeDecoder.PlainValueOffset : KeyframeDecoder.SpatialValueOffset;
+
+    /// <summary>
+    /// A new key at <paramref name="timeUnits"/> with zero values: linear in and out with no ease, as every linear
+    /// key of the corpus is stored. A point carries flags 0x0007 and its automatic tangent switch (u32 at 8) set,
+    /// with zero tangents; a colour carries flags 0x0001 (EffectCraft's keys.rs spatial_record). The cached segment
+    /// length is 0, for After Effects to compute.
+    /// </summary>
+    internal static byte[] NewRecord(KeyRecordLayout layout, int dimensions, int timeUnits)
+    {
+        var record = new byte[RecordSize(layout, dimensions)];
+        BinaryPrimitives.WriteInt32BigEndian(record, timeUnits);
+        record[4] = 1;
+        record[5] = 1;
+        switch (layout)
+        {
+            case KeyRecordLayout.Point:
+                record[7] = 0x07;
+                BinaryPrimitives.WriteUInt32BigEndian(record.AsSpan(8), 1);
+                break;
+            case KeyRecordLayout.Colour:
+                record[7] = 0x01;
+                break;
+        }
+        return record;
+    }
+
+    /// <summary>A key list (<c>LIST list</c>) of <paramref name="count"/> records.</summary>
+    internal static RifxBlock NewList(byte[] records, int count, int recordSize)
+    {
+        var lhd3 = new byte[Lhd3Size];
+        BinaryPrimitives.WriteUInt32BigEndian(lhd3, 0x00d0_0bee);
+        BinaryPrimitives.WriteUInt32BigEndian(lhd3.AsSpan(24), 1);
+        PutCounts(lhd3, count, recordSize);
+        var list = new RifxList
+        {
+            Identifier = "list",
+            Blocks =
+            [
+                new RifxBlock { Type = "lhd3", Data = lhd3, Size = Lhd3Size },
+                new RifxBlock { Type = "ldat", Data = records, Size = (uint)records.Length },
+            ],
+        };
+        return new RifxBlock { Type = "LIST", Data = list };
+    }
+
+    /// <summary>
+    /// Sets a key list header's counts: word 2 the key count, word 3 the count in blocks of four (at least one),
+    /// word 4 the record size, words 5 and 7 the capacity, a multiple of four (EffectCraft's put_key_counts, read
+    /// back by After Effects with 3, 5 and 20 keys; every list of the corpus has 2 or 3 keys, 1, 4 and 4).
+    /// </summary>
+    internal static void PutCounts(Span<byte> lhd3, int count, int recordSize)
+    {
+        var blocks = Math.Max(1, (count + 3) / 4);
+        var capacity = Math.Max(2, blocks * 4);
+        BinaryPrimitives.WriteUInt32BigEndian(lhd3[8..], (uint)count);
+        BinaryPrimitives.WriteUInt32BigEndian(lhd3[12..], (uint)blocks);
+        BinaryPrimitives.WriteUInt32BigEndian(lhd3[16..], (uint)recordSize);
+        BinaryPrimitives.WriteUInt32BigEndian(lhd3[20..], (uint)capacity);
+        BinaryPrimitives.WriteUInt32BigEndian(lhd3[28..], (uint)capacity);
+    }
+
+    /// <summary>
+    /// The static value a property goes back to from its one key: the key's stored values, bits as they are, then
+    /// the zeros of the rest of the template.
+    /// </summary>
+    internal static byte[] StaticValue(KeyRecordLayout layout, int dimensions, ReadOnlySpan<byte> record)
+    {
+        var cdat = new byte[(layout == KeyRecordLayout.Plain ? 5 : 3) * dimensions * 8];
+        record.Slice(ValueOffset(layout), dimensions * 8).CopyTo(cdat);
+        return cdat;
+    }
+
+    /// <summary>Sets the header bytes and switch that tell an animated record from a static one.</summary>
+    internal static void MarkAnimated(RifxList tdbs, bool animated, KeyRecordLayout layout)
+    {
+        var tdb4 = tdbs.FindByType("tdb4")!;
+        var header = tdb4.GetBytes().ToArray();
+        header[5] = (byte)(animated ? header[5] & ~1 : header[5] | 1);
+        header[68] = (byte)(animated ? 1 : 0);
+        header[79] = (byte)(!animated && layout != KeyRecordLayout.Plain ? 1 : 0);
+        tdb4.SetBytes(header);
+
+        // An animated record is written (tdsb 1, never 3, the default state); one made static again stays written.
+        if (animated && tdbs.FindByType("tdsb") is { } tdsb && tdsb.GetBytes() is { Length: >= 4 } flags)
+        {
+            var written = flags.ToArray();
+            written[3] = (byte)(written[3] & ~2);
+            tdsb.SetBytes(written);
+        }
+    }
+}

@@ -224,6 +224,219 @@ public class AepProperty
     }
 
     /// <summary>
+    /// Adds a keyframe at <paramref name="time"/> seconds of layer time (as <see cref="AepKeyframe.Time"/> reads it),
+    /// rounded to the property's time scale, holding <paramref name="value"/> in the units
+    /// <see cref="AepKeyframe.Value"/> uses (an Anchor Point in pixels), to be written by
+    /// <see cref="AepProject.Save(Stream)"/>. On a static property the key animates it: the static value is
+    /// replaced by a key list, as After Effects does when its stopwatch is switched on. An effect parameter left at
+    /// its default first gets its value record, as with <see cref="SetValue"/>. The new key is linear in and out
+    /// with no ease (a point's spatial tangents automatic and zero). The keys already read stay valid. Edits to one
+    /// project are not safe from several threads at once.
+    /// </summary>
+    /// <returns>The new key, among <see cref="Keyframes"/> in time order.</returns>
+    /// <exception cref="InvalidOperationException">The property holds no value this library can key: a group, a path,
+    /// a text document, a layer or mask reference, a Position whose dimensions are separated (X/Y/Z Position hold
+    /// its values), a static Time Remapping (enabling the remap is not supported), keys of a record this library
+    /// does not know, or a parameter at its default of a kind that cannot be set yet.</exception>
+    /// <exception cref="ArgumentException">The number of components is not the property's, a component is not a
+    /// finite number, or a key already sits at that time.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The time is not finite or does not fit the stored range.</exception>
+    public AepKeyframe AddKeyframe(double time, params double[] value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        RefuseKeyEdits();
+        var creates = ValueList is null && Keyframes.Count == 0 && CanCreateEffectRecord();
+        var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Dimensions;
+        if (!creates && (ValueList is null || components <= 0))
+            throw new InvalidOperationException($"'{MatchName}' stores no value that can be keyed");
+        if (value.Length != components)
+            throw new ArgumentException($"'{MatchName}' has {components} components, got {value.Length}", nameof(value));
+        if (value.Any(v => !double.IsFinite(v)))
+            throw new ArgumentException($"'{MatchName}' takes finite numbers only", nameof(value));
+        var timeScale = creates ? SiblingTimeScale()!.Value : KeyframeDecoder.TimeScale(ValueList!.FindByType("tdb4")?.GetBytes());
+        if (timeScale == 0)
+            throw new InvalidOperationException($"The time scale of '{MatchName}' is unknown");
+        var scaled = time * timeScale;
+        if (!double.IsFinite(scaled) || Math.Round(scaled) is < int.MinValue or > int.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(time), time, "The time does not fit a keyframe's stored range");
+        var units = (int)Math.Round(scaled);
+
+        KeyRecordLayout layout;
+        byte[]? staticValue = null;
+        if (Keyframes.Count > 0)
+        {
+            layout = WritableLayout();
+            if (Keyframes.Any(k => k.TimeUnits == units))
+                throw new ArgumentException($"'{MatchName}' already has a keyframe at {time} s", nameof(time));
+        }
+        else
+        {
+            if (MatchName == "ADBE Time Remapping")
+                throw new InvalidOperationException("Enabling time remapping is not supported");
+            if (creates)
+                CreateEffectRecord();
+            var cdat = ValueList!.FindByType("cdat");
+            if (cdat is null || KeyframeCount > 0 || ValueList.FindByType("tdb4")?.GetBytes() is not { Length: >= 80 }
+                || KeyframeList.LayoutOfStatic(cdat.GetBytes().Length, Dimensions, IsSpatial) is not { } staticLayout)
+                throw new InvalidOperationException($"'{MatchName}' stores no static value of a kind this library can key");
+            layout = staticLayout;
+            staticValue = cdat.GetBytes();
+            ValueList.Blocks[ValueList.Blocks.IndexOf(cdat)] = KeyframeList.NewList([], 0, KeyframeList.RecordSize(layout, Dimensions));
+            KeyframeList.MarkAnimated(ValueList, animated: true, layout);
+            Value = null;
+        }
+
+        var record = KeyframeList.NewRecord(layout, Dimensions, units);
+        // The key starts from the static value's stored bits, so a value passed as read keeps them.
+        staticValue?.AsSpan(0, Dimensions * 8).CopyTo(record.AsSpan(KeyframeList.ValueOffset(layout)));
+        for (var i = 0; i < value.Length; i++)
+        {
+            var scale = ValueScale is { } s && i < s.Length ? s[i] : 1;
+            ValueEncoding.Write(record.AsSpan(KeyframeList.ValueOffset(layout) + i * 8, 8), value[i], scale);
+        }
+        var key = KeyframeDecoder.DecodeItem(record, Dimensions, layout != KeyRecordLayout.Plain, IsSpatial);
+        key.TimeBase = timeScale;
+        key.Value = value.ToArray();
+
+        var keys = Keyframes.ToList();
+        var at = keys.FindIndex(k => k.TimeUnits > units);
+        if (at < 0)
+            at = keys.Count;
+        keys.Insert(at, key);
+        WriteKeys(keys, layout, key, record);
+        // The previous key's segment ends at the new key now.
+        ClearSegmentLengths(at - 1, at);
+        return key;
+    }
+
+    /// <summary>
+    /// Removes <paramref name="keyframe"/> from the property, to be written by <see cref="AepProject.Save(Stream)"/>.
+    /// Removing the last key makes the property static again, holding that key's value, as After Effects does when
+    /// its stopwatch is switched off. The removed key no longer belongs to the project and cannot be edited; the
+    /// other keys stay valid. Edits to one project are not safe from several threads at once.
+    /// </summary>
+    /// <exception cref="ArgumentException">The key is not one of this property's keyframes.</exception>
+    /// <exception cref="InvalidOperationException">The property's keys cannot be edited here (see
+    /// <see cref="AddKeyframe"/>), or the key is Time Remapping's last (disabling the remap is not supported).</exception>
+    public void RemoveKeyframe(AepKeyframe keyframe)
+    {
+        ArgumentNullException.ThrowIfNull(keyframe);
+        var place = ReferenceEquals(keyframe.Owner, this) ? keyframe.Place() : -1;
+        if (place < 0)
+            throw new ArgumentException($"The keyframe is not one of the keyframes of '{MatchName}'", nameof(keyframe));
+        RefuseKeyEdits();
+        var layout = WritableLayout();
+        var keys = Keyframes.ToList();
+        keys.RemoveAt(place);
+
+        if (keys.Count > 0)
+        {
+            WriteKeys(keys, layout);
+            // The previous key's segment ends at the next key now.
+            ClearSegmentLengths(place - 1, place - 1);
+        }
+        else
+        {
+            if (MatchName == "ADBE Time Remapping")
+                throw new InvalidOperationException("Disabling time remapping is not supported");
+            var list = ValueList!.Blocks.FindIndex(b => b.Data is RifxList { Identifier: "list" });
+            var size = KeyframeList.RecordSize(layout, Dimensions);
+            var cdat = KeyframeList.StaticValue(layout, Dimensions, keyframe.Record!.GetBytes().AsSpan(keyframe.RecordOffset, size));
+            ValueList.Blocks[list] = new RifxBlock { Type = "cdat", Data = cdat, Size = (uint)cdat.Length };
+            KeyframeList.MarkAnimated(ValueList, animated: false, layout);
+            Value = keyframe.Value!.ToArray();
+            Keyframes = Array.Empty<AepKeyframe>();
+            KeyframeCount = 0;
+        }
+
+        keyframe.Owner = null;
+        keyframe.Index = -1;
+        keyframe.Record = null;
+        keyframe.ValueOffset = -1;
+    }
+
+    // Kinds of property whose keys are not added or removed here.
+    private void RefuseKeyEdits()
+    {
+        if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
+            throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
+        if (DimensionsSeparated)
+            throw new InvalidOperationException($"'{MatchName}' has its dimensions separated: X/Y/Z Position hold its values");
+        if (Path is not null || Keyframes.Any(k => k.Path is not null))
+            throw new InvalidOperationException($"'{MatchName}' is a path; its keys cannot be added or removed yet");
+    }
+
+    // The template of the property's keys, when all are writable records of one key list of the header's size.
+    private KeyRecordLayout WritableLayout()
+    {
+        var first = Keyframes[0];
+        var list = ValueList?.SublistFind("list");
+        if (first.ValueOffset < 0 || first.Record is not { } ldat || list?.FindByType("ldat") != ldat
+            || list.FindByType("lhd3")?.GetBytes() is not { Length: >= 32 } lhd3
+            || ValueList!.FindByType("tdb4")?.GetBytes() is not { Length: >= 80 }
+            || Keyframes.Any(k => !ReferenceEquals(k.Record, ldat) || k.ValueOffset != first.ValueOffset))
+            throw new InvalidOperationException($"The keys of '{MatchName}' are of a record this library cannot write");
+        var layout = KeyframeList.LayoutOf(first, IsSpatial);
+        if (BinaryPrimitives.ReadUInt32BigEndian(lhd3.AsSpan(16)) != KeyframeList.RecordSize(layout, Dimensions))
+            throw new InvalidOperationException($"The keys of '{MatchName}' are of a record this library cannot write");
+        return layout;
+    }
+
+    // Writes the keys' records in order into the key list (taking a new key's from addedRecord), and the counts.
+    private void WriteKeys(List<AepKeyframe> keys, KeyRecordLayout layout, AepKeyframe? added = null, byte[]? addedRecord = null)
+    {
+        var list = ValueList!.SublistFind("list")!;
+        var ldat = list.FindByType("ldat")!;
+        var size = KeyframeList.RecordSize(layout, Dimensions);
+        var old = ldat.GetBytes();
+        var bytes = new byte[keys.Count * size];
+        for (var i = 0; i < keys.Count; i++)
+        {
+            var source = ReferenceEquals(keys[i], added) ? addedRecord : old.AsSpan(keys[i].RecordOffset, size);
+            source.CopyTo(bytes.AsSpan(i * size));
+        }
+        ldat.SetBytes(bytes);
+        for (var i = 0; i < keys.Count; i++)
+        {
+            keys[i].Record = ldat;
+            keys[i].RecordOffset = i * size;
+        }
+
+        var lhd3 = list.FindByType("lhd3")!;
+        var header = lhd3.GetBytes().ToArray();
+        KeyframeList.PutCounts(header, keys.Count, size);
+        lhd3.SetBytes(header);
+        Keyframes = keys;
+        KeyframeCount = keys.Count;
+    }
+
+    /// <summary>
+    /// Clears the cached lengths of the segments starting at keys <paramref name="first"/> to <paramref name="last"/>,
+    /// whose ends moved, and of the segment just outside them past a neighbour with automatic spatial tangents: it
+    /// takes its tangents from the keys on both sides, so its other segment changes shape too. A spatial record
+    /// caches at 16 the length of the segment to the next key (EffectCraft's aep-format.md section 3.5); After
+    /// Effects computes it by integration, so it cannot be matched to the bit, and 0 is what EffectCraft's exporter
+    /// writes and After Effects reads back and fills in (aep-export.md R25, read-back y2). Plain records cache none.
+    /// </summary>
+    internal void ClearSegmentLengths(int first, int last)
+    {
+        var keys = Keyframes;
+        AepKeyframe? At(int i) => i >= 0 && i < keys.Count ? keys[i] : null;
+        void Clear(int i)
+        {
+            if (At(i) is { Record: { } record, ValueOffset: KeyframeDecoder.SpatialValueOffset } key)
+                record.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
+        }
+
+        for (var i = first; i <= last; i++)
+            Clear(i);
+        if (At(first) is { SpatialAutoBezier: true })
+            Clear(first - 1);
+        if (At(last + 1) is { SpatialAutoBezier: true })
+            Clear(last + 1);
+    }
+
+    /// <summary>
     /// The property's pre-expression value at <paramref name="layerTime"/> seconds of
     /// layer time, interpolated from its keyframes (hold, linear, Bezier with temporal
     /// ease, spatial paths, auto-Bezier). Returns the static <see cref="Value"/> when

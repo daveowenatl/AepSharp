@@ -50,6 +50,11 @@ comp.Markers[0].SetComment("Swap the product shot here");
 var position = comp.CompositionLayers[0].FindTransformProperty("ADBE Position")!;
 position.Keyframes[1].SetValue(960, 300, 0);   // an existing key's value
 position.Keyframes[1].SetTime(1.5);            // and time, in seconds of layer time
+position.RemoveKeyframe(position.Keyframes[0]);
+
+var opacity = comp.CompositionLayers[1].FindTransformProperty("ADBE Opacity")!;
+opacity.AddKeyframe(0, 0);     // animates a static property: 0% at 0 s
+opacity.AddKeyframe(1, 1);     // 100% at 1 s
 
 project.Save("output.aep");   // written to a temporary file first, then moved into place
 ```
@@ -71,8 +76,16 @@ expressions that refer to a renamed comp or layer are not updated.
 An existing keyframe's value and time can be changed (`AepKeyframe.SetValue`, `SetTime`). The key keeps its
 ease, interpolation and spatial tangents as stored, and a new time must lie strictly between the neighbouring
 keys' times, so keys keep their order. A roving key's time is set by After Effects and is refused, and a path
-key (a mask's or shape's path) can be moved but has no numeric value. Adding or removing keyframes, turning a
-static property into an animated one, and changing Source Text are not supported yet.
+key (a mask's or shape's path) can be moved but has no numeric value.
+
+`AepProperty.AddKeyframe` adds a key, and on a static property animates it, as switching on its stopwatch in
+After Effects does; an effect parameter at its default first gets its value record. A new key is linear in and
+out with no ease, as After Effects stores every linear key of the corpus. `RemoveKeyframe` removes one, and
+removing the last makes the property static again with that key's value. The keys already read stay valid. The
+tests take every corpus property whose keys are stored as `AddKeyframe` writes them, remove all its keys and add
+them back, and get After Effects' file byte for byte but for the cached length of spatial segments, which After
+Effects fills in. Path keys, a Position whose dimensions are separated, and enabling or disabling time remapping
+are refused, and changing Source Text is not supported yet.
 
 ## Building
 
