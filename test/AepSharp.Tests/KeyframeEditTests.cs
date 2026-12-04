@@ -149,6 +149,35 @@ public class KeyframeEditTests
         Assert.Equal(target, Keyed(Reopen(project))[index].Keyframes[1].Value);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASpatialEditClearsTheOuterSegmentsOnlyPastAutoBezierNeighbours(bool autoBezier)
+    {
+        // Five 2D spatial records, each caching a segment length of 1; key 2 is edited.
+        const int size = KeyframeDecoder.SpatialValueOffset + 3 * 2 * 8;
+        var ldat = new Rifx.RifxBlock { Type = "ldat", Data = new byte[5 * size], Size = 5 * size };
+        var keys = Enumerable.Range(0, 5).Select(i =>
+        {
+            var key = AepKeyframe.Create(i, [0, 0]);
+            key.Record = ldat;
+            key.RecordOffset = i * size;
+            key.ValueOffset = KeyframeDecoder.SpatialValueOffset;
+            key.SpatialAutoBezier = autoBezier;
+            BinaryPrimitives.WriteDoubleBigEndian(ldat.GetBytes().AsSpan(i * size + KeyframeDecoder.SpatialSegmentLengthOffset), 1);
+            return key;
+        }).ToList();
+        _ = new AepProperty { Keyframes = keys };
+        double SegmentLength(int i) => BinaryPrimitives.ReadDoubleBigEndian(ldat.GetBytes().AsSpan(i * size + KeyframeDecoder.SpatialSegmentLengthOffset));
+
+        keys[2].SetValue(10, 20);
+
+        // Segments 1 and 2 end or start at the edited key; segments 0 and 3 change shape only through the automatic
+        // tangents of keys 1 and 3. The segment after the last key is never touched.
+        double outer = autoBezier ? 0 : 1;
+        Assert.Equal([outer, 0, 0, outer, 1], Enumerable.Range(0, 5).Select(SegmentLength));
+    }
+
     [SkippableFact]
     public void AColourKeysValueClearsTheColourDistancesAroundIt()
     {

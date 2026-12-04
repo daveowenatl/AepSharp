@@ -93,7 +93,8 @@ public sealed class AepKeyframe
     /// Sets the key's value in the project, in the units <see cref="Value"/> uses, to be written by
     /// <see cref="AepProject.Save(Stream)"/>. The key's ease, interpolation and spatial tangents are kept as stored:
     /// a speed is in value units per second, so a large change in value can change the curve's shape. On a spatial or
-    /// colour key, the cached length of the segments into and out of the key is cleared (written 0, which After
+    /// colour key, the cached length of the segments into and out of the key, and of the next segment out past a
+    /// neighbour whose spatial tangents are automatic, is cleared (written 0, which After
     /// Effects reads as not yet computed and fills in itself). A Position whose dimensions are separated is read from
     /// X/Y/Z Position instead, so its own keys' values and times have no effect there.
     /// </summary>
@@ -128,19 +129,34 @@ public sealed class AepKeyframe
         }
 
         // A spatial record caches at 16 the length of the segment to the next key (EffectCraft's aep-format.md
-        // section 3.5): this key's and the previous key's segments end elsewhere now. After Effects computes the
-        // length by integration, so it cannot be matched to the bit; 0 is what EffectCraft's exporter writes and
-        // After Effects reads back and fills in (aep-export.md R25, read-back y2).
+        // section 3.5): this key's and the previous key's segments end elsewhere now. A neighbour with automatic
+        // spatial tangents takes them from the keys on both sides of it, so its other segment (the one before the
+        // previous key, or the one after the next) changes shape too. After Effects computes the length by
+        // integration, so it cannot be matched to the bit; 0 is what EffectCraft's exporter writes and After Effects
+        // reads back and fills in (aep-export.md R25, read-back y2).
         if (changed && spatial)
         {
-            bytes.AsSpan(RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
-            if (Previous() is { Record: var record } previous && ReferenceEquals(record, Record))
-                bytes.AsSpan(previous.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
+            var place = Place();
+            ClearSegmentLength(place);
+            ClearSegmentLength(place - 1);
+            if (KeyAt(place - 1) is { SpatialAutoBezier: true })
+                ClearSegmentLength(place - 2);
+            if (KeyAt(place + 1) is { SpatialAutoBezier: true })
+                ClearSegmentLength(place + 1);
         }
         Value = value.ToArray();
     }
 
-    private AepKeyframe? Previous() => Place() is > 0 and var place ? Owner!.Keyframes[place - 1] : null;
+    private AepKeyframe? KeyAt(int place) =>
+        Owner is { Keyframes: var keys } && place >= 0 && place < keys.Count ? keys[place] : null;
+
+    // Clears the cached length of the segment starting at the key at <paramref name="place"/>, if it shares this
+    // key's record.
+    private void ClearSegmentLength(int place)
+    {
+        if (KeyAt(place) is { Record: { } record } key && ReferenceEquals(record, Record))
+            record.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
+    }
 
     /// <summary>
     /// Moves the key to <paramref name="time"/> seconds of layer time (as <see cref="Time"/> reads it), rounded to the
