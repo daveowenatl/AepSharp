@@ -532,13 +532,7 @@ public class AepProperty
         // big-endian doubles — the first <components> of them; the rest are
         // reserved slots. Animated properties carry keyframes instead of cdat.
         if (propHead.Identifier == "tdbs")
-        {
-            prop.Value = DecodeStaticValue(propHead);
-            prop.ValueList = propHead;
-            prop.KeyframeCount = DecodeKeyframeCount(propHead);
-            DecodeValueMetadata(prop, propHead);
-            prop.Keyframes = KeyframeDecoder.Decode(propHead, prop.Dimensions, prop.IsSpatial);
-        }
+            DecodeValueList(prop, propHead);
 
         // Source Text: a btds list wraps the text document's tdbs (metadata and any
         // expression) alongside the btdk EngineData.
@@ -629,20 +623,23 @@ public class AepProperty
         return prop;
     }
 
-    // Copies an effect parameter's stored value (static cdat or keyframes, plus
+    // Decodes a value container (tdbs) into the property: its static value or keys, their metadata and expression.
+    // Layer properties and effect parameters both come through here, so a field decoded from a tdbs reaches both.
+    private static void DecodeValueList(AepProperty prop, RifxList tdbs)
+    {
+        prop.Value = DecodeStaticValue(tdbs);
+        prop.ValueList = tdbs;
+        prop.KeyframeCount = DecodeKeyframeCount(tdbs);
+        DecodeValueMetadata(prop, tdbs);
+        prop.Keyframes = KeyframeDecoder.Decode(tdbs, prop.Dimensions, prop.IsSpatial);
+    }
+
+    // Puts an effect parameter's stored value (static cdat or keyframes, plus
     // expression and layer reference) over the pard-derived fallback.
     private static void ApplyStoredValue(AepProperty parameter, RifxList tdbs)
     {
         var pardValue = parameter.Value;
-        var stored = ParseFromList(tdbs, parameter.MatchName);
-        parameter.Value = stored.Value;
-        parameter.ValueList = tdbs;
-        parameter.KeyframeCount = stored.KeyframeCount;
-        parameter.Dimensions = stored.Dimensions;
-        parameter.IsSpatial = stored.IsSpatial;
-        parameter.Keyframes = stored.Keyframes;
-        parameter.Expression = stored.Expression;
-        parameter.ExpressionEnabled = stored.ExpressionEnabled;
+        DecodeValueList(parameter, tdbs);
 
         if (parameter.PropertyType == PropertyType.Mask)
         {
