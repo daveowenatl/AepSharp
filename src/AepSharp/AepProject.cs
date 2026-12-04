@@ -26,7 +26,9 @@ public class AepProject
     /// beside it first, flushed to disk, so a failed save never leaves a half-written project (or damages the one it
     /// was opened from). A file it replaces keeps its permissions: its ACLs on Windows, its mode elsewhere (where the
     /// temporary file is owner-only until then). On Unix the replaced file's owner and group are not carried over: the
-    /// saved file belongs to the saving user and their default group.
+    /// saved file is a new file, owned by the saving user, with the group a new file in that folder gets (the user's
+    /// group, or the folder's when it has the set-group-ID bit). To keep them, write the existing file through
+    /// <see cref="Save(Stream)"/> instead, without the protection the temporary file gives against a failed save.
     /// </summary>
     /// <exception cref="ArgumentException">The path ends in <c>.aepx</c>: Save writes the binary form only.</exception>
     public void Save(string path)
