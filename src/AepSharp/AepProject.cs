@@ -15,8 +15,9 @@ public class AepProject
     internal RifxList Tree { get; private set; } = null!;
 
     /// <summary>
-    /// Writes the project as a binary <c>.aep</c>: an <c>.aep</c> as read, byte for byte, apart from the edits made through <see cref="AepItem.Rename"/>, <see cref="AepLayer.Rename"/>,
-    /// <see cref="AepProperty.SetValue"/> and <see cref="AepMarker.SetComment"/>. A project read from an <c>.aepx</c>
+    /// Writes the project as a binary <c>.aep</c>: an <c>.aep</c> as read, byte for byte, apart from the edits made through
+    /// the model's editing methods (the <c>Rename</c>, <c>Set</c>, <c>Add</c> and <c>Remove</c> methods of items, layers,
+    /// properties, keyframes and markers), which write into the chunks they were read from. A project read from an <c>.aepx</c>
     /// is converted: its chunks as the XML reader built them (see <see cref="FromStream"/>).
     /// </summary>
     public void Save(Stream output) => RifxWriter.Write(Tree, output);
