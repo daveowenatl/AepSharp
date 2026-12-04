@@ -76,6 +76,39 @@ public class DefaultParameterTests
         Assert.NotNull(reread.ValueList);
     }
 
+    [SkippableFact]
+    public void ASetDefaultReadsAsItWillAfterReopening()
+    {
+        // One parameter at its default of each kind that can be set: the property as SetValue leaves it must be the
+        // property the saved file reads back (value, components, spatial flag, expression).
+        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
+        var path = string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, "effects.aep");
+        Skip.If(path is null || !File.Exists(path), "AEPSHARP_CORPUS not set");
+        var project = AepProject.Open(path);
+        var set = new List<(int index, AepProperty parameter)>();
+        var all = Parameters(project).ToList();
+        var kinds = new HashSet<byte>();
+        for (var i = 0; i < all.Count; i++)
+        {
+            var p = all[i];
+            if (p.ValueList is null && p.Definition?.GetBytes() is { } pard && EffectValueRecord.Supports(pard) && kinds.Add(pard[15]))
+            {
+                p.SetValue(EffectValueRecord.Components(pard) switch { 4 => [255, 1, 2, 3], 2 => [0.25, 0.75], _ => [1] });
+                set.Add((i, p));
+            }
+        }
+        Assert.Equal(8, kinds.Count);
+
+        var reread = Parameters(Reopen(project)).ToList();
+        foreach (var (index, parameter) in set)
+        {
+            var after = reread[index];
+            Assert.Equal(after.MatchName, parameter.MatchName);
+            Assert.Equal(after.Value, parameter.Value);
+            Assert.Equal((after.Dimensions, after.IsSpatial, after.Expression), (parameter.Dimensions, parameter.IsSpatial, parameter.Expression));
+        }
+    }
+
     [Fact]
     public void ARefusedValueLeavesTheProjectUnchanged()
     {

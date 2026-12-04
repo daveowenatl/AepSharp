@@ -197,6 +197,8 @@ public class AepProperty
             at = group.Blocks.Count;
         group.Blocks.InsertRange(at, [name, record]);
         ValueList = (RifxList)record.Data;
+        // The record's header as reading the file would decode it (components, spatial flag).
+        DecodeValueMetadata(this, ValueList);
 
         static int IndexOf(IReadOnlyList<string> names, string name)
         {
