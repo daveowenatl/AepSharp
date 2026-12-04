@@ -54,7 +54,7 @@ public class KeyframeAddTests
     {
         if (key.ValueOffset < 0)
             return false;
-        var layout = KeyframeList.LayoutOf(key, p.IsSpatial);
+        var layout = key.Layout!.Value;
         var expected = KeyframeList.NewRecord(layout, p.Dimensions, key.TimeUnits, hold: p.PropertyType is PropertyType.Boolean or PropertyType.Select);
         if (expected.Length != record.Length)
             return false;
@@ -73,7 +73,7 @@ public class KeyframeAddTests
         var project = AepProject.Open(path);
         var candidates = Valued(project).Where(p => p.Keyframes.Count > 0 && p.MatchName != "ADBE Time Remapping"
             && !p.DimensionsSeparated && p.Keyframes.All(k => !k.Roving && ShapedAsANewKey(p, k, RecordOf(k, p)))).ToList();
-        foreach (var key in candidates.SelectMany(p => p.Keyframes).Where(k => k.ValueOffset == KeyframeDecoder.SpatialValueOffset))
+        foreach (var key in candidates.SelectMany(p => p.Keyframes).Where(k => k.HasSpatialRecord))
             key.Record!.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
         var expected = Saved(project);
 
@@ -360,7 +360,7 @@ public class KeyframeAddTests
             var key = AepKeyframe.Create(i, [0, 0]);
             key.Record = ldat;
             key.RecordOffset = i * size;
-            key.ValueOffset = KeyframeDecoder.SpatialValueOffset;
+            key.Layout = KeyRecordLayout.Point;
             key.SpatialAutoBezier = autoBezier;
             BinaryPrimitives.WriteInt32BigEndian(ldat.GetBytes().AsSpan(i * size), key.TimeUnits);
             BinaryPrimitives.WriteDoubleBigEndian(ldat.GetBytes().AsSpan(i * size + KeyframeDecoder.SpatialSegmentLengthOffset), 1);

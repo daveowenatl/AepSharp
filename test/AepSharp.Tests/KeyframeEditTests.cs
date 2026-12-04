@@ -162,7 +162,7 @@ public class KeyframeEditTests
             var key = AepKeyframe.Create(i, [0, 0]);
             key.Record = ldat;
             key.RecordOffset = i * size;
-            key.ValueOffset = KeyframeDecoder.SpatialValueOffset;
+            key.Layout = KeyRecordLayout.Point;
             key.SpatialAutoBezier = autoBezier;
             BinaryPrimitives.WriteDoubleBigEndian(ldat.GetBytes().AsSpan(i * size + KeyframeDecoder.SpatialSegmentLengthOffset), 1);
             return key;
@@ -352,7 +352,7 @@ public class KeyframeEditTests
         var ldat = new Rifx.RifxBlock { Type = "ldat", Data = new byte[48], Size = 48 };
         var key = AepKeyframe.Create(0, [1]);
         key.Record = ldat;
-        key.ValueOffset = KeyframeDecoder.PlainValueOffset;
+        key.Layout = KeyRecordLayout.Plain;
         var property = new AepProperty { PropertyType = kind, Keyframes = [key] };
 
         Assert.Throws<InvalidOperationException>(() => key.SetValue(2));

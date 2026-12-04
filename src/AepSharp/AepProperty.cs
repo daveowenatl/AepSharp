@@ -353,7 +353,7 @@ public class AepProperty
         keyframe.Owner = null;
         keyframe.Index = -1;
         keyframe.Record = null;
-        keyframe.ValueOffset = -1;
+        keyframe.Layout = null;
     }
 
     // Kinds of property whose keys are not added or removed here.
@@ -372,12 +372,11 @@ public class AepProperty
     {
         var first = Keyframes[0];
         var list = ValueList?.SublistFind("list");
-        if (first.ValueOffset < 0 || first.Record is not { } ldat || list?.FindByType("ldat") != ldat
+        if (first.Layout is not { } layout || first.Record is not { } ldat || list?.FindByType("ldat") != ldat
             || list.FindByType("lhd3")?.GetBytes() is not { Length: >= KeyframeList.Lhd3MinLength } lhd3
             || ValueList!.FindByType("tdb4")?.GetBytes() is not { Length: >= KeyframeList.Tdb4MinLength }
-            || Keyframes.Any(k => !ReferenceEquals(k.Record, ldat) || k.ValueOffset != first.ValueOffset))
+            || Keyframes.Any(k => !ReferenceEquals(k.Record, ldat) || k.Layout != layout))
             throw new InvalidOperationException($"The keys of '{MatchName}' are of a record this library cannot write");
-        var layout = KeyframeList.LayoutOf(first, IsSpatial);
         var size = KeyframeList.RecordSize(layout, Dimensions);
         // Rewriting the list keeps only the decoded keys, so every stored byte must be one of them.
         if (BinaryPrimitives.ReadUInt32BigEndian(lhd3.AsSpan(16)) != size
@@ -429,7 +428,7 @@ public class AepProperty
         AepKeyframe? At(int i) => i >= 0 && i < keys.Count ? keys[i] : null;
         void Clear(int i)
         {
-            if (At(i) is { Record: { } record, ValueOffset: KeyframeDecoder.SpatialValueOffset } key)
+            if (At(i) is { Record: { } record, HasSpatialRecord: true } key)
                 record.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
         }
 

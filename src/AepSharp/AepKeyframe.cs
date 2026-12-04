@@ -76,8 +76,16 @@ public sealed class AepKeyframe
     /// <summary>The byte offset of the key's record in <see cref="Record"/>.</summary>
     internal int RecordOffset { get; set; }
 
-    /// <summary>The byte offset of the first value in the key's record; -1 when it holds none.</summary>
-    internal int ValueOffset { get; set; } = -1;
+    /// <summary>The template of the key's record, when this library can write it; null when it cannot (a path or
+    /// marker key, or a record whose size is not its template's).</summary>
+    internal KeyRecordLayout? Layout { get; set; }
+
+    /// <summary>The byte offset of the first value in the key's record; -1 when it is not writable.</summary>
+    internal int ValueOffset => Layout is { } layout ? KeyframeList.ValueOffset(layout) : -1;
+
+    /// <summary>Whether the key's record is of the spatial template (a point or a colour), which caches the length of
+    /// the segment to the next key.</summary>
+    internal bool HasSpatialRecord => Layout is KeyRecordLayout.Point or KeyRecordLayout.Colour;
 
     /// <summary>The property the key belongs to, for its value scale and its neighbouring keys.</summary>
     internal AepProperty? Owner { get; set; }
@@ -106,11 +114,11 @@ public sealed class AepKeyframe
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (Value is null || Record is null || ValueOffset < 0)
+        if (Value is null || Record is null || Layout is null)
             throw new InvalidOperationException("This keyframe stores no numeric value this library can replace");
         if (Owner?.PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{Owner.MatchName}' is a reference, not a value");
-        var spatial = ValueOffset == KeyframeDecoder.SpatialValueOffset;
+        var spatial = HasSpatialRecord;
         if (spatial && Place() < 0)
             throw new InvalidOperationException("This keyframe is not among its property's keyframes");
         ValueEncoding.CheckComponents(value, Value.Count, "The keyframe");
