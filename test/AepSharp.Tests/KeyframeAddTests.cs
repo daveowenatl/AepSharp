@@ -55,7 +55,7 @@ public class KeyframeAddTests
         if (key.ValueOffset < 0)
             return false;
         var layout = KeyframeList.LayoutOf(key, p.IsSpatial);
-        var expected = KeyframeList.NewRecord(layout, p.Dimensions, key.TimeUnits);
+        var expected = KeyframeList.NewRecord(layout, p.Dimensions, key.TimeUnits, hold: p.PropertyType is PropertyType.Boolean or PropertyType.Select);
         if (expected.Length != record.Length)
             return false;
         var values = KeyframeList.ValueOffset(layout);
@@ -213,6 +213,26 @@ public class KeyframeAddTests
         Assert.Equal([0.0, 1.0], reread.Keyframes.Select(k => k.Time));
     }
 
+    // A checkbox or popup holds a value until its next key: After Effects keys it with hold only.
+    [SkippableTheory]
+    [InlineData(PropertyType.Boolean, 0, 1)]
+    [InlineData(PropertyType.Select, 1, 2)]
+    public void ACheckboxOrPopupIsKeyedWithHold(PropertyType kind, double from, double to)
+    {
+        var project = AepProject.Open(Corpus("effects.aep"));
+        var parameter = Valued(project).FirstOrDefault(p => p.PropertyType == kind && !p.IsAnimated);
+        Skip.If(parameter is null, $"no static {kind} parameter");
+        var index = Valued(project).IndexOf(parameter!);
+
+        parameter!.AddKeyframe(0, from);
+        parameter.AddKeyframe(1, to);
+
+        var reread = Valued(Reopen(project))[index];
+        Assert.All(reread.Keyframes, k => Assert.Equal((KeyframeInterpolation.Hold, KeyframeInterpolation.Hold), (k.InInterpolation, k.OutInterpolation)));
+        Assert.Equal(from, reread.ValueAtTime(0.5)![0]);
+        Assert.Equal(to, reread.ValueAtTime(1)![0]);
+    }
+
     [SkippableFact]
     public void KeysReadBeforeAnInsertStayWritable()
     {
@@ -304,13 +324,180 @@ public class KeyframeAddTests
         Assert.Throws<ArgumentNullException>(() => staticOpacity.AddKeyframe(1, null!));
         Assert.Throws<ArgumentException>(() => staticOpacity.RemoveKeyframe(opacity.Keyframes[0]));
         Assert.Throws<ArgumentException>(() => opacity.RemoveKeyframe(AepKeyframe.Create(0, [1])));
-        if (remap is not null)
-            Assert.Throws<InvalidOperationException>(() => remap.AddKeyframe(0, 0));
+        Assert.NotNull(remap);
+        Assert.Throws<InvalidOperationException>(() => remap.AddKeyframe(0, 0));
         var transform = project.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers).First().Transform!;
         Assert.Throws<InvalidOperationException>(() => transform.AddKeyframe(0, 1));
 
         Assert.Equal(before, Saved(project));
     }
+
+    [SkippableFact]
+    public void TimeRemappingKeepsItsLastKey()
+    {
+        var project = AepProject.Open(Corpus("footage-precomp.aep"));
+        var remap = Valued(project).First(p => p.MatchName == "ADBE Time Remapping" && p.IsAnimated);
+        var last = remap.Keyframes[^1];
+        foreach (var key in remap.Keyframes.SkipLast(1).ToList())
+            remap.RemoveKeyframe(key);
+        var before = Saved(project);
+
+        Assert.Throws<InvalidOperationException>(() => remap.RemoveKeyframe(last));
+
+        Assert.Equal([last], remap.Keyframes);
+        Assert.Equal(before, Saved(project));
+    }
+
+    // Five 2D spatial keys of one list, each caching a segment length of 1, auto-Bezier or not.
+    private static (AepProperty property, Func<AepKeyframe, double> segmentLength) FiveSpatialKeys(bool autoBezier)
+    {
+        const int size = KeyframeDecoder.SpatialValueOffset + 3 * 2 * 8;
+        var ldat = new RifxBlock { Type = "ldat", Data = new byte[5 * size], Size = 5 * size };
+        var lhd3 = new byte[52];
+        KeyframeList.PutCounts(lhd3, 5, size);
+        var keys = Enumerable.Range(0, 5).Select(i =>
+        {
+            var key = AepKeyframe.Create(i, [0, 0]);
+            key.Record = ldat;
+            key.RecordOffset = i * size;
+            key.ValueOffset = KeyframeDecoder.SpatialValueOffset;
+            key.SpatialAutoBezier = autoBezier;
+            BinaryPrimitives.WriteInt32BigEndian(ldat.GetBytes().AsSpan(i * size), key.TimeUnits);
+            BinaryPrimitives.WriteDoubleBigEndian(ldat.GetBytes().AsSpan(i * size + KeyframeDecoder.SpatialSegmentLengthOffset), 1);
+            return key;
+        }).ToList();
+        var list = new RifxList { Identifier = "list", Blocks = [new RifxBlock { Type = "lhd3", Data = lhd3, Size = 52 }, ldat] };
+        var tdbs = new RifxList
+        {
+            Identifier = "tdbs",
+            Blocks = [new RifxBlock { Type = "tdb4", Data = new byte[124], Size = 124 }, new RifxBlock { Type = "LIST", Data = list }],
+        };
+        var property = new AepProperty
+        {
+            MatchName = "ADBE Position",
+            PropertyType = PropertyType.TwoD,
+            Dimensions = 2,
+            IsSpatial = true,
+            ValueList = tdbs,
+            Keyframes = keys,
+            KeyframeCount = 5,
+        };
+        return (property, key => BinaryPrimitives.ReadDoubleBigEndian(key.Record!.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset)));
+    }
+
+    // Inserting between keys 1 and 2: segment 1 now ends at the new key and the new key's own is unknown; segments
+    // 0 and the one after old key 2 change shape only through the automatic tangents of keys 1 and 2.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnAddedSpatialKeyClearsTheSegmentsItChanges(bool autoBezier)
+    {
+        var (position, segmentLength) = FiveSpatialKeys(autoBezier);
+
+        position.AddKeyframe(1.5, 10, 20);
+
+        double outer = autoBezier ? 0 : 1;
+        Assert.Equal([outer, 0, 0, outer, 1, 1], position.Keyframes.Select(segmentLength));
+    }
+
+    // Removing key 2: segment 1 now runs to old key 3; segment 0 and old key 3's change shape only through the
+    // automatic tangents of keys 1 and 3.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARemovedSpatialKeyClearsTheSegmentsItChanges(bool autoBezier)
+    {
+        var (position, segmentLength) = FiveSpatialKeys(autoBezier);
+
+        position.RemoveKeyframe(position.Keyframes[2]);
+
+        double outer = autoBezier ? 0 : 1;
+        Assert.Equal([outer, 0, outer, 1], position.Keyframes.Select(segmentLength));
+    }
+
+    // A key list whose header or payload holds more than the decoded keys: rewriting it would drop the rest.
+    [SkippableTheory]
+    [InlineData("slack")]
+    [InlineData("count")]
+    public void AKeyListHoldingMoreThanItsDecodedKeysIsNotRewritten(string damage)
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var opacity = Named(project, "ADBE Opacity", animated: true);
+        var list = opacity.ValueList!.SublistFind("list")!;
+        if (damage == "slack")
+        {
+            var ldat = list.FindByType("ldat")!;
+            ldat.SetBytes([.. ldat.GetBytes(), .. new byte[8]]);
+        }
+        else
+        {
+            var lhd3 = list.FindByType("lhd3")!.GetBytes().ToArray();
+            BinaryPrimitives.WriteUInt32BigEndian(lhd3.AsSpan(8), (uint)opacity.Keyframes.Count + 1);
+            list.FindByType("lhd3")!.SetBytes(lhd3);
+        }
+        var before = Saved(project);
+
+        Assert.Throws<InvalidOperationException>(() => opacity.AddKeyframe(opacity.Keyframes[^1].Time + 1, 0.5));
+        Assert.Throws<InvalidOperationException>(() => opacity.RemoveKeyframe(opacity.Keyframes[0]));
+        Assert.Equal(before, Saved(project));
+    }
+
+    [SkippableFact]
+    public void AFullKeyListTakesNoMoreKeys()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var index = Valued(project).IndexOf(Named(project, "ADBE Opacity", animated: true));
+        var opacity = Valued(project)[index];
+        var size = 48;
+        var first = RecordOf(opacity.Keyframes[0], opacity);
+        var records = new byte[KeyframeList.MaxKeys * size];
+        for (var i = 0; i < KeyframeList.MaxKeys; i++)
+        {
+            first.CopyTo(records.AsSpan(i * size));
+            BinaryPrimitives.WriteInt32BigEndian(records.AsSpan(i * size), i);
+        }
+        var list = opacity.ValueList!.SublistFind("list")!;
+        list.FindByType("ldat")!.SetBytes(records);
+        var lhd3 = list.FindByType("lhd3")!.GetBytes().ToArray();
+        KeyframeList.PutCounts(lhd3, KeyframeList.MaxKeys, size);
+        list.FindByType("lhd3")!.SetBytes(lhd3);
+        var full = Valued(Reopen(project))[index];
+        Assert.Equal(KeyframeList.MaxKeys, full.Keyframes.Count);
+
+        Assert.Throws<InvalidOperationException>(() => full.AddKeyframe(-1, 0.5));
+    }
+
+    [SkippableFact]
+    public void AKeyIsAddedOnTheLayersTimeBaseWhenTheHeaderHoldsNone()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var index = Valued(project).IndexOf(Named(project, "ADBE Opacity", animated: true));
+        var tdb4 = Valued(project)[index].ValueList!.FindByType("tdb4")!;
+        var header = tdb4.GetBytes().ToArray();
+        BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(12), 0);
+        tdb4.SetBytes(header);
+        var opacity = Valued(Reopen(project))[index];
+        Skip.If(opacity.Keyframes[0].TimeBase == 0, "no layer time base to fall back on");
+        var time = opacity.Keyframes[^1].Time + 1;
+
+        var key = opacity.AddKeyframe(time, 0.5);
+
+        Assert.Equal(opacity.Keyframes[0].TimeBase, key.TimeBase);
+        Assert.Equal(time, key.Time, 9);
+    }
+
+    // At three dimensions the plain and spatial key records are both 128 bytes and the reader goes by the header,
+    // so a colour is keyed only when the header says spatial; otherwise its keys would read back as plain.
+    [Theory]
+    [InlineData(72, 3, false, false, -1)]
+    [InlineData(72, 3, false, true, (int)KeyRecordLayout.Colour)]
+    [InlineData(72, 3, true, false, (int)KeyRecordLayout.Point)]
+    [InlineData(96, 4, false, false, (int)KeyRecordLayout.Colour)]
+    [InlineData(120, 3, false, false, (int)KeyRecordLayout.Plain)]
+    [InlineData(120, 3, false, true, -1)]
+    [InlineData(4, 1, false, false, -1)]
+    public void AStaticValueIsKeyedOnlyWithATemplateTheReaderAgreesWith(int cdat, int dimensions, bool spatial, bool spatialHeader, int expected) =>
+        Assert.Equal(expected, (int?)KeyframeList.LayoutOfStatic(cdat, dimensions, spatial, spatialHeader) ?? -1);
 
     [Theory]
     [InlineData(PropertyType.LayerSelect)]

@@ -230,14 +230,15 @@ public class AepProperty
     /// <see cref="AepProject.Save(Stream)"/>. On a static property the key animates it: the static value is
     /// replaced by a key list, as After Effects does when its stopwatch is switched on. An effect parameter left at
     /// its default first gets its value record, as with <see cref="SetValue"/>. The new key is linear in and out
-    /// with no ease (a point's spatial tangents automatic and zero). The keys already read stay valid. Edits to one
+    /// with no ease (a point's spatial tangents automatic and zero), or hold on a checkbox or popup. The keys already read stay valid. Edits to one
     /// project are not safe from several threads at once.
     /// </summary>
     /// <returns>The new key, among <see cref="Keyframes"/> in time order.</returns>
     /// <exception cref="InvalidOperationException">The property holds no value this library can key: a group, a path,
     /// a text document, a layer or mask reference, a Position whose dimensions are separated (X/Y/Z Position hold
     /// its values), a static Time Remapping (enabling the remap is not supported), keys of a record this library
-    /// does not know, or a parameter at its default of a kind that cannot be set yet.</exception>
+    /// does not know or holding more than its decoded keys, a property already holding 65,535 keys (the most a key
+    /// list holds), or a parameter at its default of a kind that cannot be set yet.</exception>
     /// <exception cref="ArgumentException">The number of components is not the property's, a component is not a
     /// finite number, or a key already sits at that time.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The time is not finite or does not fit the stored range.</exception>
@@ -253,7 +254,10 @@ public class AepProperty
             throw new ArgumentException($"'{MatchName}' has {components} components, got {value.Length}", nameof(value));
         if (value.Any(v => !double.IsFinite(v)))
             throw new ArgumentException($"'{MatchName}' takes finite numbers only", nameof(value));
-        var timeScale = creates ? SiblingTimeScale()!.Value : KeyframeDecoder.TimeScale(ValueList!.FindByType("tdb4")?.GetBytes());
+        // The keys' own time base, which falls back to the layer's when tdb4 holds none (AepLayer.AssignTimeBase).
+        var timeScale = creates ? SiblingTimeScale()!.Value
+            : Keyframes.Count > 0 ? Keyframes[0].TimeBase
+            : KeyframeDecoder.TimeScale(ValueList!.FindByType("tdb4")?.GetBytes());
         if (timeScale == 0)
             throw new InvalidOperationException($"The time scale of '{MatchName}' is unknown");
         var scaled = time * timeScale;
@@ -266,6 +270,8 @@ public class AepProperty
         if (Keyframes.Count > 0)
         {
             layout = WritableLayout();
+            if (Keyframes.Count >= KeyframeList.MaxKeys)
+                throw new InvalidOperationException($"'{MatchName}' already has {KeyframeList.MaxKeys} keyframes, the most a key list holds");
             if (Keyframes.Any(k => k.TimeUnits == units))
                 throw new ArgumentException($"'{MatchName}' already has a keyframe at {time} s", nameof(time));
         }
@@ -276,17 +282,19 @@ public class AepProperty
             if (creates)
                 CreateEffectRecord();
             var cdat = ValueList!.FindByType("cdat");
-            if (cdat is null || KeyframeCount > 0 || ValueList.FindByType("tdb4")?.GetBytes() is not { Length: >= 80 }
-                || KeyframeList.LayoutOfStatic(cdat.GetBytes().Length, Dimensions, IsSpatial) is not { } staticLayout)
+            if (cdat is null || KeyframeCount > 0
+                || ValueList.FindByType("tdb4")?.GetBytes() is not { Length: >= KeyframeList.Tdb4MinLength } tdb4
+                || KeyframeList.LayoutOfStatic(cdat.GetBytes().Length, Dimensions, IsSpatial,
+                    KeyframeDecoder.UsesSpatialRecord(tdb4, Dimensions)) is not { } staticLayout)
                 throw new InvalidOperationException($"'{MatchName}' stores no static value of a kind this library can key");
             layout = staticLayout;
             staticValue = cdat.GetBytes();
-            ValueList.Blocks[ValueList.Blocks.IndexOf(cdat)] = KeyframeList.NewList([], 0, KeyframeList.RecordSize(layout, Dimensions));
+            ValueList.Blocks[ValueList.Blocks.IndexOf(cdat)] = KeyframeList.NewList(KeyframeList.RecordSize(layout, Dimensions));
             KeyframeList.MarkAnimated(ValueList, animated: true, layout);
             Value = null;
         }
 
-        var record = KeyframeList.NewRecord(layout, Dimensions, units);
+        var record = KeyframeList.NewRecord(layout, Dimensions, units, hold: PropertyType is PropertyType.Boolean or PropertyType.Select);
         // The key starts from the static value's stored bits, so a value passed as read keeps them.
         staticValue?.AsSpan(0, Dimensions * 8).CopyTo(record.AsSpan(KeyframeList.ValueOffset(layout)));
         for (var i = 0; i < value.Length; i++)
@@ -372,12 +380,16 @@ public class AepProperty
         var first = Keyframes[0];
         var list = ValueList?.SublistFind("list");
         if (first.ValueOffset < 0 || first.Record is not { } ldat || list?.FindByType("ldat") != ldat
-            || list.FindByType("lhd3")?.GetBytes() is not { Length: >= 32 } lhd3
-            || ValueList!.FindByType("tdb4")?.GetBytes() is not { Length: >= 80 }
+            || list.FindByType("lhd3")?.GetBytes() is not { Length: >= KeyframeList.Lhd3MinLength } lhd3
+            || ValueList!.FindByType("tdb4")?.GetBytes() is not { Length: >= KeyframeList.Tdb4MinLength }
             || Keyframes.Any(k => !ReferenceEquals(k.Record, ldat) || k.ValueOffset != first.ValueOffset))
             throw new InvalidOperationException($"The keys of '{MatchName}' are of a record this library cannot write");
         var layout = KeyframeList.LayoutOf(first, IsSpatial);
-        if (BinaryPrimitives.ReadUInt32BigEndian(lhd3.AsSpan(16)) != KeyframeList.RecordSize(layout, Dimensions))
+        var size = KeyframeList.RecordSize(layout, Dimensions);
+        // Rewriting the list keeps only the decoded keys, so every stored byte must be one of them.
+        if (BinaryPrimitives.ReadUInt32BigEndian(lhd3.AsSpan(16)) != size
+            || BinaryPrimitives.ReadUInt32BigEndian(lhd3.AsSpan(8)) != Keyframes.Count
+            || ldat.GetBytes().Length != Keyframes.Count * size)
             throw new InvalidOperationException($"The keys of '{MatchName}' are of a record this library cannot write");
         return layout;
     }

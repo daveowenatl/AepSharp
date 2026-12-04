@@ -80,7 +80,8 @@ key (a mask's or shape's path) can be moved but has no numeric value.
 
 `AepProperty.AddKeyframe` adds a key, and on a static property animates it, as switching on its stopwatch in
 After Effects does; an effect parameter at its default first gets its value record. A new key is linear in and
-out with no ease, as After Effects stores every linear key of the corpus. `RemoveKeyframe` removes one, and
+out with no ease, as After Effects stores every linear key of the corpus, and hold on a checkbox or popup, which
+After Effects keys with hold only (the corpus has no such key to compare with). `RemoveKeyframe` removes one, and
 removing the last makes the property static again with that key's value. The keys already read stay valid. The
 tests take every corpus property whose keys are stored as `AddKeyframe` writes them, remove all its keys and add
 them back, and get After Effects' file byte for byte but for the cached length of spatial segments, which After

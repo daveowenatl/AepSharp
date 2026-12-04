@@ -28,20 +28,37 @@ internal static class KeyframeList
 {
     private const int Lhd3Size = 52;
 
+    /// <summary>The shortest <c>tdb4</c> <see cref="MarkAnimated"/> writes (its byte 79).</summary>
+    internal const int Tdb4MinLength = 80;
+
+    /// <summary>The shortest <c>lhd3</c> <see cref="PutCounts"/> writes (its word 7).</summary>
+    internal const int Lhd3MinLength = 32;
+
+    /// <summary>The most keys a list holds: its count is read back as 16 bits (KeyframeDecoder.Decode).</summary>
+    internal const int MaxKeys = ushort.MaxValue;
+
     /// <summary>The template a static value of <paramref name="cdatLength"/> bytes is keyed with, or null.</summary>
     /// <remarks>
     /// A static value holds the record's doubles but the ease: 5 n for the plain template, 3 n (value and tangents)
     /// for the spatial one (every static record of the corpus, its tail always zero). The lengths differ for every
-    /// n, so a shape's Fill Color (whose header says plain) is still recognised as a colour.
+    /// n, so a shape's Fill Color (whose header says plain) is still recognised as a colour. At three dimensions
+    /// both key records are 128 bytes and the reader goes by the header (KeyframeDecoder.IsSpatialRecord), so a
+    /// colour is keyed only when <paramref name="spatialHeader"/> says so, and a plain value only when it does not,
+    /// so the keys read back as written.
     /// </remarks>
-    internal static KeyRecordLayout? LayoutOfStatic(int cdatLength, int dimensions, bool isSpatial)
+    internal static KeyRecordLayout? LayoutOfStatic(int cdatLength, int dimensions, bool isSpatial, bool spatialHeader)
     {
         if (dimensions <= 0)
             return null;
         if (cdatLength == 5 * dimensions * 8)
-            return KeyRecordLayout.Plain;
+            return spatialHeader && dimensions > 1 ? null : KeyRecordLayout.Plain;
         if (cdatLength == 3 * dimensions * 8 && dimensions > 1)
-            return isSpatial ? KeyRecordLayout.Point : KeyRecordLayout.Colour;
+        {
+            if (isSpatial)
+                return KeyRecordLayout.Point;
+            if (dimensions != 3 || spatialHeader)
+                return KeyRecordLayout.Colour;
+        }
         return null;
     }
 
@@ -59,16 +76,19 @@ internal static class KeyframeList
 
     /// <summary>
     /// A new key at <paramref name="timeUnits"/> with zero values: linear in and out with no ease, as every linear
-    /// key of the corpus is stored. A point carries flags 0x0007 and its automatic tangent switch (u32 at 8) set,
-    /// with zero tangents; a colour carries flags 0x0001 (EffectCraft's keys.rs spatial_record). The cached segment
-    /// length is 0, for After Effects to compute.
+    /// key of the corpus is stored, or hold in and out when <paramref name="hold"/> (a checkbox or popup, which
+    /// After Effects keys with hold only; interpolation 3, as the corpus stores hold keys of other properties: it has
+    /// no keyed checkbox or popup to confirm the rest of the record against). A point carries flags
+    /// 0x0007 and its automatic tangent switch (u32 at 8) set, with zero tangents; a colour carries flags 0x0001
+    /// (EffectCraft's keys.rs spatial_record). The cached segment length is 0, for After Effects to compute.
     /// </summary>
-    internal static byte[] NewRecord(KeyRecordLayout layout, int dimensions, int timeUnits)
+    internal static byte[] NewRecord(KeyRecordLayout layout, int dimensions, int timeUnits, bool hold)
     {
         var record = new byte[RecordSize(layout, dimensions)];
         BinaryPrimitives.WriteInt32BigEndian(record, timeUnits);
-        record[4] = 1;
-        record[5] = 1;
+        var interpolation = (byte)(hold ? KeyframeInterpolation.Hold : KeyframeInterpolation.Linear);
+        record[4] = interpolation;
+        record[5] = interpolation;
         switch (layout)
         {
             case KeyRecordLayout.Point:
@@ -82,13 +102,14 @@ internal static class KeyframeList
         return record;
     }
 
-    /// <summary>A key list (<c>LIST list</c>) of <paramref name="count"/> records.</summary>
-    internal static RifxBlock NewList(byte[] records, int count, int recordSize)
+    /// <summary>An empty key list (<c>LIST list</c>) of records of <paramref name="recordSize"/> bytes.</summary>
+    internal static RifxBlock NewList(int recordSize)
     {
+        byte[] records = [];
         var lhd3 = new byte[Lhd3Size];
         BinaryPrimitives.WriteUInt32BigEndian(lhd3, 0x00d0_0bee);
         BinaryPrimitives.WriteUInt32BigEndian(lhd3.AsSpan(24), 1);
-        PutCounts(lhd3, count, recordSize);
+        PutCounts(lhd3, 0, recordSize);
         var list = new RifxList
         {
             Identifier = "list",
