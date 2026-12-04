@@ -11,6 +11,61 @@ public class AepProject
 
     internal EffectDefinitions EffectDefinitions { get; private set; } = new();
 
+    /// <summary>The chunk tree the project was read from; edits write into it and <see cref="Save(Stream)"/> writes it out.</summary>
+    internal RifxList Tree { get; private set; } = null!;
+
+    /// <summary>
+    /// Writes the project as a binary <c>.aep</c>: an <c>.aep</c> as read, byte for byte, apart from the edits made through <see cref="AepItem.Rename"/>, <see cref="AepLayer.Rename"/>,
+    /// <see cref="AepProperty.SetValue"/> and <see cref="AepMarker.SetComment"/>. A project read from an <c>.aepx</c>
+    /// is converted: its chunks as the XML reader built them (see <see cref="FromStream"/>).
+    /// </summary>
+    public void Save(Stream output) => RifxWriter.Write(Tree, output);
+
+    /// <summary>
+    /// Writes the project to <paramref name="path"/> as a binary <c>.aep</c>. The bytes go to a temporary file
+    /// beside it first, flushed to disk, so a failed save never leaves a half-written project (or damages the one it
+    /// was opened from). A file it replaces keeps its permissions: its ACLs on Windows, its mode elsewhere (where the
+    /// temporary file is owner-only until then). On Unix the replaced file's owner and group are not carried over: the
+    /// saved file is a new file, owned by the saving user, with the group a new file in that folder gets (the user's
+    /// group, or the folder's when it has the set-group-ID bit). To keep them, write the existing file through
+    /// <see cref="Save(Stream)"/> instead, without the protection the temporary file gives against a failed save.
+    /// </summary>
+    /// <exception cref="ArgumentException">The path ends in <c>.aepx</c>: Save writes the binary form only.</exception>
+    public void Save(string path)
+    {
+        if (Path.GetExtension(path).Equals(".aepx", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Save writes a binary .aep; an .aepx name would make After Effects read it as XML", nameof(path));
+        var full = Path.GetFullPath(path);
+        var folder = Path.GetDirectoryName(full) ?? throw new ArgumentException("The path names no file", nameof(path));
+        var temp = Path.Combine(folder, $".aepsharp-{Guid.NewGuid():N}.tmp");
+        var replacing = File.Exists(full);
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        // Replacing a file on Unix: keep the copy owner-only while it is written, then give it the file's own mode.
+        if (replacing && !OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        try
+        {
+            using (var stream = new FileStream(temp, options))
+            {
+                Save(stream);
+                stream.Flush(flushToDisk: true);
+            }
+            if (replacing)
+            {
+                // File.Replace keeps the replaced file's ACLs on Windows; elsewhere the mode is carried over.
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(temp, File.GetUnixFileMode(full));
+                File.Replace(temp, full, destinationBackupFileName: null);
+            }
+            else
+                File.Move(temp, full);
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
     public static AepProject Open(string path)
     {
         using var stream = File.OpenRead(path);
@@ -98,7 +153,7 @@ public class AepProject
         if (root.Identifier != "Egg!")
             throw new InvalidDataException($"Expected an After Effects project (RIFX form 'Egg!'), got '{root.Identifier}'");
 
-        var project = new AepProject();
+        var project = new AepProject { Tree = root };
 
         if (root.FindByType("head")?.GetBytes() is { Length: >= 8 } headBytes)
             project.FileVersion = AeVersion.Decode(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(headBytes.AsSpan(4)));

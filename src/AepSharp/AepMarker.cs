@@ -34,6 +34,20 @@ public sealed class AepMarker
     public double Duration { get; internal set; }
 
     public string Comment { get; internal set; } = "";
+
+    /// <summary>The marker's <c>Nmrd</c> record, which <see cref="SetComment"/> writes.</summary>
+    internal RifxList? Record { get; set; }
+
+    /// <summary>Sets the marker's comment in the project, to be written by <see cref="AepProject.Save(Stream)"/>.</summary>
+    /// <exception cref="InvalidOperationException">The marker's record holds no comment string.</exception>
+    public void SetComment(string comment)
+    {
+        ArgumentNullException.ThrowIfNull(comment);
+        if (Record?.Blocks.FirstOrDefault(b => b.Type == "Utf8" && b.Data is byte[]) is not { } block)
+            throw new InvalidOperationException("This marker's record holds no comment string");
+        block.SetBytes(System.Text.Encoding.UTF8.GetBytes(comment));
+        Comment = comment;
+    }
     public string Chapter { get; internal set; } = "";
     public string Url { get; internal set; } = "";
 
@@ -83,7 +97,7 @@ public sealed class AepMarker
 
     private static AepMarker Decode(RifxList nmrd)
     {
-        var marker = new AepMarker();
+        var marker = new AepMarker { Record = nmrd };
         var pairs = 0;
         if (nmrd.FindByType("NmHd")?.GetBytes() is { Length: >= 17 } header)
         {
