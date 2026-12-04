@@ -23,8 +23,6 @@ internal static class EffectValueRecord
     private const uint ColorClass = 0x0002_ffff;
     private const uint SpatialClass = 0xffff_ffff;
 
-    private const string NoName = "-_0_/-";
-
     // Bytes 59 and 60 are constant per kind over every record of the corpus (EffectCraft leaves them zero, which
     // After Effects accepts); writing them makes a built record byte for byte After Effects' own.
     private readonly record struct Spec(byte Dims, byte Spatial, uint Class, bool Limits, byte B59, byte B60);
@@ -63,7 +61,7 @@ internal static class EffectValueRecord
         var blocks = new List<RifxBlock>
         {
             Data("tdsb", [0, 0, 0, 1]),
-            Data("tdsn", Utf8Chunk(displayName.Length == 0 ? NoName : displayName)),
+            Data("tdsn", Utf8Chunk(displayName.Length == 0 ? AepProperty.DefaultNameMarker : displayName)),
             Data("tdb4", Tdb4(spec, timeScale, aspect)),
             Data("cdat", new byte[(spec.Spatial == 0 ? 40 : 24) * spec.Dims]),
         };

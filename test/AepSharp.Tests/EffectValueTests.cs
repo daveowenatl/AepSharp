@@ -136,23 +136,29 @@ public class EffectValueTests
         return parade;
     }
 
-    private static AepLayer Layer(RifxList parade, params uint[] maskIds)
+    private static AepLayer Layer(RifxList parade, params uint[] maskIds) =>
+        Layer(parade, maskIds.Select(id => (id, (string?)null)).ToArray());
+
+    private static AepLayer Layer(RifxList parade, (uint id, string? tdsn)[] maskAtoms)
     {
         var ldta = new byte[164];
         BinaryPrimitives.WriteUInt32BigEndian(ldta.AsSpan(32), TimeBase);
         var root = List("tdgp", Tdmn("ADBE Effect Parade"), ListBlock(parade));
-        if (maskIds.Length > 0)
+        if (maskAtoms.Length > 0)
         {
-            // Each mask: its atom's name, an mkif (mode Add at 4, id at 8), then the atom's own property group.
+            // Each mask: its atom's name, an mkif (mode Add at 4, id at 8), then the atom's own property group, which
+            // holds the name the user gave the mask in a tdsn.
             var masks = List("tdgp");
-            foreach (var id in maskIds)
+            foreach (var (id, tdsn) in maskAtoms)
             {
                 var mkif = new byte[48];
                 BinaryPrimitives.WriteUInt32BigEndian(mkif.AsSpan(4), 1);
                 BinaryPrimitives.WriteUInt32BigEndian(mkif.AsSpan(8), id);
+                var atom = tdsn is null ? List("tdgp") : List("tdgp", Utf8Block("tdsn", tdsn));
+                atom.Blocks.Add(Tdmn("ADBE Group End"));
                 masks.Blocks.Add(Tdmn("ADBE Mask Atom"));
                 masks.Blocks.Add(Block("mkif", mkif));
-                masks.Blocks.Add(ListBlock(List("tdgp", Tdmn("ADBE Group End"))));
+                masks.Blocks.Add(ListBlock(atom));
             }
             root.Blocks.Add(Tdmn("ADBE Mask Parade"));
             root.Blocks.Add(ListBlock(masks));
@@ -226,6 +232,66 @@ public class EffectValueTests
     public void AStoredIdNamingNoMaskOnTheLayerReadsAsNothing()
     {
         Assert.Null(StrokePath(MaskTdbs(7), 1, 1, 2).Value);
+    }
+
+    // A value record without a tdb4 states no component count, so its keys are of a record this library cannot
+    // verify: the parameter reads as holding none, whatever its pard's default holds, and its keys are not edited.
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(5)]
+    public void AStoredValueWithoutAWholeTdb4HoldsNoComponents(int tdb4Length)
+    {
+        var tdbs = AnimatedTdbs((0, 1), (1, 2));
+        var tdb4 = tdbs.FindByType("tdb4")!;
+        if (tdb4Length < 0)
+            tdbs.Blocks.Remove(tdb4);
+        else
+            tdbs.Blocks[tdbs.Blocks.IndexOf(tdb4)] = Block("tdb4", tdb4.GetBytes()[..tdb4Length]);
+        var layer = Layer(EffectParade((Resize, Sspc(Resize, "Sliders", true,
+            new Param($"{Resize}-0001", SliderPard("Float", 1.5), tdbs)))));
+
+        var slider = Assert.Single(Assert.Single(layer.Effects).Properties);
+        Assert.Equal(0, slider.Dimensions);
+        Assert.Equal(2, slider.Keyframes.Count);
+        Assert.Throws<InvalidOperationException>(() => slider.Keyframes[0].SetValue(9));
+    }
+
+    // tdsn holds the name a user gave; the default name's marker or an empty name leaves the default.
+    [Theory]
+    [InlineData("Wiggle Rig", "Wiggle Rig")]
+    [InlineData("-_0_/-", "")]
+    [InlineData("", "")]
+    public void AnEffectsTdsnIsItsLabelUnlessItIsTheDefault(string tdsn, string label)
+    {
+        var layer = Layer(EffectParade((Resize, Sspc(Resize, "Sliders", tdsn, true,
+            new Param($"{Resize}-0001", SliderPard("Float", 1.5))))));
+
+        Assert.Equal(label, Assert.Single(layer.Effects).Label);
+    }
+
+    [Theory]
+    [InlineData("Eye Mask", "Eye Mask")]
+    [InlineData("-_0_/-", "")]
+    [InlineData("", "")]
+    public void AMasksTdsnIsItsNameUnlessItIsTheDefault(string tdsn, string name)
+    {
+        var layer = Layer(EffectParade(), [(1u, tdsn)]);
+
+        Assert.Equal(name, Assert.Single(layer.Masks).Name);
+    }
+
+    [Fact]
+    public void EverySliderKindIsAOneDimensionalNumber()
+    {
+        // pard control types 1 (integer slider, i32), 2 (fixed slider, 16.16) and 10 (float slider, f64).
+        var layer = Layer(EffectParade((Resize, Sspc(Resize, "Sliders", true,
+            new Param($"{Resize}-0001", Pard(1, "Integer", b => BinaryPrimitives.WriteInt32BigEndian(b, 42))),
+            new Param($"{Resize}-0002", Pard(2, "Fixed", b => BinaryPrimitives.WriteInt32BigEndian(b, 3 << 16))),
+            new Param($"{Resize}-0003", SliderPard("Float", 1.5))))));
+
+        var parameters = Assert.Single(layer.Effects).Properties;
+        Assert.All(parameters, p => Assert.Equal(PropertyType.OneD, p.PropertyType));
+        Assert.Equal([42.0, 3.0, 1.5], parameters.Select(p => p.Value![0]));
     }
 
     [Fact]

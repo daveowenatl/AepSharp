@@ -86,8 +86,7 @@ public sealed class AepMask
             }
             else if (current is not null && block.Type == "LIST" && block.Data is RifxList { Identifier: "tdgp" } atom)
             {
-                var name = atom.FindByType("tdsn")?.ToAsciiString();
-                if (!string.IsNullOrEmpty(name) && name != "-_0_/-")
+                if (AepProperty.UserName(atom.FindByType("tdsn")) is { } name)
                     current.Name = name;
                 var group = AepProperty.ParseFromList(atom, "ADBE Mask Atom");
                 foreach (var property in group.Properties)

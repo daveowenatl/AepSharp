@@ -105,6 +105,13 @@ public class AepProperty
     /// <summary>The <c>tdbs</c> list the static value was read from; the chunk <see cref="SetValue"/> writes.</summary>
     internal RifxList? ValueList { get; set; }
 
+    /// <summary>What a <c>tdsn</c> holds for a group, effect or mask left at its default name.</summary>
+    internal const string DefaultNameMarker = "-_0_/-";
+
+    /// <summary>The name a user gave, from a <c>tdsn</c> block; null when it is empty or the default name's marker.</summary>
+    internal static string? UserName(RifxBlock? tdsn) =>
+        tdsn?.ToAsciiString() is { Length: > 0 } name && name != DefaultNameMarker ? name : null;
+
     /// <summary>The owning layer's time base, which keys use when the property's own time scale (tdb4 @12) is 0.</summary>
     internal uint LayerTimeBase { get; set; }
 
@@ -182,8 +189,8 @@ public class AepProperty
     private uint? SiblingTimeScale() =>
         EffectValues?.Blocks
             .Select(b => (b.Data as RifxList) is { Identifier: "tdbs" } list ? list.FindByType("tdb4")?.GetBytes() : null)
-            .FirstOrDefault(t => t is { Length: >= 16 }) is { } tdb4
-            ? BinaryPrimitives.ReadUInt32BigEndian(tdb4.AsSpan(12))
+            .FirstOrDefault(KeyframeDecoder.HoldsTimeScale) is { } tdb4
+            ? KeyframeDecoder.TimeScale(tdb4)
             : null;
 
     // Inserts the record before the record of the next parameter (or the built-in group, or the group's end), where
@@ -373,9 +380,7 @@ public class AepProperty
             throw new InvalidOperationException($"The keys of '{MatchName}' are of a record this library cannot write");
         var size = KeyframeList.RecordSize(layout, Dimensions);
         // Rewriting the list keeps only the decoded keys, so every stored byte must be one of them.
-        if (BinaryPrimitives.ReadUInt32BigEndian(lhd3.AsSpan(16)) != size
-            || BinaryPrimitives.ReadUInt32BigEndian(lhd3.AsSpan(8)) != Keyframes.Count
-            || ldat.GetBytes().Length != Keyframes.Count * size)
+        if (!KeyframeList.HoldsExactly(lhd3, Keyframes.Count, size) || ldat.GetBytes().Length != Keyframes.Count * size)
             throw new InvalidOperationException($"The keys of '{MatchName}' are of a record this library cannot write");
         return layout;
     }
@@ -517,27 +522,17 @@ public class AepProperty
         }
 
         // A property group (a shape group, Trim Paths, a mask atom) carries the name the user gave it in a
-        // tdsn block; "-_0_/-" marks a group left at its default name. Expressions address shape contents
+        // tdsn block; DefaultNameMarker marks a group left at its default name. Expressions address shape contents
         // by this name (content("Line")), so it is exposed as the Label, as an effect's is.
-        if (propHead.Identifier == "tdgp" && propHead.FindByType("tdsn") is { } groupName)
-        {
-            var label = groupName.ToAsciiString();
-            if (label.Length > 0 && label != "-_0_/-")
-                prop.Label = label;
-        }
+        if (propHead.Identifier == "tdgp" && UserName(propHead.FindByType("tdsn")) is { } groupName)
+            prop.Label = groupName;
 
         // A tdbs list is a property's value container: tdb4 describes the value
         // (component count at u16 offset 2), cdat holds the static value as
         // big-endian doubles — the first <components> of them; the rest are
         // reserved slots. Animated properties carry keyframes instead of cdat.
         if (propHead.Identifier == "tdbs")
-        {
-            prop.Value = DecodeStaticValue(propHead);
-            prop.ValueList = propHead;
-            prop.KeyframeCount = DecodeKeyframeCount(propHead);
-            DecodeValueMetadata(prop, propHead);
-            prop.Keyframes = KeyframeDecoder.Decode(propHead, prop.Dimensions, prop.IsSpatial);
-        }
+            DecodeValueList(prop, propHead);
 
         // Source Text: a btds list wraps the text document's tdbs (metadata and any
         // expression) alongside the btdk EngineData.
@@ -580,13 +575,8 @@ public class AepProperty
                 if (tdgpBlock.FindByType("tdsb")?.GetBytes() is { Length: >= 4 } fxFlags)
                     prop.Enabled = (fxFlags[3] & 1) != 0;
 
-                var tdsnBlock = tdgpBlock.FindByType("tdsn");
-                if (tdsnBlock != null)
-                {
-                    var label = tdsnBlock.ToAsciiString();
-                    if (label != "-_0_/-")
-                        prop.Label = label;
-                }
+                if (UserName(tdgpBlock.FindByType("tdsn")) is { } effectName)
+                    prop.Label = effectName;
             }
 
             // Pseudo effects (Animation Presets, scripted controls) have an empty fnam; the
@@ -633,20 +623,29 @@ public class AepProperty
         return prop;
     }
 
-    // Copies an effect parameter's stored value (static cdat or keyframes, plus
+    // Decodes a value container (tdbs) into the property: its static value or keys, their metadata and expression.
+    // Layer properties and effect parameters both come through here, so a field decoded from a tdbs reaches both.
+    private static void DecodeValueList(AepProperty prop, RifxList tdbs)
+    {
+        prop.Value = DecodeStaticValue(tdbs);
+        prop.ValueList = tdbs;
+        prop.KeyframeCount = DecodeKeyframeCount(tdbs);
+        // The container alone states these: an effect parameter's pard default must not stand in for a tdb4 the
+        // container lacks, or its keys would be decoded, and written, as a record no header vouches for.
+        prop.Dimensions = 0;
+        prop.IsSpatial = false;
+        prop.Expression = null;
+        prop.ExpressionEnabled = false;
+        DecodeValueMetadata(prop, tdbs);
+        prop.Keyframes = KeyframeDecoder.Decode(tdbs, prop.Dimensions, prop.IsSpatial);
+    }
+
+    // Puts an effect parameter's stored value (static cdat or keyframes, plus
     // expression and layer reference) over the pard-derived fallback.
     private static void ApplyStoredValue(AepProperty parameter, RifxList tdbs)
     {
         var pardValue = parameter.Value;
-        var stored = ParseFromList(tdbs, parameter.MatchName);
-        parameter.Value = stored.Value;
-        parameter.ValueList = tdbs;
-        parameter.KeyframeCount = stored.KeyframeCount;
-        parameter.Dimensions = stored.Dimensions;
-        parameter.IsSpatial = stored.IsSpatial;
-        parameter.Keyframes = stored.Keyframes;
-        parameter.Expression = stored.Expression;
-        parameter.ExpressionEnabled = stored.ExpressionEnabled;
+        DecodeValueList(parameter, tdbs);
 
         if (parameter.PropertyType == PropertyType.Mask)
         {
@@ -697,10 +696,7 @@ public class AepProperty
     // corpus. Layout per py-aep (MIT), which writes files After Effects accepts.
     private static int DecodeKeyframeCount(RifxList tdbs)
     {
-        var lhd3 = tdbs.SublistFind("list")?.FindByType("lhd3")?.GetBytes();
-        if (lhd3 is null || lhd3.Length < 12)
-            return 0;
-        return BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(10));
+        return KeyframeList.ReadCount(tdbs.SublistFind("list")?.FindByType("lhd3")?.GetBytes());
     }
 
     // tdb4 (property metadata): dimensions u16 at 2; spatial flag bit 3 of byte 5;
@@ -759,7 +755,8 @@ public class AepProperty
                             var data = block.GetBytes();
                             prop.Definition = block;
                             var typeValue = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(14));
-                            prop.PropertyType = typeValue == 0x0a
+                            // The integer (1) and float (10) sliders read as one-dimensional numbers, as the fixed slider (2) does.
+                            prop.PropertyType = typeValue is 0x01 or 0x0a
                                 ? PropertyType.OneD
                                 : (PropertyType)typeValue;
 

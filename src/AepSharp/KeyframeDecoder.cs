@@ -62,34 +62,30 @@ internal static class KeyframeDecoder
     /// Zero when absent.
     /// </summary>
     internal static uint TimeScale(byte[]? tdb4) =>
-        tdb4 is { Length: >= 16 } ? BinaryPrimitives.ReadUInt32BigEndian(tdb4.AsSpan(12)) : 0;
+        HoldsTimeScale(tdb4) ? BinaryPrimitives.ReadUInt32BigEndian(tdb4!.AsSpan(12)) : 0;
+
+    /// <summary>Whether <paramref name="tdb4"/> is long enough to hold a time scale (which may still be 0).</summary>
+    internal static bool HoldsTimeScale(byte[]? tdb4) => tdb4 is { Length: >= 16 };
 
     internal static IReadOnlyList<AepKeyframe> Decode(RifxList tdbs, int dimensions, bool isSpatial)
     {
         var tdb4 = tdbs.FindByType("tdb4")?.GetBytes();
         var spatialRecordHeader = isSpatial || UsesSpatialRecord(tdb4, dimensions);
         var timeScale = TimeScale(tdb4);
-        var list = tdbs.SublistFind("list");
-        var lhd3 = list?.FindByType("lhd3")?.GetBytes();
-        var ldatBlock = list?.FindByType("ldat");
-        var ldat = ldatBlock?.GetBytes();
-        if (lhd3 is null || lhd3.Length < 20 || ldat is null)
+        if (!KeyframeList.TryReadList(tdbs.SublistFind("list"), out var count, out var itemSize, out var ldatBlock)
+            || count == 0 || itemSize < HeaderSize)
             return Array.Empty<AepKeyframe>();
-
-        var count = BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(10));
-        var itemSize = BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(18));
-        if (count == 0 || itemSize < HeaderSize)
-            return Array.Empty<AepKeyframe>();
+        var ldat = ldatBlock.GetBytes();
         var spatialRecord = IsSpatialRecord(spatialRecordHeader, dimensions, itemSize);
 
         // A truncated ldat yields only the complete items it holds.
-        var available = Math.Min((int)count, ldat.Length / itemSize);
+        var available = Math.Min(count, ldat.Length / itemSize);
         var keyframes = new List<AepKeyframe>(available);
         for (var i = 0; i < available; i++)
         {
             var keyframe = DecodeItem(ldat.AsSpan(i * itemSize, itemSize), dimensions, spatialRecord, isSpatial);
             keyframe.TimeBase = timeScale;
-            keyframe.Locate(ldatBlock!, i * itemSize);
+            keyframe.Locate(ldatBlock, i * itemSize);
             keyframes.Add(keyframe);
         }
         return keyframes;
@@ -103,19 +99,12 @@ internal static class KeyframeDecoder
     internal static IReadOnlyList<AepKeyframe> DecodePath(RifxList tdbs, IReadOnlyList<AepPath?> shapes)
     {
         var timeScale = TimeScale(tdbs.FindByType("tdb4")?.GetBytes());
-        var list = tdbs.SublistFind("list");
-        var lhd3 = list?.FindByType("lhd3")?.GetBytes();
-        var ldatBlock = list?.FindByType("ldat");
-        var ldat = ldatBlock?.GetBytes();
-        if (lhd3 is null || lhd3.Length < 20 || ldat is null)
+        if (!KeyframeList.TryReadList(tdbs.SublistFind("list"), out var count, out var itemSize, out var ldatBlock)
+            || count == 0 || itemSize < HeaderSize)
             return Array.Empty<AepKeyframe>();
+        var ldat = ldatBlock.GetBytes();
 
-        var count = BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(10));
-        var itemSize = BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(18));
-        if (count == 0 || itemSize < HeaderSize)
-            return Array.Empty<AepKeyframe>();
-
-        var available = Math.Min((int)count, ldat.Length / itemSize);
+        var available = Math.Min(count, ldat.Length / itemSize);
         var keyframes = new List<AepKeyframe>(available);
         for (var i = 0; i < available; i++)
         {

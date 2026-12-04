@@ -130,8 +130,8 @@ internal static class EngineData
         {
             if (char.IsWhiteSpace(ch)) continue;
             if (char.IsControl(ch)) continue;
-            if (ch == '­') continue;   // soft hyphen
-            if (ch >= ' ' && ch <= '⁯') continue;   // general punctuation
+            if (ch == '\u00AD') continue;   // soft hyphen
+            if (ch >= '\u2000' && ch <= '\u206F') continue;   // general punctuation
             return true;
         }
         return false;
@@ -141,9 +141,9 @@ internal static class EngineData
     {
         foreach (var ch in text)
         {
-            if ((ch >= '　' && ch <= '鿿') ||   // CJK symbols + ideographs
-                (ch >= '＀' && ch <= '￯') ||   // halfwidth/fullwidth forms
-                (ch >= '぀' && ch <= 'ヿ'))     // hiragana + katakana
+            if ((ch >= '\u3000' && ch <= '\u9FFF') ||   // CJK symbols + ideographs
+                (ch >= '\uFF00' && ch <= '\uFFEF') ||   // halfwidth/fullwidth forms
+                (ch >= '\u3040' && ch <= '\u30FF'))     // hiragana + katakana
                 return true;
         }
         return false;
