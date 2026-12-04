@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using AepSharp.Rifx;
+
 namespace AepSharp;
 
 /// <summary>How a property's value changes into or out of a keyframe.</summary>
@@ -66,6 +69,115 @@ public sealed class AepKeyframe
     /// other properties. See <see cref="AepProperty.PathAtTime"/> for the path between keys.
     /// </summary>
     public AepPath? Path { get; internal set; }
+
+    /// <summary>The <c>ldat</c> chunk holding the key's record; null for a keyframe built in code.</summary>
+    internal RifxBlock? Record { get; set; }
+
+    /// <summary>The byte offset of the key's record in <see cref="Record"/>.</summary>
+    internal int RecordOffset { get; set; }
+
+    /// <summary>The byte offset of the first value in the key's record; -1 when it holds none.</summary>
+    internal int ValueOffset { get; set; } = -1;
+
+    /// <summary>The property the key belongs to, for its value scale and its neighbouring keys.</summary>
+    internal AepProperty? Owner { get; set; }
+
+    /// <summary>
+    /// Sets the key's value in the project, in the units <see cref="Value"/> uses, to be written by
+    /// <see cref="AepProject.Save(Stream)"/>. The key's ease, interpolation and spatial tangents are kept as stored:
+    /// a speed is in value units per second, so a large change in value can change the curve's shape. On a spatial or
+    /// colour key, the cached length of the segments into and out of the key is cleared (written 0, which After
+    /// Effects reads as not yet computed and fills in itself).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The key holds no numeric value (a path or marker key) or was not
+    /// read from a project.</exception>
+    /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component
+    /// is not a finite number.</exception>
+    public void SetValue(params double[] value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (Value is null || Record is null || ValueOffset < 0)
+            throw new InvalidOperationException("This keyframe stores no numeric value to replace");
+        if (value.Length != Value.Count)
+            throw new ArgumentException($"The keyframe has {Value.Count} components, got {value.Length}", nameof(value));
+        if (value.Any(v => !double.IsFinite(v)))
+            throw new ArgumentException("A keyframe takes finite numbers only", nameof(value));
+
+        var bytes = Record.GetBytes().ToArray();
+        var changed = false;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var scale = Owner?.ValueScale is { } s && i < s.Length ? s[i] : 1;
+            var at = bytes.AsSpan(RecordOffset + ValueOffset + i * 8, 8);
+            var stored = value[i] / scale;
+            changed |= BinaryPrimitives.ReadInt64BigEndian(at) != BitConverter.DoubleToInt64Bits(stored);
+            BinaryPrimitives.WriteDoubleBigEndian(at, stored);
+        }
+
+        // A spatial record caches at 16 the length of the segment to the next key (EffectCraft's aep-format.md
+        // section 3.5): this key's and the previous key's segments end elsewhere now. After Effects computes the
+        // length by integration, so it cannot be matched to the bit; 0 is what EffectCraft's exporter writes and
+        // After Effects reads back and fills in (aep-export.md R25, read-back y2).
+        if (changed && ValueOffset == SpatialValueOffset)
+        {
+            bytes.AsSpan(RecordOffset + SegmentLengthOffset, 8).Clear();
+            if (Previous() is { Record: var record } previous && ReferenceEquals(record, Record))
+                bytes.AsSpan(previous.RecordOffset + SegmentLengthOffset, 8).Clear();
+        }
+        Record.SetBytes(bytes);
+        Value = value.ToArray();
+    }
+
+    // The spatial template: the 8-byte header, a u32 and the segment length, four ease doubles, then the values.
+    internal const int SpatialValueOffset = 56;
+    private const int SegmentLengthOffset = 16;
+
+    private AepKeyframe? Previous()
+    {
+        var keys = Owner?.Keyframes;
+        if (keys is null)
+            return null;
+        for (var i = 1; i < keys.Count; i++)
+            if (ReferenceEquals(keys[i], this))
+                return keys[i - 1];
+        return null;
+    }
+
+    /// <summary>
+    /// Moves the key to <paramref name="time"/> seconds of layer time (as <see cref="Time"/> reads it), rounded to the
+    /// property's time scale, to be written by <see cref="AepProject.Save(Stream)"/>. The key keeps its place among
+    /// the property's keys: the new time must lie strictly between its neighbours'.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The key was not read from a project, its time scale is unknown, or it
+    /// is roving (After Effects times a roving key itself).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The time is not finite, does not fit the stored range, or does not
+    /// lie strictly between the neighbouring keys' times.</exception>
+    public void SetTime(double time)
+    {
+        if (Record is null || Owner is null)
+            throw new InvalidOperationException("This keyframe was not read from a project");
+        if (TimeBase == 0)
+            throw new InvalidOperationException("This keyframe's time scale is unknown");
+        if (Roving)
+            throw new InvalidOperationException("A roving keyframe's time is set by After Effects");
+        var scaled = time * TimeBase;
+        if (!double.IsFinite(scaled) || Math.Round(scaled) is < int.MinValue or > int.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(time), time, "The time does not fit the keyframe's stored range");
+        var units = (int)Math.Round(scaled);
+
+        var keys = Owner.Keyframes;
+        var index = -1;
+        for (var i = 0; i < keys.Count; i++)
+            if (ReferenceEquals(keys[i], this))
+                index = i;
+        if ((index > 0 && units <= keys[index - 1].TimeUnits) || (index >= 0 && index < keys.Count - 1 && units >= keys[index + 1].TimeUnits))
+            throw new ArgumentOutOfRangeException(nameof(time), time, "A keyframe's new time must lie strictly between its neighbours' times");
+
+        var bytes = Record.GetBytes().ToArray();
+        BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(RecordOffset), units);
+        Record.SetBytes(bytes);
+        TimeUnits = units;
+    }
 
     private const uint SyntheticTimeBase = 1_000_000;
 

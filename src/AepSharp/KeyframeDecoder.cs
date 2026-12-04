@@ -51,7 +51,8 @@ internal static class KeyframeDecoder
         var timeScale = TimeScale(tdb4);
         var list = tdbs.SublistFind("list");
         var lhd3 = list?.FindByType("lhd3")?.GetBytes();
-        var ldat = list?.FindByType("ldat")?.GetBytes();
+        var ldatBlock = list?.FindByType("ldat");
+        var ldat = ldatBlock?.GetBytes();
         if (lhd3 is null || lhd3.Length < 20 || ldat is null)
             return Array.Empty<AepKeyframe>();
 
@@ -67,6 +68,8 @@ internal static class KeyframeDecoder
         {
             var keyframe = DecodeItem(ldat.AsSpan(i * itemSize, itemSize), dimensions, spatialRecord, isSpatial);
             keyframe.TimeBase = timeScale;
+            keyframe.Record = ldatBlock;
+            keyframe.RecordOffset = i * itemSize;
             keyframes.Add(keyframe);
         }
         return keyframes;
@@ -82,7 +85,8 @@ internal static class KeyframeDecoder
         var timeScale = TimeScale(tdbs.FindByType("tdb4")?.GetBytes());
         var list = tdbs.SublistFind("list");
         var lhd3 = list?.FindByType("lhd3")?.GetBytes();
-        var ldat = list?.FindByType("ldat")?.GetBytes();
+        var ldatBlock = list?.FindByType("ldat");
+        var ldat = ldatBlock?.GetBytes();
         if (lhd3 is null || lhd3.Length < 20 || ldat is null)
             return Array.Empty<AepKeyframe>();
 
@@ -104,6 +108,8 @@ internal static class KeyframeDecoder
                 keyframe.OutEase = [Ease(ReadDouble(item[24..], 2), ReadDouble(item[24..], 3))];
             }
             keyframe.Path = i < shapes.Count ? shapes[i] : null;
+            keyframe.Record = ldatBlock;
+            keyframe.RecordOffset = i * itemSize;
             keyframes.Add(keyframe);
         }
         return keyframes;
@@ -133,6 +139,7 @@ internal static class KeyframeDecoder
             keyframe.InEase = [Ease(ReadDouble(doubles, 1), ReadDouble(doubles, 2))];
             keyframe.OutEase = [Ease(ReadDouble(doubles, 3), ReadDouble(doubles, 4))];
             keyframe.Value = ReadDoubles(doubles, 5, dimensions);
+            keyframe.ValueOffset = AepKeyframe.SpatialValueOffset;
             if (!isSpatial)
                 return keyframe;
 
@@ -151,6 +158,7 @@ internal static class KeyframeDecoder
         {
             var doubles = item[HeaderSize..];
             keyframe.Value = ReadDoubles(doubles, 0, dimensions);
+            keyframe.ValueOffset = HeaderSize;
             var inEase = new AepKeyframeEase[dimensions];
             var outEase = new AepKeyframeEase[dimensions];
             for (var d = 0; d < dimensions; d++)

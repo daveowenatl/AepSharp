@@ -1,0 +1,182 @@
+using System.Buffers.Binary;
+
+namespace AepSharp.Tests;
+
+/// <summary>Changing the value and time of keyframes After Effects stored.</summary>
+public class KeyframeEditTests
+{
+    private static string Corpus(string file)
+    {
+        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
+        var path = string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, file);
+        Skip.If(path is null || !File.Exists(path), "AEPSHARP_CORPUS not set");
+        return path!;
+    }
+
+    private static byte[] Saved(AepProject project)
+    {
+        using var stream = new MemoryStream();
+        project.Save(stream);
+        return stream.ToArray();
+    }
+
+    private static AepProject Reopen(AepProject project) => AepProject.FromStream(new MemoryStream(Saved(project)));
+
+    // Every keyed property of every layer, in a stable order (so a reopened project lines up with the original).
+    private static List<AepProperty> Keyed(AepProject project) =>
+        project.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers)
+            .SelectMany(l => new[] { l.Transform, l.Text, l.Contents, l.TimeRemap }.Concat(l.Effects).Concat(l.Masks.Select(m => m.Shape)))
+            .Where(p => p is not null).SelectMany(p => Flatten(p!)).Where(p => p.Keyframes.Count > 0).ToList();
+
+    private static IEnumerable<AepProperty> Flatten(AepProperty property) =>
+        new[] { property }.Concat(property.Properties.SelectMany(Flatten));
+
+    private static List<int> ChangedBytes(byte[] a, byte[] b)
+    {
+        Assert.Equal(a.Length, b.Length);
+        return Enumerable.Range(0, a.Length).Where(i => a[i] != b[i]).ToList();
+    }
+
+    [SkippableFact]
+    public void SettingEveryKeyToItsOwnValueAndTimeLeavesEveryFileUnchanged()
+    {
+        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
+        Skip.If(string.IsNullOrEmpty(folder) || !Directory.Exists(folder), "AEPSHARP_CORPUS not set");
+
+        var keys = 0;
+        foreach (var path in Directory.GetFiles(folder, "*.aep"))
+        {
+            var original = File.ReadAllBytes(path);
+            var project = AepProject.FromStream(new MemoryStream(original));
+            foreach (var key in Keyed(project).SelectMany(p => p.Keyframes).Where(k => k.Record is not null))
+            {
+                if (key.Value is { } value)
+                    key.SetValue(value.ToArray());
+                if (!key.Roving && key.TimeBase > 0)
+                    key.SetTime(key.Time);
+                keys++;
+            }
+            Assert.True(original.AsSpan().SequenceEqual(Saved(project)), Path.GetFileName(path));
+        }
+        Assert.True(keys >= 80, $"only {keys} keys");
+    }
+
+    [SkippableFact]
+    public void APlainKeysValueChangesOnlyItsValueBytesAndReadsBack()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var before = Saved(project);
+        var opacity = Keyed(project).First(p => p.MatchName == "ADBE Opacity");
+        var index = Keyed(project).IndexOf(opacity);
+
+        opacity.Keyframes[1].SetValue(0.42);
+
+        var changed = ChangedBytes(before, Saved(project));
+        Assert.InRange(changed.Count, 1, 8);
+        Assert.True(changed[^1] - changed[0] < 8);
+        Assert.Equal([0.42], Keyed(Reopen(project))[index].Keyframes[1].Value);
+    }
+
+    [SkippableFact]
+    public void ASpatialKeysValueReadsBackAndClearsTheSegmentLengthsAroundIt()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var position = Keyed(project).First(p => p.MatchName == "ADBE Position" && p.Keyframes.Count == 3 && !p.Keyframes.Any(k => k.Roving));
+        var index = Keyed(project).IndexOf(position);
+        var keys = position.Keyframes;
+        double SegmentLength(AepKeyframe key) => BinaryPrimitives.ReadDoubleBigEndian(key.Record!.GetBytes().AsSpan(key.RecordOffset + 16));
+        Assert.NotEqual(0, SegmentLength(keys[0]));
+
+        var target = keys[1].Value!.Select(v => v + 25).ToArray();
+        keys[1].SetValue(target);
+
+        Assert.Equal(0, SegmentLength(keys[0]));
+        Assert.Equal(0, SegmentLength(keys[1]));
+        Assert.Equal(target, Keyed(Reopen(project))[index].Keyframes[1].Value);
+    }
+
+    [SkippableFact]
+    public void AnAnchorPointKeyIsSetInPixels()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var anchor = Keyed(project).First(p => p.MatchName == "ADBE Anchor Point");
+        var index = Keyed(project).IndexOf(anchor);
+        var target = new[] { 123.0, 45.0, 0.0 }.Take(anchor.Keyframes[0].Value!.Count).ToArray();
+
+        anchor.Keyframes[0].SetValue(target);
+
+        var reread = Keyed(Reopen(project))[index].Keyframes[0].Value!;
+        Assert.Equal(target, reread.Select(v => Math.Round(v, 9)));
+    }
+
+    [SkippableFact]
+    public void AnEffectColourKeyReadsBack()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var colour = Keyed(project).First(p => p.Keyframes[0].Value?.Count == 4);
+        var index = Keyed(project).IndexOf(colour);
+
+        colour.Keyframes[0].SetValue(255, 10, 20, 30);
+
+        Assert.Equal([255.0, 10, 20, 30], Keyed(Reopen(project))[index].Keyframes[0].Value);
+    }
+
+    [SkippableFact]
+    public void AKeyMovesBetweenItsNeighboursAndNoFurther()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var position = Keyed(project).First(p => p.MatchName == "ADBE Position" && p.Keyframes.Count == 3 && !p.Keyframes.Any(k => k.Roving));
+        var index = Keyed(project).IndexOf(position);
+        var keys = position.Keyframes;
+        var before = Saved(project);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => keys[1].SetTime(keys[0].Time));
+        Assert.Throws<ArgumentOutOfRangeException>(() => keys[1].SetTime(keys[2].Time + 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => keys[1].SetTime(double.NaN));
+        Assert.Equal(before, Saved(project));
+
+        var time = (keys[0].Time + keys[2].Time) / 3;
+        keys[1].SetTime(time);
+
+        // Only the key's s32 time changes.
+        var changed = ChangedBytes(before, Saved(project));
+        Assert.InRange(changed.Count, 1, 4);
+        Assert.True(changed[^1] - changed[0] < 4);
+        var moved = Keyed(Reopen(project))[index].Keyframes[1];
+        Assert.Equal(Math.Round(time * moved.TimeBase), moved.TimeUnits);
+    }
+
+    [SkippableFact]
+    public void ARovingKeysTimeIsRefused()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var roving = Keyed(project).SelectMany(p => p.Keyframes).First(k => k.Roving);
+
+        Assert.Throws<InvalidOperationException>(() => roving.SetTime(roving.Time));
+    }
+
+    [SkippableFact]
+    public void APathKeyCanBeMovedButHasNoNumericValue()
+    {
+        var project = AepProject.Open(Corpus("masks.aep"));
+        var shape = Keyed(project).First(p => p.Keyframes[0].Path is not null);
+        var index = Keyed(project).IndexOf(shape);
+        var last = shape.Keyframes[^1];
+
+        Assert.Throws<InvalidOperationException>(() => last.SetValue(1));
+        last.SetTime(last.Time + 0.5);
+
+        var moved = Keyed(Reopen(project))[index].Keyframes[^1];
+        Assert.Equal(last.TimeUnits, moved.TimeUnits);
+        Assert.NotNull(moved.Path);
+    }
+
+    [Fact]
+    public void AKeyframeBuiltInCodeCannotBeWritten()
+    {
+        var key = AepKeyframe.Create(1, [0.5]);
+
+        Assert.Throws<InvalidOperationException>(() => key.SetValue(1));
+        Assert.Throws<InvalidOperationException>(() => key.SetTime(2));
+    }
+}

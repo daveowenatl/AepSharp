@@ -47,7 +47,18 @@ public class AepProperty
     /// carry ARGB 0–255; keyframes whose kind has no numeric value (markers, shapes)
     /// have a null <see cref="AepKeyframe.Value"/>.
     /// </summary>
-    public IReadOnlyList<AepKeyframe> Keyframes { get; internal set; } = Array.Empty<AepKeyframe>();
+    public IReadOnlyList<AepKeyframe> Keyframes
+    {
+        get => keyframes;
+        internal set
+        {
+            keyframes = value;
+            foreach (var keyframe in value)
+                keyframe.Owner = this;
+        }
+    }
+
+    private IReadOnlyList<AepKeyframe> keyframes = Array.Empty<AepKeyframe>();
 
     /// <summary>
     /// The property's expression source, or null if it has none. An enabled

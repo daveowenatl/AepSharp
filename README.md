@@ -47,6 +47,10 @@ comp.CompositionLayers[0].FindTransformProperty("ADBE Opacity")?.SetValue(0.8); 
 comp.CompositionLayers[0].Effects[0].Properties.First(p => p.Name == "Slider").SetValue(42);
 comp.Markers[0].SetComment("Swap the product shot here");
 
+var position = comp.CompositionLayers[0].FindTransformProperty("ADBE Position")!;
+position.Keyframes[1].SetValue(960, 300, 0);   // an existing key's value
+position.Keyframes[1].SetTime(1.5);            // and time, in seconds of layer time
+
 project.Save("output.aep");   // written to a temporary file first, then moved into place
 ```
 
@@ -62,8 +66,13 @@ of the corpus is rebuilt byte for byte by the tests). Other kinds of parameter a
 A property exposed in
 the Essential Graphics panel keeps the panel's own stored value unchanged. Renaming a placeholder is not
 supported, a solid's new name must be ASCII (the encoding of its name field is not yet verified), and
-expressions that refer to a renamed comp or layer are not updated. Changing keyframes or
-Source Text is not supported yet.
+expressions that refer to a renamed comp or layer are not updated.
+
+An existing keyframe's value and time can be changed (`AepKeyframe.SetValue`, `SetTime`). The key keeps its
+ease, interpolation and spatial tangents as stored, and a new time must lie strictly between the neighbouring
+keys' times, so keys keep their order. A roving key's time is set by After Effects and is refused, and a path
+key (a mask's or shape's path) can be moved but has no numeric value. Adding or removing keyframes, turning a
+static property into an animated one, and changing Source Text are not supported yet.
 
 ## Building
 
