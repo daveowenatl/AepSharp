@@ -189,6 +189,15 @@ public class AepProject
             {
                 foreach (var layer in item.CompositionLayers)
                 {
+                    // A point parameter's record holds the layer's aspect: its source's, or the comp's for a layer
+                    // without one (text and shape layers, as their Anchor Point records hold it).
+                    var (width, height) = project.Items.TryGetValue(layer.SourceId, out var sized) && layer.SourceId != 0 && sized.Width > 0 && sized.Height > 0
+                        ? (sized.Width, sized.Height)
+                        : (item.Width, item.Height);
+                    if (width > 0 && height > 0)
+                        foreach (var parameter in layer.Effects.SelectMany(e => e.Properties))
+                            parameter.LayerAspect = (double)width / height;
+
                     if (!project.Items.TryGetValue(layer.SourceId, out var source) || layer.SourceId == 0)
                         continue;
                     if (string.IsNullOrEmpty(layer.Name))

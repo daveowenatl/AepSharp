@@ -93,14 +93,30 @@ public class AepProperty
     /// <summary>The <c>tdbs</c> list the static value was read from; the chunk <see cref="SetValue"/> writes.</summary>
     internal RifxList? ValueList { get; set; }
 
+    /// <summary>An effect parameter's definition (<c>pard</c>): its kind, default and slider range.</summary>
+    internal RifxBlock? Definition { get; set; }
+
+    /// <summary>An effect parameter's effect's value group (<c>tdgp</c>), where its value record goes.</summary>
+    internal RifxList? EffectValues { get; set; }
+
+    /// <summary>The match names of the effect's parameters in order (<c>parT</c>), to place a new value record.</summary>
+    internal IReadOnlyList<string>? EffectParameterOrder { get; set; }
+
+    /// <summary>True when <see cref="Definition"/> is this effect's own, not borrowed from another instance.</summary>
+    internal bool OwnsDefinition { get; set; }
+
+    /// <summary>The layer's width over its height (its source's, or the comp's), which a point's record holds.</summary>
+    internal double LayerAspect { get; set; } = 1;
+
     /// <summary>Per-component factors from stored to exposed units (an anchor point's source size); null for 1.</summary>
     internal double[]? ValueScale { get; set; }
 
     /// <summary>
     /// Sets the property's static value in the project, in the units <see cref="Value"/> uses, to be written by
     /// <see cref="AepProject.Save(Stream)"/>. Only a property that stores a static value can be set: not a group,
-    /// an animated property (one with keyframes), a property left at its default (After Effects writes no value
-    /// for it), or a mask or layer reference. The stored value is what After Effects shows when nothing overrides
+    /// an animated property (one with keyframes), or a mask or layer reference. An effect parameter left at its
+    /// default has no stored value; setting a slider, angle, checkbox, popup, colour or 2D point adds the value
+    /// record After Effects writes once it is changed (other kinds of parameter at their default are refused). The stored value is what After Effects shows when nothing overrides
     /// it: an enabled <see cref="Expression"/> still decides the rendered value, and a Position whose dimensions are
     /// separated is read from X/Y/Z Position instead. A property exposed in the Essential Graphics panel also has the
     /// panel's own stored value (<see cref="AepEssentialProperty"/>), which this does not change.
@@ -117,11 +133,16 @@ public class AepProperty
             throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
-        if (Value is null || ValueList?.FindByType("cdat") is not { } cdat)
-            throw new InvalidOperationException($"'{MatchName}' stores no static value (a group, or left at its default)");
-        if (value.Length != Value.Count)
-            throw new ArgumentException($"'{MatchName}' has {Value.Count} components, got {value.Length}", nameof(value));
+        var creates = ValueList is null && CanCreateEffectRecord();
+        var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Value?.Count;
+        if (components is null || (!creates && ValueList?.FindByType("cdat") is null))
+            throw new InvalidOperationException($"'{MatchName}' stores no static value (a group, or a parameter at its default of a kind that cannot be set yet)");
+        if (value.Length != components)
+            throw new ArgumentException($"'{MatchName}' has {components} components, got {value.Length}", nameof(value));
 
+        if (creates)
+            CreateEffectRecord();
+        var cdat = ValueList!.FindByType("cdat")!;
         var bytes = cdat.GetBytes().ToArray();
         for (var i = 0; i < value.Length; i++)
         {
@@ -130,6 +151,62 @@ public class AepProperty
         }
         cdat.SetBytes(bytes);
         Value = value.ToArray();
+        Dimensions = value.Length;
+
+        // A popup's choice is also its pard's default slot, as After Effects writes it; only in this effect's own
+        // definitions (a borrowed copy belongs to another instance).
+        if (PropertyType == PropertyType.Select && OwnsDefinition && Definition?.GetBytes() is { Length: >= 60 } pard)
+        {
+            var updated = pard.ToArray();
+            BinaryPrimitives.WriteUInt32BigEndian(updated.AsSpan(56), (uint)Math.Round(value[0]));
+            Definition.SetBytes(updated);
+        }
+    }
+
+    // An effect parameter at its default whose kind has a known record, in an effect whose other records give the
+    // layer's time scale.
+    private bool CanCreateEffectRecord() =>
+        Definition?.GetBytes() is { } pard && EffectValueRecord.Supports(pard)
+        && EffectValues is not null && EffectParameterOrder is not null && SiblingTimeScale() is not null;
+
+    // The time scale (tdb4@12) the effect's other records hold: the same for every record of a layer.
+    private uint? SiblingTimeScale() =>
+        EffectValues?.Blocks
+            .Select(b => (b.Data as RifxList) is { Identifier: "tdbs" } list ? list.FindByType("tdb4")?.GetBytes() : null)
+            .FirstOrDefault(t => t is { Length: >= 16 }) is { } tdb4
+            ? BinaryPrimitives.ReadUInt32BigEndian(tdb4.AsSpan(12))
+            : null;
+
+    // Inserts the record before the record of the next parameter (or the built-in group, or the group's end), where
+    // After Effects keeps it.
+    private void CreateEffectRecord()
+    {
+        var group = EffectValues!;
+        var order = EffectParameterOrder!;
+        var (name, record) = EffectValueRecord.Create(MatchName, Name, Definition!.GetBytes(), SiblingTimeScale()!.Value, LayerAspect);
+
+        var mine = IndexOf(order, MatchName);
+        var at = group.Blocks.FindIndex(b =>
+        {
+            if (b.Type != "tdmn" || b.Data is not byte[] data)
+                return false;
+            var other = Encoding.ASCII.GetString(data).TrimEnd('\0');
+            return other is "ADBE Effect Built In Params" or "ADBE Group End" || IndexOf(order, other) > mine;
+        });
+        if (at < 0)
+            at = group.Blocks.Count;
+        group.Blocks.InsertRange(at, [name, record]);
+        ValueList = (RifxList)record.Data;
+        // The record's header as reading the file would decode it (components, spatial flag).
+        DecodeValueMetadata(this, ValueList);
+
+        static int IndexOf(IReadOnlyList<string> names, string name)
+        {
+            for (var i = 0; i < names.Count; i++)
+                if (names[i] == name)
+                    return i;
+            return -1;
+        }
     }
 
     /// <summary>
@@ -317,6 +394,9 @@ public class AepProperty
                 if (idx >= subPards.Count) break;
                 var subProp = ParseFromBlocks(subPards[idx], subMatchNames[idx]);
                 subProp.Index = (uint)idx;
+                subProp.EffectValues = tdgpBlock;
+                subProp.EffectParameterOrder = subMatchNames;
+                subProp.OwnsDefinition = !borrowed;
                 if (valueLists.TryGetValue(subMatchNames[idx], out var valueList) && valueList.Identifier == "tdbs")
                     ApplyStoredValue(subProp, valueList);
                 else if (borrowed && subProp.PropertyType == PropertyType.Select)
@@ -454,6 +534,7 @@ public class AepProperty
                     case "pard":
                         {
                             var data = block.GetBytes();
+                            prop.Definition = block;
                             var typeValue = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(14));
                             prop.PropertyType = typeValue == 0x0a
                                 ? PropertyType.OneD
