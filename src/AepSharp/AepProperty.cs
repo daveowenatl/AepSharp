@@ -749,7 +749,8 @@ public class AepProperty
                             var data = block.GetBytes();
                             prop.Definition = block;
                             var typeValue = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(14));
-                            prop.PropertyType = typeValue == 0x0a
+                            // The integer (1) and float (10) sliders read as one-dimensional numbers, as the fixed slider (2) does.
+                            prop.PropertyType = typeValue is 0x01 or 0x0a
                                 ? PropertyType.OneD
                                 : (PropertyType)typeValue;
 

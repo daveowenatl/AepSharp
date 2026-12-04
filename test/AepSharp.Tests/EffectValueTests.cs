@@ -229,6 +229,20 @@ public class EffectValueTests
     }
 
     [Fact]
+    public void EverySliderKindIsAOneDimensionalNumber()
+    {
+        // pard control types 1 (integer slider, i32), 2 (fixed slider, 16.16) and 10 (float slider, f64).
+        var layer = Layer(EffectParade((Resize, Sspc(Resize, "Sliders", true,
+            new Param($"{Resize}-0001", Pard(1, "Integer", b => BinaryPrimitives.WriteInt32BigEndian(b, 42))),
+            new Param($"{Resize}-0002", Pard(2, "Fixed", b => BinaryPrimitives.WriteInt32BigEndian(b, 3 << 16))),
+            new Param($"{Resize}-0003", SliderPard("Float", 1.5))))));
+
+        var parameters = Assert.Single(layer.Effects).Properties;
+        Assert.All(parameters, p => Assert.Equal(PropertyType.OneD, p.PropertyType));
+        Assert.Equal([42.0, 3.0, 1.5], parameters.Select(p => p.Value![0]));
+    }
+
+    [Fact]
     public void ReadsStoredValueAndFallsBackToThePardLastValue()
     {
         var layer = Layer(EffectParade((Resize, Sspc(Resize, "Single Line Resize", true,
