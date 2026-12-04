@@ -84,7 +84,10 @@ public class AepItem
     public List<AepItem> FolderContents { get; internal set; } = new();
     public ushort Width { get; internal set; }
     public ushort Height { get; internal set; }
+    /// <summary>Frames per second; 0 when the file states none (a zero divisor).</summary>
     public double Framerate { get; internal set; }
+
+    /// <summary>Length in seconds; 0 when the file states none (a zero divisor).</summary>
     public double DurationSeconds { get; internal set; }
     public FootageType FootageType { get; internal set; }
 
@@ -210,7 +213,7 @@ public class AepItem
                     item.Height = (ushort)BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(34));
                     var secDividend = BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(38));
                     var secDivisor = BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(42));
-                    item.DurationSeconds = (double)secDividend / secDivisor;
+                    item.DurationSeconds = Ratio(secDividend, secDivisor);
                     // The native frame rate: a whole part at 56 and a 1/65536 fraction at 60 (a
                     // placeholder's 123.4567 fps needs it, though EffectCraft reads 60 as bits per pixel
                     // on media). A clip conformed in Interpret Footage keeps these and the duration
@@ -275,10 +278,10 @@ public class AepItem
                     // Internal timebase (frame rate × 256 × time scale): also the units-per-second
                     // for keyframe and layer times in this composition.
                     var fpsDividend = BinaryPrimitives.ReadUInt32BigEndian(cdta.AsSpan(8));
-                    item.Framerate = (double)fpsDividend / fpsDivisor;
+                    item.Framerate = Ratio(fpsDividend, fpsDivisor);
                     var secDividend = BinaryPrimitives.ReadUInt32BigEndian(cdta.AsSpan(44));
                     var secDivisor = BinaryPrimitives.ReadUInt32BigEndian(cdta.AsSpan(48));
-                    item.DurationSeconds = (double)secDividend / secDivisor;
+                    item.DurationSeconds = Ratio(secDividend, secDivisor);
                     item.BackgroundColor = new[] { cdta[52], cdta[53], cdta[54] };
                     item.Width = BinaryPrimitives.ReadUInt16BigEndian(cdta.AsSpan(140));
                     item.Height = BinaryPrimitives.ReadUInt16BigEndian(cdta.AsSpan(142));
@@ -318,6 +321,10 @@ public class AepItem
     // for the whole composition), motion blur bit 3 of 139, pixel aspect num/den at 144/148, display
     // start num/den at 164/168, shutter angle u32 at 172 and phase i32 at 180 (degrees). Shorter
     // (older or synthetic) cdta blocks keep the defaults.
+    // A stored fraction; 0 for a zero divisor, which no file of the corpus holds (0/0 would read NaN and n/0
+    // Infinity, which JSON refuses and a layer would take as its source's length).
+    internal static double Ratio(uint dividend, uint divisor) => divisor == 0 ? 0 : (double)dividend / divisor;
+
     internal static void ReadCompositionSettings(AepItem item, byte[] cdta, uint timeBase)
     {
         static double Seconds(uint value, uint denominator, uint fallback) =>
