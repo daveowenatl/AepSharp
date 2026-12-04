@@ -767,7 +767,8 @@ public class AepProperty
                             // A header cut short is read as far as it goes, as DecodePardValue reads its body.
                             if (data.Length < 16)
                                 break;
-                            var typeValue = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(14));
+                            // Byte 15, as every reader of the pard takes it (byte 14 is 0 in all 1,179 of the corpus).
+                            var typeValue = data[15];
                             // The integer (1) and float (10) sliders read as one-dimensional numbers, as the fixed slider (2) does.
                             prop.PropertyType = typeValue is 0x01 or 0x0a
                                 ? PropertyType.OneD

@@ -206,8 +206,8 @@ public sealed class AepKeyframe
 
     /// <summary>
     /// A keyframe built by a caller rather than read from a file, for <see cref="Keyframes.Evaluate"/>:
-    /// <paramref name="time"/> in seconds (to the microsecond up to 2,147 s either side of zero, and to a coarser
-    /// step, still under a second, beyond), the value as After Effects stores
+    /// <paramref name="time"/> in seconds (to the microsecond within 2,147.48 s of zero; beyond, to the finest power
+    /// of ten that fits, down to a whole second past 214,748,364 s), the value as After Effects stores
     /// it (percent properties as fractions), and one ease per dimension applied on both sides when
     /// given (the After Effects default ease, speed 0 and influence 16.67 %, otherwise).
     /// </summary>

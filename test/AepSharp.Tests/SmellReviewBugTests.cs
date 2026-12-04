@@ -48,9 +48,18 @@ public class SmellReviewBugTests
         Assert.True(key.TimeBase >= 1 && key.TimeBase <= 1_000_000);
     }
 
-    [Fact]
-    public void ASyntheticKeyIsTimedToTheMicrosecondWhereItFits() =>
-        Assert.Equal(1_000_000u, AepKeyframe.Create(2147, [1]).TimeBase);
+    // The finest base whose units fit an int: a microsecond up to 2,147.483647 s, a tenth as fine past each power of ten.
+    [Theory]
+    [InlineData(2147, 1_000_000u)]
+    [InlineData(2147.483647, 1_000_000u)]
+    [InlineData(2147.4837, 100_000u)]
+    [InlineData(-2147.4837, 100_000u)]
+    [InlineData(3600, 100_000u)]
+    [InlineData(214_748_364, 10u)]
+    [InlineData(214_748_365, 1u)]
+    [InlineData(2_147_483_647, 1u)]
+    public void ASyntheticKeyTakesTheFinestTimeBaseThatFits(double time, uint timeBase) =>
+        Assert.Equal(timeBase, AepKeyframe.Create(time, [1]).TimeBase);
 
     [Fact]
     public void KeysAnHourInEvaluateBetweenThem()
@@ -67,6 +76,7 @@ public class SmellReviewBugTests
     [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
+    [InlineData(2_147_483_647.6)]
     [InlineData(3e9)]
     [InlineData(-3e9)]
     public void ASyntheticKeyOutsideTheStoredRangeIsRefused(double time) =>
@@ -79,10 +89,8 @@ public class SmellReviewBugTests
     {
         var sspc = new byte[64];
         BinaryPrimitives.WriteUInt32BigEndian(sspc.AsSpan(38), 10);
-        var opti = new byte[8];
-        Encoding.ASCII.GetBytes("Soli").CopyTo(opti, 0);
 
-        var footage = Item(0x07, List("Pin ", Block("sspc", sspc), Block("opti", opti)));
+        var footage = Item(0x07, List("Pin ", Block("sspc", sspc)));
 
         Assert.Equal(0, footage.DurationSeconds);
     }
@@ -128,24 +136,59 @@ public class SmellReviewBugTests
         Assert.Null(property.Value);
     }
 
+    // A pard that parses short is still no template for a value record: a slider's would get the range 0..0.
+    [Theory]
+    [InlineData(16, false)]
+    [InlineData(147, false)]
+    [InlineData(148, true)]
+    public void OnlyAWholePardIsATemplateForAValueRecord(int length, bool supported)
+    {
+        var pard = new byte[length];
+        pard[15] = 10;
+        Assert.Equal(supported, EffectValueRecord.Supports(pard));
+    }
+
+    // Byte 15 is the control type for every reader of the pard; byte 14 (0 in the corpus) does not change it.
+    [Fact]
+    public void TheControlTypeIsByte15()
+    {
+        var pard = new byte[148];
+        pard[14] = 1;
+        pard[15] = 7;
+
+        var property = AepProperty.ParseFromBlocks([Block("pard", pard)], "ADBE Popup-0001");
+
+        Assert.Equal(PropertyType.Select, property.PropertyType);
+        Assert.True(EffectValueRecord.Supports(pard));
+    }
+
     // ---- AddKeyframe creates an effect's value record before its last refusals ----
 
     // AddKeyframe adds the record of a parameter at its default, then refuses a record it cannot key, which would
     // leave the record behind. Every kind of record it adds can be keyed, so that refusal is never reached; a kind
-    // added later must keep it so.
+    // added later is taken from Supports, so it must keep it so.
+    private static IEnumerable<byte> SupportedKinds() =>
+        Enumerable.Range(0, 256).Select(code => (byte)code).Where(code => EffectValueRecord.Supports(Pard(code)));
+
+    public static TheoryData<byte> SupportedControlTypes() => new(SupportedKinds());
+
+    private static byte[] Pard(byte controlType)
+    {
+        var pard = new byte[EffectValueRecord.PardLength];
+        pard[15] = controlType;
+        return pard;
+    }
+
+    // Integer, fixed and float sliders, angle, checkbox, colour, 2D point and popup.
+    [Fact]
+    public void EightKindsOfParameterGetAValueRecord() =>
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 10], SupportedKinds());
+
     [Theory]
-    [InlineData(1)]   // integer slider
-    [InlineData(2)]   // fixed slider
-    [InlineData(3)]   // angle
-    [InlineData(4)]   // checkbox
-    [InlineData(5)]   // colour
-    [InlineData(6)]   // 2D point
-    [InlineData(7)]   // popup
-    [InlineData(10)]  // float slider
+    [MemberData(nameof(SupportedControlTypes))]
     public void EveryEffectRecordAddedAtItsDefaultCanBeKeyed(byte controlType)
     {
-        var pard = new byte[148];
-        pard[15] = controlType;
+        var pard = Pard(controlType);
         var (_, record) = EffectValueRecord.Create("ADBE Param-0001", "Param", pard, 2400, 16.0 / 9);
         var tdbs = (RifxList)record.Data;
 

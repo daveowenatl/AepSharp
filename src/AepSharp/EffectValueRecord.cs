@@ -40,8 +40,12 @@ internal static class EffectValueRecord
         _ => null,
     };
 
-    /// <summary>True when a record can be built for a parameter of this <c>pard</c>.</summary>
-    internal static bool Supports(byte[] pard) => pard.Length >= 16 && SpecOf(pard[15]) is not null;
+    /// <summary>The length of a <c>pard</c> as After Effects writes it: all 1,179 of the corpus, of 16 control types.</summary>
+    internal const int PardLength = 148;
+
+    /// <summary>True when a record can be built for a parameter of this <c>pard</c>: a whole one (a truncated pard
+    /// would give a slider the range 0..0 and leave a popup's default unwritten) of a kind this library writes.</summary>
+    internal static bool Supports(byte[] pard) => pard.Length >= PardLength && SpecOf(pard[15]) is not null;
 
     /// <summary>The number of components a parameter of this <c>pard</c> stores.</summary>
     internal static int Components(byte[] pard) => SpecOf(pard[15])?.Dims ?? 0;
