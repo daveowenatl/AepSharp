@@ -61,7 +61,8 @@ project.Save("output.aep");   // written to a temporary file first, then moved i
 
 `SetValue` takes values in the units `Value` reports, which are the stored units: an effect's percent slider
 may store 0 to 255 (Drop Shadow's Opacity reads 127.5 at 50%), and an effect's point is a fraction of the layer
-size. It refuses animated properties and references.
+size. It refuses animated properties, references, and a Position whose dimensions are separated (After Effects
+reads X/Y/Z Position instead, so its own value would have no effect).
 
 An effect parameter left at its default has no stored value; After Effects keeps only the default in the
 effect's definition. Setting a slider, angle, checkbox, popup, colour or 2D point at its default adds the value
@@ -75,8 +76,9 @@ expressions that refer to a renamed comp or layer are not updated.
 
 An existing keyframe's value and time can be changed (`AepKeyframe.SetValue`, `SetTime`). The key keeps its
 ease, interpolation and spatial tangents as stored, and a new time must lie strictly between the neighbouring
-keys' times, so keys keep their order. A roving key's time is set by After Effects and is refused, and a path
-key (a mask's or shape's path) can be moved but has no numeric value.
+keys' times, so keys keep their order. A roving key's time is set by After Effects and is refused, a path
+key (a mask's or shape's path) can be moved but has no numeric value, and the keys of a Position whose dimensions
+are separated are refused.
 
 `AepProperty.AddKeyframe` adds a key, and on a static property animates it, as switching on its stopwatch in
 After Effects does; an effect parameter at its default first gets its value record. A new key is linear in and
