@@ -145,8 +145,7 @@ public class AepProperty
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (value.Any(v => !double.IsFinite(v)))
-            throw new ArgumentException($"'{MatchName}' takes finite numbers only", nameof(value));
+        ValueEncoding.CheckFinite(value, $"'{MatchName}'");
         if (KeyframeCount > 0 || Keyframes.Count > 0)
             throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
@@ -155,18 +154,13 @@ public class AepProperty
         var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Value?.Count;
         if (components is null || (!creates && ValueList?.FindByType("cdat") is null))
             throw new InvalidOperationException($"'{MatchName}' stores no static value (a group, or a parameter at its default of a kind that cannot be set yet)");
-        if (value.Length != components)
-            throw new ArgumentException($"'{MatchName}' has {components} components, got {value.Length}", nameof(value));
+        ValueEncoding.CheckComponents(value, components, $"'{MatchName}'");
 
         if (creates)
             CreateEffectRecord();
         var cdat = ValueList!.FindByType("cdat")!;
         var bytes = cdat.GetBytes().ToArray();
-        for (var i = 0; i < value.Length; i++)
-        {
-            var scale = ValueScale is { } s && i < s.Length ? s[i] : 1;
-            ValueEncoding.Write(bytes.AsSpan(i * 8, 8), value[i], scale);
-        }
+        ValueEncoding.WriteAll(bytes, value, ValueScale);
         cdat.SetBytes(bytes);
         Value = value.ToArray();
         Dimensions = value.Length;
@@ -254,10 +248,8 @@ public class AepProperty
         var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Dimensions;
         if (!creates && (ValueList is null || components <= 0))
             throw new InvalidOperationException($"'{MatchName}' stores no value that can be keyed");
-        if (value.Length != components)
-            throw new ArgumentException($"'{MatchName}' has {components} components, got {value.Length}", nameof(value));
-        if (value.Any(v => !double.IsFinite(v)))
-            throw new ArgumentException($"'{MatchName}' takes finite numbers only", nameof(value));
+        ValueEncoding.CheckComponents(value, components, $"'{MatchName}'");
+        ValueEncoding.CheckFinite(value, $"'{MatchName}'");
         // The keys' own time base, which falls back to the layer's when tdb4 holds none (AepLayer.AssignTimeBase).
         var timeScale = creates ? SiblingTimeScale()!.Value
             : Keyframes.Count > 0 ? Keyframes[0].TimeBase
@@ -302,11 +294,7 @@ public class AepProperty
         var record = KeyframeList.NewRecord(layout, Dimensions, units, hold: PropertyType is PropertyType.Boolean or PropertyType.Select);
         // The key starts from the static value's stored bits, so a value passed as read keeps them.
         staticValue?.AsSpan(0, Dimensions * 8).CopyTo(record.AsSpan(KeyframeList.ValueOffset(layout)));
-        for (var i = 0; i < value.Length; i++)
-        {
-            var scale = ValueScale is { } s && i < s.Length ? s[i] : 1;
-            ValueEncoding.Write(record.AsSpan(KeyframeList.ValueOffset(layout) + i * 8, 8), value[i], scale);
-        }
+        ValueEncoding.WriteAll(record.AsSpan(KeyframeList.ValueOffset(layout)), value, ValueScale);
         var key = KeyframeDecoder.DecodeItem(record, Dimensions, layout != KeyRecordLayout.Plain, IsSpatial);
         key.TimeBase = timeScale;
         key.Value = value.ToArray();

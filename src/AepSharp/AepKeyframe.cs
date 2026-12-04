@@ -113,20 +113,12 @@ public sealed class AepKeyframe
         var spatial = ValueOffset == KeyframeDecoder.SpatialValueOffset;
         if (spatial && Place() < 0)
             throw new InvalidOperationException("This keyframe is not among its property's keyframes");
-        if (value.Length != Value.Count)
-            throw new ArgumentException($"The keyframe has {Value.Count} components, got {value.Length}", nameof(value));
-        if (value.Any(v => !double.IsFinite(v)))
-            throw new ArgumentException("A keyframe takes finite numbers only", nameof(value));
+        ValueEncoding.CheckComponents(value, Value.Count, "The keyframe");
+        ValueEncoding.CheckFinite(value, "A keyframe");
 
         // Written in place: every check is done, and the chunk keeps its length (one copy per edit would make
         // editing all of a property's keys quadratic in their number).
-        var bytes = Record.GetBytes();
-        var changed = false;
-        for (var i = 0; i < value.Length; i++)
-        {
-            var scale = Owner?.ValueScale is { } s && i < s.Length ? s[i] : 1;
-            changed |= ValueEncoding.Write(bytes.AsSpan(RecordOffset + ValueOffset + i * 8, 8), value[i], scale);
-        }
+        var changed = ValueEncoding.WriteAll(Record.GetBytes().AsSpan(RecordOffset + ValueOffset), value, Owner?.ValueScale);
 
         // This key's and the previous key's segments end elsewhere now.
         if (changed && spatial)
