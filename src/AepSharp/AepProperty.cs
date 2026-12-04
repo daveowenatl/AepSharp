@@ -155,8 +155,12 @@ public class AepProperty
             CreateEffectRecord();
         var cdat = ValueList!.FindByType("cdat")!;
         var bytes = cdat.GetBytes().ToArray();
+        var current = creates ? null : Value;
         for (var i = 0; i < value.Length; i++)
         {
+            // A component passed back as read keeps its stored bits (scaling to pixels and back need not round-trip).
+            if (current is not null && i < current.Count && BitConverter.DoubleToInt64Bits(value[i]) == BitConverter.DoubleToInt64Bits(current[i]))
+                continue;
             var scale = ValueScale is { } s && i < s.Length ? s[i] : 1;
             BinaryPrimitives.WriteDoubleBigEndian(bytes.AsSpan(i * 8), value[i] / scale);
         }

@@ -110,6 +110,57 @@ public class KeyframeEditTests
     }
 
     [SkippableFact]
+    public void AnAnchorPointComponentPassedBackAsReadKeepsItsStoredBits()
+    {
+        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var anchor = Keyed(project).First(p => p.MatchName == "ADBE Anchor Point");
+        var index = Keyed(project).IndexOf(anchor);
+        var key = anchor.Keyframes[0];
+        var height = key.Value![1] / BinaryPrimitives.ReadDoubleBigEndian(key.Record!.GetBytes().AsSpan(key.RecordOffset + key.ValueOffset + 8));
+
+        // Store a fraction that scaling to pixels and back does not return.
+        var fraction = Enumerable.Range(1, 1000).Select(n => n / 1001.0).First(f => f * height / height != f);
+        var bytes = key.Record.GetBytes().ToArray();
+        BinaryPrimitives.WriteDoubleBigEndian(bytes.AsSpan(key.RecordOffset + key.ValueOffset + 8), fraction);
+        key.Record.SetBytes(bytes);
+        project = Reopen(project);
+        key = Keyed(project)[index].Keyframes[0];
+
+        key.SetValue([key.Value![0] + 10, .. key.Value.Skip(1)]);
+
+        Assert.Equal(fraction, BinaryPrimitives.ReadDoubleBigEndian(key.Record!.GetBytes().AsSpan(key.RecordOffset + key.ValueOffset + 8)));
+    }
+
+    [SkippableFact]
+    public void AStaticAnchorPointComponentPassedBackAsReadKeepsItsStoredBits()
+    {
+        static List<AepProperty> Anchors(AepProject p) =>
+            p.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers)
+                .Select(l => l.FindTransformProperty("ADBE Anchor Point")).OfType<AepProperty>()
+                .Where(a => a.Keyframes.Count == 0 && a.ValueScale is not null && a.ValueList?.FindByType("cdat") is not null).ToList();
+        static double StoredY(AepProperty a) => BinaryPrimitives.ReadDoubleBigEndian(a.ValueList!.FindByType("cdat")!.GetBytes().AsSpan(8));
+
+        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
+        Skip.If(string.IsNullOrEmpty(folder) || !Directory.Exists(folder), "AEPSHARP_CORPUS not set");
+        var project = Directory.GetFiles(folder, "*.aep").Select(AepProject.Open)
+            .First(p => Anchors(p).Any(a => a.Value![1] != 0 && StoredY(a) != 0));
+        var anchor = Anchors(project).First(a => a.Value![1] != 0 && StoredY(a) != 0);
+        var index = Anchors(project).IndexOf(anchor);
+        var height = anchor.Value![1] / StoredY(anchor);
+
+        var fraction = Enumerable.Range(1, 1000).Select(n => n / 1001.0).First(f => f * height / height != f);
+        var cdat = anchor.ValueList!.FindByType("cdat")!;
+        var bytes = cdat.GetBytes().ToArray();
+        BinaryPrimitives.WriteDoubleBigEndian(bytes.AsSpan(8), fraction);
+        cdat.SetBytes(bytes);
+        anchor = Anchors(Reopen(project))[index];
+
+        anchor.SetValue([anchor.Value![0] + 10, .. anchor.Value.Skip(1)]);
+
+        Assert.Equal(fraction, StoredY(anchor));
+    }
+
+    [SkippableFact]
     public void AnEffectColourKeyReadsBack()
     {
         var project = AepProject.Open(Corpus("keyframes.aep"));

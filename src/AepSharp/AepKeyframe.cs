@@ -107,6 +107,10 @@ public sealed class AepKeyframe
         var changed = false;
         for (var i = 0; i < value.Length; i++)
         {
+            // A component passed back as read keeps its stored bits: a value scaled to pixels and divided again
+            // need not return the stored double (0.1 * 3 / 3 is 0.10000000000000002).
+            if (BitConverter.DoubleToInt64Bits(value[i]) == BitConverter.DoubleToInt64Bits(Value[i]))
+                continue;
             var scale = Owner?.ValueScale is { } s && i < s.Length ? s[i] : 1;
             var at = bytes.AsSpan(RecordOffset + ValueOffset + i * 8, 8);
             var stored = value[i] / scale;
