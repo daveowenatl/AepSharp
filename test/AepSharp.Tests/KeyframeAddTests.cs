@@ -358,8 +358,7 @@ public class KeyframeAddTests
         var keys = Enumerable.Range(0, 5).Select(i =>
         {
             var key = AepKeyframe.Create(i, [0, 0]);
-            key.Record = ldat;
-            key.RecordOffset = i * size;
+            key.Locate(ldat, i * size);
             key.Layout = KeyRecordLayout.Point;
             key.SpatialAutoBezier = autoBezier;
             BinaryPrimitives.WriteInt32BigEndian(ldat.GetBytes().AsSpan(i * size), key.TimeUnits);

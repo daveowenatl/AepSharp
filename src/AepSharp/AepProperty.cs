@@ -54,10 +54,7 @@ public class AepProperty
         {
             keyframes = value;
             for (var i = 0; i < value.Count; i++)
-            {
-                value[i].Owner = this;
-                value[i].Index = i;
-            }
+                value[i].Bind(this, i);
         }
     }
 
@@ -350,10 +347,7 @@ public class AepProperty
             KeyframeCount = 0;
         }
 
-        keyframe.Owner = null;
-        keyframe.Index = -1;
-        keyframe.Record = null;
-        keyframe.Layout = null;
+        keyframe.Detach();
     }
 
     // Kinds of property whose keys are not added or removed here.
@@ -401,10 +395,7 @@ public class AepProperty
         }
         ldat.SetBytes(bytes);
         for (var i = 0; i < keys.Count; i++)
-        {
-            keys[i].Record = ldat;
-            keys[i].RecordOffset = i * size;
-        }
+            keys[i].Locate(ldat, i * size);
 
         var lhd3 = list.FindByType("lhd3")!;
         var header = lhd3.GetBytes().ToArray();

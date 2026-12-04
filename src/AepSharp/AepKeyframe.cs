@@ -71,10 +71,10 @@ public sealed class AepKeyframe
     public AepPath? Path { get; internal set; }
 
     /// <summary>The <c>ldat</c> chunk holding the key's record; null for a keyframe built in code.</summary>
-    internal RifxBlock? Record { get; set; }
+    internal RifxBlock? Record { get; private set; }
 
     /// <summary>The byte offset of the key's record in <see cref="Record"/>.</summary>
-    internal int RecordOffset { get; set; }
+    internal int RecordOffset { get; private set; }
 
     /// <summary>The template of the key's record, when this library can write it; null when it cannot (a path or
     /// marker key, or a record whose size is not its template's).</summary>
@@ -88,10 +88,36 @@ public sealed class AepKeyframe
     internal bool HasSpatialRecord => Layout is KeyRecordLayout.Point or KeyRecordLayout.Colour;
 
     /// <summary>The property the key belongs to, for its value scale and its neighbouring keys.</summary>
-    internal AepProperty? Owner { get; set; }
+    internal AepProperty? Owner { get; private set; }
 
     /// <summary>The key's place in its <see cref="Owner"/>'s keyframes, set with them.</summary>
-    internal int Index { get; set; } = -1;
+    internal int Index { get; private set; } = -1;
+
+    /// <summary>Makes the key the <paramref name="index"/>th of <paramref name="owner"/>'s keyframes.</summary>
+    internal void Bind(AepProperty owner, int index)
+    {
+        Owner = owner;
+        Index = index;
+    }
+
+    /// <summary>Points the key at its record: <paramref name="offset"/> bytes into <paramref name="record"/>.</summary>
+    internal void Locate(RifxBlock record, int offset)
+    {
+        Record = record;
+        RecordOffset = offset;
+    }
+
+    /// <summary>
+    /// Cuts the key off from the project once it is removed: it belongs to no property and writes to no record, so
+    /// an edit to it is refused instead of landing in a chunk now holding other keys.
+    /// </summary>
+    internal void Detach()
+    {
+        Owner = null;
+        Index = -1;
+        Record = null;
+        Layout = null;
+    }
 
     // The key's place among its owner's keys, checked: -1 when the key is not where it was put.
     internal int Place() =>

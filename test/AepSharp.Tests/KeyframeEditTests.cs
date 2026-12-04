@@ -160,8 +160,7 @@ public class KeyframeEditTests
         var keys = Enumerable.Range(0, 5).Select(i =>
         {
             var key = AepKeyframe.Create(i, [0, 0]);
-            key.Record = ldat;
-            key.RecordOffset = i * size;
+            key.Locate(ldat, i * size);
             key.Layout = KeyRecordLayout.Point;
             key.SpatialAutoBezier = autoBezier;
             BinaryPrimitives.WriteDoubleBigEndian(ldat.GetBytes().AsSpan(i * size + KeyframeDecoder.SpatialSegmentLengthOffset), 1);
@@ -351,7 +350,7 @@ public class KeyframeEditTests
         // A keyed Layer or Mask menu, built as a decoded one would be: a plain one-dimensional record.
         var ldat = new Rifx.RifxBlock { Type = "ldat", Data = new byte[48], Size = 48 };
         var key = AepKeyframe.Create(0, [1]);
-        key.Record = ldat;
+        key.Locate(ldat, 0);
         key.Layout = KeyRecordLayout.Plain;
         var property = new AepProperty { PropertyType = kind, Keyframes = [key] };
 

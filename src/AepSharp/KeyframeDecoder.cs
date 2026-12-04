@@ -89,8 +89,7 @@ internal static class KeyframeDecoder
         {
             var keyframe = DecodeItem(ldat.AsSpan(i * itemSize, itemSize), dimensions, spatialRecord, isSpatial);
             keyframe.TimeBase = timeScale;
-            keyframe.Record = ldatBlock;
-            keyframe.RecordOffset = i * itemSize;
+            keyframe.Locate(ldatBlock!, i * itemSize);
             keyframes.Add(keyframe);
         }
         return keyframes;
@@ -129,8 +128,7 @@ internal static class KeyframeDecoder
                 keyframe.OutEase = [Ease(ReadDouble(item[24..], 2), ReadDouble(item[24..], 3))];
             }
             keyframe.Path = i < shapes.Count ? shapes[i] : null;
-            keyframe.Record = ldatBlock;
-            keyframe.RecordOffset = i * itemSize;
+            keyframe.Locate(ldatBlock!, i * itemSize);
             keyframes.Add(keyframe);
         }
         return keyframes;
