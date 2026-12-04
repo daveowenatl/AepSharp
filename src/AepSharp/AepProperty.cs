@@ -373,9 +373,7 @@ public class AepProperty
             throw new InvalidOperationException($"The keys of '{MatchName}' are of a record this library cannot write");
         var size = KeyframeList.RecordSize(layout, Dimensions);
         // Rewriting the list keeps only the decoded keys, so every stored byte must be one of them.
-        if (BinaryPrimitives.ReadUInt32BigEndian(lhd3.AsSpan(16)) != size
-            || BinaryPrimitives.ReadUInt32BigEndian(lhd3.AsSpan(8)) != Keyframes.Count
-            || ldat.GetBytes().Length != Keyframes.Count * size)
+        if (!KeyframeList.HoldsExactly(lhd3, Keyframes.Count, size) || ldat.GetBytes().Length != Keyframes.Count * size)
             throw new InvalidOperationException($"The keys of '{MatchName}' are of a record this library cannot write");
         return layout;
     }
@@ -697,10 +695,7 @@ public class AepProperty
     // corpus. Layout per py-aep (MIT), which writes files After Effects accepts.
     private static int DecodeKeyframeCount(RifxList tdbs)
     {
-        var lhd3 = tdbs.SublistFind("list")?.FindByType("lhd3")?.GetBytes();
-        if (lhd3 is null || lhd3.Length < 12)
-            return 0;
-        return BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(10));
+        return KeyframeList.ReadCount(tdbs.SublistFind("list")?.FindByType("lhd3")?.GetBytes());
     }
 
     // tdb4 (property metadata): dimensions u16 at 2; spatial flag bit 3 of byte 5;

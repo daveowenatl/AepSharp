@@ -63,17 +63,12 @@ public sealed class AepPath
                 BinaryPrimitives.ReadSingleBigEndian(header.AsSpan(16))),
         };
 
-        var list = shap.SublistFind("list");
-        var lhd3 = list?.FindByType("lhd3")?.GetBytes();
-        var ldat = list?.FindByType("ldat")?.GetBytes();
-        if (lhd3 is null || lhd3.Length < 20 || ldat is null)
+        if (!KeyframeList.TryReadList(shap.SublistFind("list"), out var count, out var itemSize, out var ldatBlock)
+            || count == 0 || itemSize < PointSize)
             return path;
-        var count = BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(10));
-        var itemSize = BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(18));
-        if (count == 0 || itemSize < PointSize)
-            return path;
+        var ldat = ldatBlock.GetBytes();
 
-        var points = Math.Min((int)count, ldat.Length / itemSize);
+        var points = Math.Min(count, ldat.Length / itemSize);
         var n = points / PointsPerVertex;
         if (n == 0)
             return path;

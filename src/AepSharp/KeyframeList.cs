@@ -117,6 +117,38 @@ internal static class KeyframeList
         return new RifxBlock { Type = "LIST", Data = list };
     }
 
+    // The key list header (lhd3) is u32 words: 2 the key count, 3 the count in blocks of four, 4 the record size, 5
+    // and 7 the capacity (PutCounts). The reader takes the count and the size from the low 16 bits of words 2 and 4
+    // (u16 at 10 and 18, as py-aep reads them), which is why a list holds at most MaxKeys keys.
+
+    /// <summary>The key count as the reader takes it (u16 at 10); 0 for a header too short to hold it.</summary>
+    internal static int ReadCount(byte[]? lhd3) =>
+        lhd3 is { Length: >= 12 } ? BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(10)) : 0;
+
+    /// <summary>
+    /// The records of a key list (or a shape's point list, which shares the header): the count and record size as
+    /// the reader takes them, and the <c>ldat</c> holding the records. False when the list, its header or its data
+    /// is missing, or the header is too short to hold the record size.
+    /// </summary>
+    internal static bool TryReadList(RifxList? list, out int count, out int recordSize, out RifxBlock ldat)
+    {
+        count = recordSize = 0;
+        ldat = null!;
+        if (list?.FindByType("lhd3")?.GetBytes() is not { Length: >= 20 } lhd3 || list.FindByType("ldat") is not { } data)
+            return false;
+        count = ReadCount(lhd3);
+        recordSize = BinaryPrimitives.ReadUInt16BigEndian(lhd3.AsSpan(18));
+        ldat = data;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the header's full count and size words (u32 at 8 and 16, which <see cref="PutCounts"/> writes) hold
+    /// exactly <paramref name="count"/> and <paramref name="recordSize"/>.
+    /// </summary>
+    internal static bool HoldsExactly(ReadOnlySpan<byte> lhd3, int count, int recordSize) =>
+        BinaryPrimitives.ReadUInt32BigEndian(lhd3[8..]) == count && BinaryPrimitives.ReadUInt32BigEndian(lhd3[16..]) == recordSize;
+
     /// <summary>
     /// Sets a key list header's counts: word 2 the key count, word 3 the count in blocks of four (at least one),
     /// word 4 the record size, words 5 and 7 the capacity, a multiple of four (EffectCraft's put_key_counts, read
