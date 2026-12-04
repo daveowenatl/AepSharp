@@ -62,7 +62,10 @@ internal static class KeyframeDecoder
     /// Zero when absent.
     /// </summary>
     internal static uint TimeScale(byte[]? tdb4) =>
-        tdb4 is { Length: >= 16 } ? BinaryPrimitives.ReadUInt32BigEndian(tdb4.AsSpan(12)) : 0;
+        HoldsTimeScale(tdb4) ? BinaryPrimitives.ReadUInt32BigEndian(tdb4!.AsSpan(12)) : 0;
+
+    /// <summary>Whether <paramref name="tdb4"/> is long enough to hold a time scale (which may still be 0).</summary>
+    internal static bool HoldsTimeScale(byte[]? tdb4) => tdb4 is { Length: >= 16 };
 
     internal static IReadOnlyList<AepKeyframe> Decode(RifxList tdbs, int dimensions, bool isSpatial)
     {

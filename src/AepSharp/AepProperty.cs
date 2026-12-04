@@ -182,8 +182,8 @@ public class AepProperty
     private uint? SiblingTimeScale() =>
         EffectValues?.Blocks
             .Select(b => (b.Data as RifxList) is { Identifier: "tdbs" } list ? list.FindByType("tdb4")?.GetBytes() : null)
-            .FirstOrDefault(t => t is { Length: >= 16 }) is { } tdb4
-            ? BinaryPrimitives.ReadUInt32BigEndian(tdb4.AsSpan(12))
+            .FirstOrDefault(KeyframeDecoder.HoldsTimeScale) is { } tdb4
+            ? KeyframeDecoder.TimeScale(tdb4)
             : null;
 
     // Inserts the record before the record of the next parameter (or the built-in group, or the group's end), where
