@@ -64,6 +64,11 @@ size of the project: a large file still makes a large model.
 
 ## [Unreleased]
 
+### Added
+
+- Editing (internal): `AepProperty.SetLayerReference` sets the layer a layer parameter names (a Layer Control,
+  or an effect's layer such as Set Matte's), a layer of the same composition or None.
+
 ### Fixed
 
 - Editing (internal): `SetValue`, `AddKeyframe`, `RemoveKeyframe` and a keyframe's `SetValue` and `SetTime` refuse
