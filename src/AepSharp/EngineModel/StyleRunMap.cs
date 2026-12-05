@@ -4,8 +4,10 @@ namespace AepSharp.EngineModel;
 /// Which old style run each character of a new text takes when it replaces an old one, as a text editor styles a
 /// span typed over a selection (<c>docs/designs/multi-style-source-text.md</c>). The longest common prefix and
 /// suffix keep their characters' styles; the changed middle takes the old middle's, position by position; a pure
-/// insertion takes the style of the character before it, or after it at the start. No step splits a surrogate
-/// pair.
+/// insertion takes the style of the character before it, or after it at the start. Between two styles, it takes the
+/// right side after a paragraph end (it starts that paragraph), and after a symbol when the right character is of its
+/// kind (<see cref="Kind"/>): <c>$</c> | <c>250</c> set to <c>$1,250</c> keeps <c>250</c> as the common end, and
+/// <c>1,</c> belongs with the digits, not the <c>$</c>. A surrogate pair always takes one style.
 /// </summary>
 internal static class StyleRunMap
 {
@@ -25,32 +27,25 @@ internal static class StyleRunMap
         var prefix = 0;
         while (prefix < oldText.Length && prefix < newText.Length && oldText[prefix] == newText[prefix])
             prefix++;
-        // A prefix may end inside a pair: the middle's first unit, its low half, then takes the old low half's style,
-        // which is its high half's. A suffix may not begin inside one: the new high half, placed by position, could
-        // take another style than its low half kept.
         var suffix = 0;
         while (suffix < oldText.Length - prefix && suffix < newText.Length - prefix
                && oldText[^(suffix + 1)] == newText[^(suffix + 1)])
             suffix++;
-        if (suffix > 0 && char.IsLowSurrogate(newText[^suffix]))
-            suffix--;
 
         var oldMiddle = oldText.Length - prefix - suffix;
         var newMiddle = newText.Length - prefix - suffix;
         var style = new int[newText.Length];
         for (var i = 0; i < prefix; i++)
             style[i] = oldStyle[i];
+        var inserted = oldMiddle == 0 && newMiddle > 0 ? InsertionStyle(oldText, oldStyle, prefix, newText.AsSpan(prefix, newMiddle)) : 0;
         for (var i = 0; i < newMiddle; i++)
-        {
-            var at = prefix + i;
-            style[at] = i > 0 && char.IsLowSurrogate(newText[at]) ? style[at - 1]
-                : oldMiddle > 0 ? oldStyle[prefix + Math.Min(i, oldMiddle - 1)]
-                : prefix > 0 ? oldStyle[prefix - 1]
-                : oldText.Length > 0 ? oldStyle[0]
-                : 0;
-        }
+            style[prefix + i] = oldMiddle > 0 ? oldStyle[prefix + Math.Min(i, oldMiddle - 1)] : inserted;
         for (var i = 0; i < suffix; i++)
             style[^(i + 1)] = oldStyle[^(i + 1)];
+        // One style per surrogate pair, wherever the prefix, the suffix or the old runs put its halves.
+        for (var i = 1; i < newText.Length; i++)
+            if (char.IsLowSurrogate(newText[i]) && char.IsHighSurrogate(newText[i - 1]))
+                style[i] = style[i - 1];
 
         var runs = new List<(int Run, int Length)>();
         foreach (var run in style)
@@ -62,4 +57,35 @@ internal static class StyleRunMap
         }
         return runs;
     }
+
+    // The style of text inserted at `at`: the character before it's, as typing does, or after it's at the start. Between
+    // two styles, the right one's after a paragraph end, or after a symbol when the right character is of the inserted
+    // text's kind; after a space or a letter, the left one's ("Sale ends " | "Friday" keeps "this " out of Friday's).
+    private static int InsertionStyle(string oldText, int[] oldStyle, int at, ReadOnlySpan<char> inserted)
+    {
+        if (oldText.Length == 0)
+            return 0;
+        if (at == 0)
+            return oldStyle[0];
+        if (at == oldText.Length || oldStyle[at - 1] == oldStyle[at])
+            return oldStyle[at - 1];
+        var left = oldText[at - 1];
+        if (left == '\r')
+            return oldStyle[at];
+        // Its first letter or digit gives the inserted text's kind: "1," is digits, "-" (none) its first character's.
+        var sample = inserted[0];
+        foreach (var c in inserted)
+            if (char.IsLetterOrDigit(c))
+            {
+                sample = c;
+                break;
+            }
+        return Kind(left) == CharKind.Other && Kind(oldText[at]) == Kind(sample) ? oldStyle[at] : oldStyle[at - 1];
+    }
+
+    private enum CharKind { Digit, Letter, Space, Other }
+
+    // A digit, letter, white space (a paragraph end included) or anything else.
+    private static CharKind Kind(char c) =>
+        char.IsDigit(c) ? CharKind.Digit : char.IsLetter(c) ? CharKind.Letter : char.IsWhiteSpace(c) ? CharKind.Space : CharKind.Other;
 }

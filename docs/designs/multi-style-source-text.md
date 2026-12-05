@@ -45,14 +45,21 @@ The proposal is the rule a text editor applies when the user selects a span and 
 1. **Line breaks first.** The new text is stored as today (`\n` and `\r\n` become `\r`, a closing `\r`
    is added) and compared with the stored old text, closing `\r` included.
 2. **Common prefix and suffix keep their styles.** The longest common prefix, then the longest common
-   suffix of what remains, keep each old character's style. The suffix never begins inside a surrogate pair
-   (the new pair's high half, placed by position, could take another style than its low half kept); a prefix
-   ending inside one is harmless, since the middle's first unit then takes the old low half's style.
+   suffix of what remains, keep each old character's style.
 3. **The changed middle takes the styles of the old middle**, position by position: new middle
    character `i` takes the style of old middle character `min(i, old middle length - 1)`.
 4. **A pure insertion** (the old middle is empty) takes the style of the character before it, or of the
-   character after it when it is at the start, as typing does.
-5. **Runs are rebuilt** from the per-character styles: neighbours with the same old run merge, a run
+   character after it when it is at the start, as typing does. **Between two styles**, it takes the right
+   side in two cases: after a paragraph end (the insertion starts that paragraph), and after a symbol (not a
+   letter, digit or space) when the right character is of the inserted text's kind (digit, letter, white
+   space, other; the inserted text's kind is that of its first letter or digit). The greedy suffix makes this
+   matter: `$` | `250` set to `$1,250` keeps `250` as the common end, so `1,` is an insertion between the `$`
+   and the digits, and it belongs with the digits (found in review; the first version gave it the `$`'s
+   superscript). After a space or a letter the insertion stays left: `Sale ends ` | `Friday` set to
+   `Sale ends this Friday` keeps `this ` out of Friday's style (a broader first fix got this wrong).
+5. **One style per surrogate pair**: a low surrogate always takes its high surrogate's style, wherever the
+   prefix, the suffix or a malformed old document put the halves.
+6. **Runs are rebuilt** from the per-character styles: neighbours with the same old run merge, a run
    left with no characters is dropped, and each run keeps the old run's dictionary with its new length.
    The closing `\r` is always in the common suffix, so the last run reaches it.
 
@@ -62,6 +69,10 @@ Examples (`|` marks a style boundary):
 |---|---|---|
 | `$` \| `250/mo` | `$1,299/mo` | `$` \| `1,299/mo` |
 | `$` \| `250` | `$1,299` | `$` \| `1,299` |
+| `$` \| `250` | `$1,250` | `$` \| `1,250` |
+| `$` \| `8,000` \| `\r\r` | `$8,0001` + `\n` | `$` \| `8,0001` \| `\r\r` |
+| `Sale ends ` \| `Friday` | `Sale ends this Friday` | `Sale ends this ` \| `Friday` |
+| `\r` \| `weeks left` | `\r12 weeks left` | `\r` \| `12 weeks left` |
 | `\r` \| `for 36 weeks` | `\nfor 12 weeks` | `\r` \| `for 12 weeks` |
 | `\r` \| `for 36 weeks` | `for 12 weeks` | `f` \| `or 12 weeks`: the `f` takes the empty paragraph's small style |
 | `$` \| `8,000` \| `\r\r` | `$9,999` + `\n` | `$` \| `9,999` \| `\r\r` |
@@ -110,4 +121,9 @@ does in After Effects. A caller that needs otherwise needs the explicit API belo
   every run unchanged, then a digit-swapped value and an appended phrase: the runs cover the text, none is
   empty, no neighbours are equal, and each run's dictionary is one the document already held.
 - The corpus round trip sets every text layer, multi-style ones included, and restoring the old documents
-  writes each binary project byte for byte.
+  writes each binary project byte for byte. It compares whole run dictionaries, apart from their length.
+- After review: in 79 of the 98 template layers that hold a number, a `1` put in front of every number keeps
+  every run and its style.
+- Review also found that run lengths were narrowed to 32 bits before the coverage check: a length of 2^32 + 2
+  read as 2 and passed. They are now summed as stored, stopping once past the text's length, so huge lengths
+  cannot overflow the sum.

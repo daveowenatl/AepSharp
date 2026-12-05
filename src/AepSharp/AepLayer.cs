@@ -372,7 +372,9 @@ public class AepLayer
     /// paragraph <c>n</c>, and paragraphs past the old ones take the last one's. A text with several styles keeps
     /// them: the unchanged start and end of the text keep their characters' styles, the changed middle takes the
     /// styles of the characters it replaces in order, and inserted text takes the style of the character before
-    /// it (after it, at the start), as typing over a selection does. Manual kerning, which belongs
+    /// it (after it, at the start), as typing over a selection does; between two styles, the right side after a
+    /// paragraph end, or after a symbol when the right character is of its kind (digit, letter, space), so
+    /// <c>$250</c> set to <c>$1,250</c> keeps a superscript <c>$</c> alone. Manual kerning, which belongs
     /// to the old characters, is removed, and the line layout After Effects caches is cleared for it to lay
     /// the text out again. <see cref="SourceText"/>, <see cref="TextRuns"/> and the other text properties are
     /// read again from the new document. An enabled Source Text expression still decides the rendered text,

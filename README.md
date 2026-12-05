@@ -101,7 +101,8 @@ After Effects wrote it (every text document of the corpus writes back byte for b
 belongs to the old characters, is removed, and the line layout After Effects caches is cleared for it to lay the
 text out again, as EffectCraft's exporter does. A text with several styles keeps them: the unchanged start and
 end keep their styles, the changed middle takes the styles of the characters it replaces, and inserted text the
-style beside it, so `$250/mo` set to `$1,299/mo` keeps a superscript `$`. Animated Source Text (a key list, or
+style before it (between two styles: the right one after a paragraph end, or after a symbol when the right
+side is of its kind), so `$250/mo` set to `$1,250/mo` keeps a superscript `$` and digits in the digits' style. Animated Source Text (a key list, or
 more than one text document on the layer), a control character other than a line break (a tab included), and
 half of a surrogate pair are refused. An enabled Source Text expression still
 decides what renders, and the Essential Graphics panel keeps its own stored value. A file written this way has

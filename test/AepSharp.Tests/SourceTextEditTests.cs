@@ -8,10 +8,10 @@ public class SourceTextEditTests
 {
     // A document shaped as After Effects stores one: two paragraphs (left, then right aligned), style runs (one by
     // default, each named for its style), manual kerning and a composed layout.
-    private static byte[] Document(string text, params int[] styleRuns) =>
+    private static byte[] Document(string text, params long[] styleRuns) =>
         StyledDocument(text, styleRuns.Select((n, i) => ("stuvw"[i].ToString(), n)).ToArray());
 
-    private static byte[] StyledDocument(string text, params (string Style, int Length)[] styleRuns)
+    private static byte[] StyledDocument(string text, params (string Style, long Length)[] styleRuns)
     {
         var styles = string.Concat(styleRuns.Select(r => $" << /0 /{r.Style} /1 {r.Length} >>"));
         return Encoding.Latin1.GetBytes(" /0 << /1 [ ] >> /1 << /1 [ << /0 << /0 ")
@@ -93,10 +93,27 @@ public class SourceTextEditTests
     public void NeighboursOfTheSameStyleMerge() =>
         Assert.Equal("/s3", StyleRuns(TextDocumentEdit.ReplaceText(StyledDocument("xYz\r", ("s", 1), ("t", 1), ("s", 2)), "xz")));
 
+    // Every stored value counts, nested ones included: a fill or size that differs keeps the runs apart.
+    [Theory]
+    [InlineData("s /2 << /0 [ 1 0 ] >>", "s /2 << /0 [ 1 0 ] >>", 1)]
+    [InlineData("s /2 << /0 [ 1 0 ] >>", "s /2 << /0 [ 1 1 ] >>", 2)]
+    [InlineData("s /2 << /0 1 >>", "s /2 << /0 2 >>", 2)]
+    [InlineData("s /2 << /0 1 >>", "s /2 << /3 1 >>", 2)]
+    public void NeighboursMergeOnlyWhenEveryValueIsEqual(string left, string right, int runs) =>
+        Assert.Equal(runs, ((RawArray)EngineTree.Parse(TextDocumentEdit.ReplaceText(
+            StyledDocument("xYz\r", (left, 1), ("t", 1), (right, 2)), "xz"))!.At("1/1[0]/0/6/0")!).Items.Count);
+
     [Theory]
     [InlineData(1, 2)]
     [InlineData(2, 3)]
-    public void StyleRunsThatDoNotCoverTheTextAreRefused(int first, int second)
+    // Lengths past 32 bits: narrowed, 2^32 + 2 would read as 2 and -1 + 5 as 4, both covering the text; and two
+    // int.MaxValue halves must not overflow the sum.
+    [InlineData(4294967298L, 2)]
+    [InlineData(4294967295L, 5)]
+    [InlineData(int.MaxValue, int.MaxValue)]
+    [InlineData(long.MaxValue, long.MaxValue)]
+    [InlineData(-1, 5)]
+    public void StyleRunsThatDoNotCoverTheTextAreRefused(long first, long second)
     {
         var refused = Assert.Throws<InvalidOperationException>(() => TextDocumentEdit.ReplaceText(Document("A\rB\r", first, second), "X"));
 
@@ -258,27 +275,37 @@ public class SourceTextEditTests
         Assert.Equal(styles, reopened.TextRuns.Select(Style));
     }
 
+    // Each style run's dictionary as stored, its length left out: every slot counts, superscript and baseline shift
+    // included.
+    private static List<string> RunStyles(AepLayer layer) =>
+        ((RawArray)EngineTree.Parse(layer.TextDocumentList!.RawPayload!)!.At("1/1[0]/0/6/0")!).Items.Cast<RawDict>()
+            .Select(run =>
+            {
+                var style = new RawDict();
+                style.Entries.AddRange(run.Entries.Where(e => e.Key != "1"));
+                return Convert.ToHexString(EngineTree.Write(new RawDict { Entries = { new("k", style) } }));
+            }).ToList();
+
     private static int SetsEveryTextLayer(string path)
     {
         var project = AepProject.Open(path);
         var layers = project.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers)
             .Where(l => l.TextDocumentList is not null).ToList();
         var originals = layers.ToDictionary(l => l, l => l.TextDocumentList!.RawPayload!);
-        var styles = new Dictionary<string, List<(string?, double?, string?, string?, double?, double?)>>();
+        var styles = new Dictionary<string, List<string>>();
         var set = 0;
 
         foreach (var layer in layers)
         {
-            var before = layer.TextRuns.Select(Style).ToList();
+            var before = RunStyles(layer);
             // text.aep's A\u0003B: After Effects' other paragraph break, refused by SetSourceText (a line break is \r).
             var text = layer.SourceText!.Replace('\u0003', '\n');
             layer.SetSourceText(text);
-            Assert.Equal(before, layer.TextRuns.Select(Style));
-            // Each a pure insertion: it takes the style of the character beside it, and every run stays.
+            Assert.Equal(before, RunStyles(layer));
+            // Each a pure insertion: it takes the style of the character beside it, and every run stays as stored.
             layer.SetSourceText($"Layer {set}: {text}");
             layer.SetSourceText($"Layer {set}: {text}!\nline two");
-            if (before.Count > 1)
-                Assert.Equal(before, layer.TextRuns.Select(Style));
+            Assert.Equal(before, RunStyles(layer));
             styles[layer.SourceText!] = before;
             set++;
         }
@@ -286,8 +313,7 @@ public class SourceTextEditTests
         var reopened = AepProject.FromStream(new MemoryStream(Saved(project))).Items.Values.Where(i => i.ItemType == ItemType.Composition)
             .SelectMany(c => c.CompositionLayers).Where(l => l.SourceText?.StartsWith("Layer ") == true).ToList();
         Assert.Equal(set, reopened.Count);
-        Assert.All(reopened.Where(l => l.TextRuns.Count > 1), l => Assert.Equal(styles[l.SourceText!], l.TextRuns.Select(Style)));
-        Assert.All(reopened.Where(l => l.TextRuns.Count == 1), l => Assert.Equal(styles[l.SourceText!][^1], Style(l.TextRuns[0])));
+        Assert.All(reopened, l => Assert.Equal(styles[l.SourceText!], RunStyles(l)));
         if (path.EndsWith(".aep", StringComparison.OrdinalIgnoreCase))
         {
             foreach (var (layer, original) in originals)

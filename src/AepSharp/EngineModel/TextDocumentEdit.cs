@@ -36,9 +36,17 @@ internal static class TextDocumentEdit
             throw Unknown("holds no paragraph runs");
         if (run.At("6/0") is not RawArray { Items.Count: > 0 } styles || !styles.Items.All(IsRun))
             throw Unknown("holds no style runs");
-        var styleLengths = Lengths(styles).Select(l => (int)l!.Value).ToList();
-        if (styleLengths.Sum() != old.Length)
-            throw Unknown($"has style runs that do not cover its text ({styleLengths.Sum()} of {old.Length} characters)");
+        // Summed before narrowing, stopping past the text's length: a 64-bit length such as 2^32 + 2 would otherwise
+        // read as 2 and pass, and a sum of huge ones overflow. IsRun refused negative lengths, so lengths that sum to
+        // the text's each fit in it.
+        var storedLengths = Lengths(styles).Select(l => l!.Value).ToList();
+        long covered = 0;
+        foreach (var length in storedLengths)
+            if ((covered += length) > old.Length)
+                break;
+        if (covered != old.Length)
+            throw Unknown($"has style runs that do not cover its text ({storedLengths.Count} runs for {old.Length} characters)");
+        var styleLengths = storedLengths.Select(l => (int)l).ToList();
         if (document.At("1/1[0]/1") is not RawDict composed || composed.Get("2") is null)
             throw Unknown("holds no composed layout");
         var lines = composed.At("1/0") as RawArray;
