@@ -224,9 +224,11 @@ public class AepLayer
     /// <summary>
     /// Static X, Y and Z Position of a layer whose position dimensions are separated, in
     /// composition pixels; each null if animated or left at its default (the composition
-    /// centre for X and Y, 0 for Z).
+    /// centre for X and Y, 0 for Z). All three are null while Position is not separated:
+    /// After Effects stores X/Y/Z Position on nearly every layer but ignores them then
+    /// (<see cref="AepProperty.IsIgnored"/>).
     /// </summary>
-    public (double? X, double? Y, double? Z) SeparatedPosition => (
+    public (double? X, double? Y, double? Z) SeparatedPosition => !PositionDimensionsSeparated ? (null, null, null) : (
         TransformValue("ADBE Position_0") is [var x, ..] ? x : null,
         TransformValue("ADBE Position_1") is [var y, ..] ? y : null,
         TransformValue("ADBE Position_2") is [var z, ..] ? z : null);
