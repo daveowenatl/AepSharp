@@ -38,6 +38,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="AepSharp.Tests" />
     <InternalsVisibleTo Include="AepSharp.Tools" />
+    <InternalsVisibleTo Include="AepSharp.Tools.Tests" />
   </ItemGroup>
 
 </Project>

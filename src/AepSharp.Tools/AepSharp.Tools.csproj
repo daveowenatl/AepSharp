@@ -18,4 +18,8 @@
     <PackageReference Include="Spectre.Console.Cli" Version="0.55.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AepSharp.Tools.Tests" />
+  </ItemGroup>
+
 </Project>
