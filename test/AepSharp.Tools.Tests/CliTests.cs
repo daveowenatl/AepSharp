@@ -107,6 +107,29 @@ public class CliTests
         Assert.Contains(message, error);
     }
 
+    // A paragraph end in a layer's text is shown as \r, so the label (and the closing quote) stays on one line.
+    [Fact]
+    public void TheTreeShowsAParagraphEndInTheText()
+    {
+        var project = AepProject.Open(Sample);
+        project.Items.Values.SelectMany(i => i.CompositionLayers).First(l => l.SourceText is not null)
+            .SetSourceText("Price  \nOff\n");
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.aep");
+        using (var file = File.Create(path))
+            project.Save(file);
+        try
+        {
+            var (exit, output, _) = Aepdump("tree", path);
+
+            Assert.Equal(0, exit);
+            Assert.Contains("\"Price  \\rOff\\r\"", output);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void TheSceneIsWrittenToStdout()
     {

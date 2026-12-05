@@ -48,3 +48,10 @@ Since #31, a 2D layer's Z Position, Orientation and X/Y Rotation are no longer l
 Orientation and X/Y Rotation do nothing on a 2D layer in After Effects, so a renderer that draws a 2D layer as
 After Effects does reads this output the same way. A tool that used these entries to see what a 2D layer kept
 from when it was 3D no longer finds them.
+
+Since 0.18.0, a text layer's `text.content` keeps trailing spaces, whitespace-only text and empty last
+paragraphs; only the closing `\r` After Effects ends every text document with is left out (before, all trailing
+spaces, tabs and line breaks were). Paragraphs are separated by `\r`. The version stays 2: the field keeps its
+type and meaning and now holds the text as After Effects lays it out. No text in the corpus changes. One
+exception: a text document AepSharp cannot parse structurally (none in the corpus) is read by a fallback that
+keeps trailing spaces but gives `""` for whitespace-only text.

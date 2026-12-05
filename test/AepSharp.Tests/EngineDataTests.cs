@@ -107,6 +107,11 @@ public class EngineDataTests
     public void StripsTrailingCarriageReturn() =>
         Assert.Equal("2026 RAM", Extract(Seg("2026 RAM\r")));
 
+    // As the structural reader does, the fallback drops only the closing \r.
+    [Fact]
+    public void KeepsSpacesBeforeTheClosingBreak() =>
+        Assert.Equal("Price  ", Extract(Seg("Price  \r")));
+
     [Fact]
     public void EmptyInputYieldsEmptyString() =>
         Assert.Equal("", EngineData.ExtractDisplayText(Array.Empty<byte>()));

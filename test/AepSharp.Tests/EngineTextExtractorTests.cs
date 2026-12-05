@@ -89,6 +89,18 @@ public class EngineTextExtractorTests
         Assert.Equal(new[] { "2026 RAM\r" }, doc.Runs);
     }
 
+    // After Effects ends every document with one \r; only that closing break is dropped. Spaces and empty
+    // paragraphs before it are text, and a document without the closing break is read as stored.
+    [Theory]
+    [InlineData("Price  \r", "Price  ")]
+    [InlineData("Line\r\r", "Line\r")]
+    [InlineData("Tab\t\r", "Tab\t")]
+    [InlineData("\r", "")]
+    [InlineData("No break", "No break")]
+    [InlineData("Ends in a space ", "Ends in a space ")]
+    public void OnlyTheClosingBreakIsDropped(string run, string text) =>
+        Assert.Equal(text, Extract(Doc(Run(run)))!.Text);
+
     [Fact]
     public void ConcatenatesMultipleRunsInOrder()
     {
