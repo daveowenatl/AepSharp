@@ -4,24 +4,36 @@
 text as JSON for renderers and other tools. The first field, `schemaVersion`, says which version of the format
 follows.
 
+## Reading transform values
+
+A layer's `transform` holds static values only. An animated property is left out of `transform`, and its keys
+are in the layer's `animated` list; an expression is in the layer's `expressions` list. A transform value is at
+its After Effects default only when it is absent from `transform` **and** neither `animated` nor `expressions`
+lists it.
+
+For a layer whose Position is separated, `transform.position` is one `[x, y, z]` built from X, Y and Z Position.
+A `null` element is an animated dimension: take it from that dimension's entry in `animated`. Z is animated only
+on a 3D layer; a 2D layer can keep Z keys from when it was 3D, and `animated` may still list them, but After
+Effects ignores them, as a renderer should.
+
 ## When the version changes
 
 The version goes up when a renderer has to change to read the output correctly:
 
 - a field changes type (a number becomes a number or `null`, a value becomes a list);
 - a field changes meaning or unit;
-- a field is removed or renamed.
+- a field is removed or renamed;
+- a list's entries change meaning, or entries a renderer used are dropped.
 
-A new optional field does not change the version: a reader should ignore fields it does not know.
-
-A transform value absent from the output is at its After Effects default.
+A new optional field does not change the version: a reader should ignore fields it does not know. Nor does a new
+value of a string field such as `blendingMode`: a reader should treat a value it does not know as unsupported.
 
 ## Versions
 
-| Version | AepSharp | Change |
+| Version | Output | Change |
 |---|---|---|
-| 1 | up to 0.16.1 (#28) | The output before `schemaVersion` existed; it has no version field. |
-| 2 | #29 and later | `schemaVersion` is written first. For a layer whose Position is separated, `transform.position` is `[x, y, z]` with `null` for an animated dimension, whose keys are in the layer's `animated` list (version 1 wrote the composition centre for it). Z counts as animated only on a 3D layer. An animated Position that is not separated is left out of `transform`, as in version 1. |
+| 1 | AepSharp up to 0.16.1, and `main` between #29 and #30 | No `schemaVersion` field. Separated Position: an animated dimension took its default (the composition centre for x and y, 0 for z) when another dimension had a static value, and `position` was left out when none had. Output from `main` between #29 and #30 (never released) already has version 2's `null` dimensions, so a reader of output with no version field should accept `null` in `position`. |
+| 2 | #30 and later | `schemaVersion` is written first. For a layer whose Position is separated, an animated dimension of `transform.position` is `null` (see above). |
 
 Since 0.16.1 (#28), `animated` and `expressions` list only properties After Effects uses: the keys and
 expression of a separated Position, and of X/Y/Z Position while Position is not separated, are left out.

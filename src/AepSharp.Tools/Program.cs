@@ -216,9 +216,11 @@ internal sealed class SceneSettings : CommandSettings
 /// Emits a renderer-oriented JSON view of the project: every composition with its
 /// layers' timing (composition time), compositing (blend mode, track matte, stretch),
 /// static transform values, animated properties, effect parameters, source item and
-/// text layout and runs; plus footage with source paths. Transform values absent from the output
-/// are at their After Effects defaults. A separated position is one [x, y, z] with null for an
-/// animated dimension, whose keys are in the layer's animated list.
+/// text layout and runs; plus footage with source paths. A transform value absent from the output
+/// is at its After Effects default only when the layer's animated and expressions lists do not
+/// name it: an animated property is left out of transform. A separated position is one [x, y, z]
+/// with null for an animated dimension, whose keys are in the layer's animated list. The format
+/// and its versions are described in docs/scene-json.md.
 /// </summary>
 internal sealed class SceneCommand : Command<SceneSettings>
 {
