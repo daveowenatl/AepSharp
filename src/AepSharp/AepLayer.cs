@@ -16,9 +16,10 @@ public class AepLayer
     /// Renames the layer in the project, to be written by <see cref="AepProject.Save(Stream)"/>. A layer showing its
     /// source's name gets a name of its own, and expressions that refer to it by name are not updated.
     /// </summary>
-    /// <exception cref="ArgumentException">The name is empty or holds a NUL character.</exception>
+    /// <exception cref="ArgumentException">The name is empty, or holds a NUL character or half of a surrogate
+    /// pair.</exception>
     /// <exception cref="InvalidOperationException">The layer was read without a name chunk.</exception>
-    internal void Rename(string name)
+    public void Rename(string name)
     {
         AepItem.WriteName(NameBlock, name);
         Name = name;
@@ -51,7 +52,7 @@ public class AepLayer
     public bool EffectsEnabled { get; internal set; }
     public bool AudioEnabled { get; internal set; }
     public bool VideoEnabled { get; internal set; }
-    public List<AepProperty> Effects { get; internal set; } = new();
+    public IReadOnlyList<AepProperty> Effects { get; internal set; } = Array.Empty<AepProperty>();
     public AepProperty? Text { get; internal set; }
     /// <summary>A shape layer's contents (the "ADBE Root Vectors Group" tree); null for other layers.</summary>
     public AepProperty? Contents { get; internal set; }
@@ -325,11 +326,11 @@ public class AepLayer
     /// blob. Null for non-text layers; "" when the text run is empty. Read
     /// structurally (all runs concatenated) with a heuristic fallback. Paragraphs end in <c>\r</c>; the closing
     /// <c>\r</c> After Effects ends the document with is left out, and trailing spaces, whitespace-only text and
-    /// empty last paragraphs are kept (since 0.18.0; before, all trailing whitespace was trimmed). The fallback, used
+    /// empty last paragraphs are kept (since 0.18.0; before, all trailing whitespace was trimmed). The text
+    /// <see cref="SetSourceText"/> sets is read back as set, with its line breaks as <c>\r</c>. The fallback, used
     /// only for a document the structural reader cannot parse (none in the corpus), keeps trailing spaces too but
     /// reads whitespace-only text as "": it picks the last string with a visible character.
     /// </summary>
-    // Text set by SetSourceText is read back as set, with its line breaks as \r.
     public string? SourceText { get; internal set; }
 
     /// <summary>
@@ -385,7 +386,7 @@ public class AepLayer
     /// included: no document stores one to compare with), or half of a surrogate pair.</exception>
     /// <exception cref="InvalidOperationException">The layer holds no text document this library can rewrite
     /// or Source Text is animated (it keeps a key list, or the layer holds more than one text document).</exception>
-    internal void SetSourceText(string text)
+    public void SetSourceText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (TextDocumentList is not { RawPayload: { } payload } list)

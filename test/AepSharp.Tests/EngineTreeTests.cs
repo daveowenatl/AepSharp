@@ -85,8 +85,7 @@ public class EngineTreeTests
     [SkippableFact]
     public void EveryCorpusTextDocumentWritesBackAsItsOwnBytes()
     {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        Skip.If(string.IsNullOrEmpty(folder) || !Directory.Exists(folder), "AEPSHARP_CORPUS not set");
+        var folder = CorpusFolder();
 
         var documents = Directory.GetFiles(folder, "*.aep").Concat(Directory.GetFiles("data", "*.aep"))
             .SelectMany(TextDocuments).ToList();

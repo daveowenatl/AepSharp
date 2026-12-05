@@ -14,7 +14,8 @@ public enum KeyframeInterpolation
 /// <summary>
 /// Temporal ease on one side of a keyframe. Speed is in the property's stored
 /// units per second (fractions per second for percent properties such as
-/// Opacity and Scale); influence is a percentage of the segment duration (0–100).
+/// Opacity and Scale; pixels per second for the Anchor Point of a layer with a source, as its
+/// <see cref="AepProperty.Value"/> is in pixels); influence is a percentage of the segment duration (0–100).
 /// </summary>
 public readonly record struct AepKeyframeEase(double Speed, double Influence);
 
@@ -40,7 +41,9 @@ public sealed class AepKeyframe
     public KeyframeInterpolation InInterpolation { get; internal set; }
     public KeyframeInterpolation OutInterpolation { get; internal set; }
 
-    /// <summary>Keyframe value as stored (percent properties are fractions). Null for keyframe kinds without a numeric value.</summary>
+    /// <summary>Keyframe value in the units <see cref="AepProperty.Value"/> uses: as stored (percent properties are
+    /// fractions), but in pixels for the Anchor Point of a layer with a source. Null for keyframe kinds without a numeric
+    /// value.</summary>
     public IReadOnlyList<double>? Value { get; internal set; }
 
     /// <summary>Incoming ease, one entry per dimension (a single entry for 1D and spatial properties).</summary>
@@ -133,20 +136,17 @@ public sealed class AepKeyframe
     /// (<see cref="AepProperty.IsIgnored"/>) is refused, as the edit would have no effect.
     /// </summary>
     /// <exception cref="InvalidOperationException">The key holds no numeric value this library can write (a path or
-    /// marker key, or a record of a size it does not know), belongs to a layer or mask reference parameter or to a
-    /// property After Effects ignores (<see cref="AepProperty.IsIgnored"/>), or was not read from a
-    /// project.</exception>
+    /// marker key, or a record of a size it does not know), belongs to a layer or mask reference parameter, to an
+    /// effect's group start or end marker, or to a property After Effects ignores (<see cref="AepProperty.IsIgnored"/>),
+    /// or was not read from a project.</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component
     /// is not a finite number.</exception>
-    internal void SetValue(params double[] value)
+    public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
         if (Value is null || Record is null || Layout is null)
             throw new InvalidOperationException("This keyframe stores no numeric value this library can replace");
-        if (Owner?.PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
-            throw new InvalidOperationException($"'{Owner.MatchName}' is a reference, not a value");
-        Owner?.RefuseIfIgnored();
-        Owner?.RefuseIfGroupMarker();
+        Owner?.RefuseEdit(AepProperty.Edit.Key);
         var spatial = HasSpatialRecord;
         if (spatial && Place() < 0)
             throw new InvalidOperationException("This keyframe is not among its property's keyframes");
@@ -174,16 +174,16 @@ public sealed class AepKeyframe
     /// not safe from several threads at once: the property's keys share one record, written in place.
     /// </summary>
     /// <exception cref="InvalidOperationException">The key was not read from a project, its time scale is unknown, it
-    /// is roving (After Effects times a roving key itself), or it belongs to a property After Effects ignores
+    /// is roving (After Effects times a roving key itself), or it belongs to a layer or mask reference parameter, to an
+    /// effect's group start or end marker, or to a property After Effects ignores
     /// (<see cref="AepProperty.IsIgnored"/>).</exception>
     /// <exception cref="ArgumentOutOfRangeException">The time is not finite, does not fit the stored range, or does not
     /// lie strictly between the neighbouring keys' times.</exception>
-    internal void SetTime(double time)
+    public void SetTime(double time)
     {
         if (Record is null || Owner is null)
             throw new InvalidOperationException("This keyframe was not read from a project");
-        Owner.RefuseIfIgnored();
-        Owner.RefuseIfGroupMarker();
+        Owner.RefuseEdit(AepProperty.Edit.Key);
         if (TimeBase == 0)
             throw new InvalidOperationException("This keyframe's time scale is unknown");
         if (Roving)

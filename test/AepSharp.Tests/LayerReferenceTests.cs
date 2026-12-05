@@ -5,28 +5,12 @@ namespace AepSharp.Tests;
 /// <summary>Setting the layer a layer parameter names (a Layer Control, or an effect's layer such as Set Matte's).</summary>
 public class LayerReferenceTests
 {
-    private static byte[] Saved(AepProject project)
-    {
-        using var stream = new MemoryStream();
-        project.Save(stream);
-        return stream.ToArray();
-    }
-
-    private static AepProject Reopen(AepProject project) => AepProject.FromStream(new MemoryStream(Saved(project)));
-
     // Every layer parameter with the composition it belongs to, in file order.
     private static List<(AepItem Composition, AepLayer Layer, AepProperty Parameter)> LayerParameters(AepProject project) =>
         project.Items.Values.Where(i => i.ItemType == ItemType.Composition)
             .SelectMany(c => c.CompositionLayers.SelectMany(l => l.Effects.SelectMany(e => e.Properties)
                 .Where(p => p.PropertyType == PropertyType.LayerSelect).Select(p => (c, l, p))))
             .ToList();
-
-    private static string? Corpus(string name)
-    {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        var path = string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, name);
-        return path is not null && File.Exists(path) ? path : null;
-    }
 
     [Fact]
     public void ALayerControlNamesAnotherLayerOrNone()
@@ -98,8 +82,7 @@ public class LayerReferenceTests
     [SkippableFact]
     public void TheChoiceIsTheRecordsLayerIdAlone()
     {
-        var path = Corpus("effects.aep");
-        Skip.If(path is null, "AEPSHARP_CORPUS not set");
+        var path = CorpusFile("effects.aep");
         var project = AepProject.Open(path);
         var original = Saved(project);
         var parameters = LayerParameters(project);

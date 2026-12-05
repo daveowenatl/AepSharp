@@ -40,12 +40,15 @@ public sealed class AepMarker
 
     /// <summary>Sets the marker's comment in the project, to be written by <see cref="AepProject.Save(Stream)"/>.</summary>
     /// <exception cref="InvalidOperationException">The marker's record holds no comment string.</exception>
-    internal void SetComment(string comment)
+    /// <exception cref="ArgumentException">The comment holds a NUL character, which would end it when read, or half of a
+    /// surrogate pair, which has no UTF-8 form.</exception>
+    public void SetComment(string comment)
     {
         ArgumentNullException.ThrowIfNull(comment);
+        var bytes = StoredText.Encode(comment, nameof(comment), "A comment");
         if (Record?.Blocks.FirstOrDefault(b => b.Type == "Utf8" && b.Data is byte[]) is not { } block)
             throw new InvalidOperationException("This marker's record holds no comment string");
-        block.SetBytes(System.Text.Encoding.UTF8.GetBytes(comment));
+        block.SetBytes(bytes);
         Comment = comment;
     }
     public string Chapter { get; internal set; } = "";

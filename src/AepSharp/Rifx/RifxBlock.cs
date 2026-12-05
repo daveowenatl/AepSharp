@@ -40,7 +40,8 @@ internal class RifxBlock
             && Encoding.ASCII.GetString(data, 0, 4).Equals("Utf8", StringComparison.OrdinalIgnoreCase))
         {
             var strLen = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(4));
-            if (strLen + 8 <= Size)
+            // Against the bytes present, and without adding to the length: a length near 2^32 would wrap.
+            if (strLen <= (uint)(data.Length - 8))
                 return Encoding.UTF8.GetString(data, 8, (int)strLen).TrimEnd('\0');
         }
         return Encoding.UTF8.GetString(data).TrimEnd('\0');

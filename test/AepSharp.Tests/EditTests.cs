@@ -8,31 +8,6 @@ namespace AepSharp.Tests;
 /// </summary>
 public class EditTests
 {
-    private static string Fixture(string name) => Path.Combine("data", name);
-
-    private static string Corpus(string file)
-    {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        var path = string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, file);
-        Skip.If(path is null || !File.Exists(path), "AEPSHARP_CORPUS not set");
-        return path!;
-    }
-
-    private static byte[] Saved(AepProject project)
-    {
-        using var output = new MemoryStream();
-        project.Save(output);
-        return output.ToArray();
-    }
-
-    private static AepProject Reopen(AepProject project) => AepProject.FromStream(new MemoryStream(Saved(project)));
-
-    private static IEnumerable<AepLayer> Layers(AepProject project) =>
-        project.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers);
-
-    private static IEnumerable<AepProperty> Flatten(AepProperty? group) =>
-        group is null ? [] : group.Properties.SelectMany(p => Flatten(p).Prepend(p));
-
     public static TheoryData<string> Fixtures() => new(Directory.GetFiles("data", "*.aep").Select(Path.GetFileName)!);
 
     [Theory]
@@ -75,7 +50,7 @@ public class EditTests
     }
 
     private static IEnumerable<AepProperty> EffectParameters(AepProject project) =>
-        Layers(project).SelectMany(l => l.Effects.SelectMany(Flatten));
+        Layers(project).SelectMany(l => l.Effects.SelectMany(Descendants));
 
     [Fact]
     public void ObjectsWithoutAValueOrNameAreRefused()
@@ -91,7 +66,7 @@ public class EditTests
     [SkippableFact]
     public void AnEffectParameterIsWrittenAndReadBack()
     {
-        var project = AepProject.Open(Corpus("effects.aep"));
+        var project = AepProject.Open(CorpusFile("effects.aep"));
         var slider = EffectParameters(project).First(p => p.MatchName == "ADBE Slider Control-0001" && p.ValueList is not null);
         var index = EffectParameters(project).ToList().IndexOf(slider);
 
@@ -104,7 +79,7 @@ public class EditTests
     [SkippableFact]
     public void AValueEditChangesOnlyThatValuesBytes()
     {
-        var bytes = File.ReadAllBytes(Corpus("effects.aep"));
+        var bytes = File.ReadAllBytes(CorpusFile("effects.aep"));
         var project = AepProject.FromStream(new MemoryStream(bytes));
         var slider = EffectParameters(project).First(p => p.MatchName == "ADBE Slider Control-0001" && p.ValueList is not null);
         var cdat = slider.ValueList!.FindByType("cdat")!;
@@ -122,7 +97,7 @@ public class EditTests
     [SkippableFact]
     public void ATransformValueIsWrittenAndReadBack()
     {
-        var project = AepProject.Open(Corpus("layers-comps.aep"));
+        var project = AepProject.Open(CorpusFile("layers-comps.aep"));
         var layer = Layers(project).First(l => l.FindTransformProperty("ADBE Opacity")?.Value is not null);
 
         layer.FindTransformProperty("ADBE Opacity")!.SetValue(0.42);
@@ -196,8 +171,27 @@ public class EditTests
     {
         var project = AepProject.Open(Fixture("Layer-01.aep"));
 
+        var before = Saved(project);
+        // Half of a surrogate pair has no UTF-8 form: it would be saved as U+FFFD while the model kept it. Built here, as
+        // InlineData would turn it into U+FFFD itself.
+        var lone = "ABC" + (char)0xD800;
+
         Assert.Throws<ArgumentException>(() => Layers(project).First().Rename("a\0b"));
+        Assert.Throws<ArgumentException>(() => Layers(project).First().Rename(lone));
+        Assert.Throws<ArgumentException>(() => project.Items.Values.First(i => i.ItemType == ItemType.Composition).Rename(lone));
         Assert.Throws<ArgumentException>(() => project.Save(Path.Combine(Path.GetTempPath(), "x.AEPX")));
+        Assert.Equal(before, Saved(project));
+    }
+
+    [Fact]
+    public void SaveRefusesNothingToWriteAndNothingToWriteTo()
+    {
+        var project = AepProject.Open(Fixture("Layer-01.aep"));
+
+        Assert.Throws<ArgumentNullException>(() => project.Save((Stream)null!));
+        Assert.Throws<ArgumentNullException>(() => project.Save((string)null!));
+        Assert.Throws<ArgumentException>(() => project.Save(""));
+        Assert.Throws<InvalidOperationException>(() => new AepProject().Save(new MemoryStream()));
     }
 
     [Fact]
@@ -284,7 +278,7 @@ public class EditTests
     [SkippableFact]
     public void AnchorPointsAreWrittenInTheUnitsTheyAreReadIn()
     {
-        var project = AepProject.Open(Corpus("layers-comps.aep"));
+        var project = AepProject.Open(CorpusFile("layers-comps.aep"));
         var (layer, anchor) = Layers(project)
             .Select(l => (l, a: l.FindTransformProperty("ADBE Anchor Point")))
             .First(x => x.a?.ValueScale is not null && x.a.Value is not null);
@@ -300,8 +294,8 @@ public class EditTests
     [SkippableFact]
     public void AnimatedValuesAreRefused()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
-        var keyed = Layers(project).SelectMany(l => Flatten(l.Transform)).First(p => p.KeyframeCount > 0);
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
+        var keyed = Layers(project).SelectMany(l => Descendants(l.Transform)).First(p => p.KeyframeCount > 0);
 
         Assert.Throws<InvalidOperationException>(() => keyed.SetValue(keyed.Keyframes[0].Value!.ToArray()));
     }
@@ -309,7 +303,7 @@ public class EditTests
     [SkippableFact]
     public void MarkerCommentsAreWrittenAndReadBack()
     {
-        var project = AepProject.Open(Corpus("markers.aep"));
+        var project = AepProject.Open(CorpusFile("markers.aep"));
         var layer = Layers(project).First(l => l.Markers.Count > 0);
         var comp = project.Items.Values.First(i => i.Markers.Count > 0);
 
@@ -321,12 +315,15 @@ public class EditTests
         Assert.Equal("", reread.Items[comp.Id].Markers[^1].Comment);
         Assert.Equal(layer.Markers[0].Time, Layers(reread).First(l => l.Id == layer.Id).Markers[0].Time);
         Assert.Throws<ArgumentNullException>(() => layer.Markers[0].SetComment(null!));
+        Assert.Throws<ArgumentException>(() => layer.Markers[0].SetComment("Before\0after"));
+        Assert.Throws<ArgumentException>(() => layer.Markers[0].SetComment("Before" + (char)0xDC00));
+        Assert.Equal("Swap the product shot here", layer.Markers[0].Comment);
     }
 
     [SkippableFact]
     public void ACommentEditLeavesTheMarkersOtherStringsAlone()
     {
-        var project = AepProject.Open(Corpus("markers.aep"));
+        var project = AepProject.Open(CorpusFile("markers.aep"));
         var all = Layers(project).SelectMany(l => l.Markers).Concat(project.Items.Values.SelectMany(i => i.Markers)).ToList();
         var marker = all.First(m => m.Chapter.Length > 0 || m.Url.Length > 0 || m.Parameters.Count > 0);
         var index = all.IndexOf(marker);
@@ -344,8 +341,8 @@ public class EditTests
     [SkippableFact]
     public void AnAepxSavesAsTheBinaryProject()
     {
-        var aep = RifxReader.FromStream(File.OpenRead(Corpus("aepx-pair.aep")));
-        var fromXml = RifxReader.FromStream(new MemoryStream(Saved(AepProject.Open(Corpus("aepx-pair.aepx")))));
+        var aep = RifxReader.FromStream(File.OpenRead(CorpusFile("aepx-pair.aep")));
+        var fromXml = RifxReader.FromStream(new MemoryStream(Saved(AepProject.Open(CorpusFile("aepx-pair.aepx")))));
 
         // The pair differs only in the save counter (head bytes 16-19) and the XMP packet.
         foreach (var root in new[] { aep, fromXml })

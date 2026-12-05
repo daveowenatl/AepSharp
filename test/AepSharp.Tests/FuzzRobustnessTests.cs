@@ -90,8 +90,7 @@ public class FuzzRobustnessTests
     [SkippableFact]
     public void CorpusFilesFailCleanlyWhenCut()
     {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        Skip.If(string.IsNullOrEmpty(folder) || !Directory.Exists(folder), "AEPSHARP_CORPUS not set");
+        var folder = CorpusFolder();
         foreach (var file in Directory.GetFiles(folder, "*.aep").Order())
         {
             var bytes = File.ReadAllBytes(file);
@@ -118,6 +117,22 @@ public class FuzzRobustnessTests
         Encoding.ASCII.GetBytes(type).CopyTo(bytes, 0);
         BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(4), size);
         return bytes;
+    }
+
+    // A Utf8 string whose length field is near 2^32: adding the header's 8 bytes to it wrapped, so the length passed
+    // the check and the read threw ArgumentOutOfRangeException. It is read as plain text instead.
+    [Theory]
+    [InlineData(0xFFFFFFF8u)]
+    [InlineData(0xFFFFFFFFu)]
+    public void AStringLengthNearTheLimitIsNotTrusted(uint length)
+    {
+        var data = new byte[11];
+        Encoding.ASCII.GetBytes("Utf8").CopyTo(data, 0);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(4), length);
+        "abc"u8.CopyTo(data.AsSpan(8));
+        var block = new RifxBlock { Type = "Utf8", Data = data, Size = (uint)data.Length };
+
+        Assert.EndsWith("abc", block.ToAsciiString());
     }
 
     [Fact]

@@ -22,14 +22,6 @@ public class AepxAndVersionTests
         Assert.Equal(text, version.ToString());
     }
 
-    private static string? Corpus(string file)
-    {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        var path = string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, file);
-        Skip.If(path is null || !File.Exists(path), "AEPSHARP_CORPUS not set");
-        return path;
-    }
-
     // The container's bytes with the save counter (head bytes 16-19) zeroed and the XMP packet left out:
     // the only things that differ between an .aep and the .aepx saved right after it.
     private static byte[] Comparable(RifxList root)
@@ -47,8 +39,8 @@ public class AepxAndVersionTests
     [SkippableFact]
     public void AepxReadsIntoTheTreeOfItsAep()
     {
-        var aep = RifxReader.FromStream(File.OpenRead(Corpus("aepx-pair.aep")!));
-        var aepx = AepxReader.FromStream(File.OpenRead(Corpus("aepx-pair.aepx")!));
+        var aep = RifxReader.FromStream(File.OpenRead(CorpusFile("aepx-pair.aep")));
+        var aepx = AepxReader.FromStream(File.OpenRead(CorpusFile("aepx-pair.aepx")));
 
         Assert.NotNull(aepx.TrailingBytes);
         Assert.StartsWith("<?xpacket", Encoding.UTF8.GetString(aepx.TrailingBytes!));
@@ -58,8 +50,8 @@ public class AepxAndVersionTests
     [SkippableFact]
     public void AepxOpensAsTheSameProject()
     {
-        var aep = AepProject.Open(Corpus("aepx-pair.aep")!);
-        var aepx = AepProject.Open(Corpus("aepx-pair.aepx")!);
+        var aep = AepProject.Open(CorpusFile("aepx-pair.aep"));
+        var aepx = AepProject.Open(CorpusFile("aepx-pair.aepx"));
 
         Assert.Equal(aep.Items.Count, aepx.Items.Count);
         Assert.Equal(aep.Items.Values.Select(i => i.Name).Order(), aepx.Items.Values.Select(i => i.Name).Order());

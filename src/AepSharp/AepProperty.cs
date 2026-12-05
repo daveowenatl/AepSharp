@@ -11,13 +11,17 @@ public class AepProperty
     public string Label { get; internal set; } = "";
     public uint Index { get; internal set; }
     public PropertyType PropertyType { get; internal set; } = PropertyType.Custom;
-    public List<AepProperty> Properties { get; internal set; } = new();
-    public List<string> SelectOptions { get; internal set; } = new();
+    public IReadOnlyList<AepProperty> Properties => properties ??= PropertyList.AsReadOnly();
+    private IReadOnlyList<AepProperty>? properties;
+    // Filled by the parser; read-only outside, as the file is not rebuilt from it.
+    internal List<AepProperty> PropertyList { get; } = new();
+    public IReadOnlyList<string> SelectOptions { get; internal set; } = Array.Empty<string>();
 
     /// <summary>
     /// The property's static value as raw components (e.g. [x, y, z] for Position,
-    /// one element for scalars like Opacity). Values are exposed exactly as the
-    /// file stores them: percent-typed properties are fractions (100% = 1.0).
+    /// one element for scalars like Opacity). Values are exposed in the units the file stores them in:
+    /// percent-typed properties are fractions (100% = 1.0). The exception is the Anchor Point of a layer with a
+    /// source, which the file stores as a fraction of the source's size and which is exposed in pixels.
     /// Null for groups, for properties without a static value, and for animated
     /// properties (use <see cref="Keyframes"/> and <see cref="ValueAtTime"/>).
     /// </summary>
@@ -88,10 +92,12 @@ public class AepProperty
     /// True when After Effects ignores this property's own value and keys: a Position whose dimensions are separated
     /// (X/Y/Z Position hold them), an X/Y/Z Position ("ADBE Position_0/_1/_2") while they are not (Position
     /// holds them), or a property only a 3D layer uses (Z Position, Orientation, X and Y Rotation) on a 2D layer,
-    /// which keeps it from when it was 3D. Its own value and keys have no effect on what After Effects renders.
+    /// which keeps it from when it was 3D. Its own value and keys have no effect on what After Effects renders:
+    /// <see cref="SetValue"/>, <see cref="AddKeyframe"/>, <see cref="RemoveKeyframe"/> and a key's
+    /// <see cref="AepKeyframe.SetValue"/> and <see cref="AepKeyframe.SetTime"/> refuse such a property, as an edit
+    /// to it would save and change nothing.
     /// </summary>
-    // The editing methods (SetValue, AddKeyframe, RemoveKeyframe, AepKeyframe.SetValue and SetTime) refuse such a
-    // property, as an edit to it would save and change nothing; they refuse an effect's group markers likewise.
+    // The same methods refuse an effect's group markers, which are not parameters.
     public bool IsIgnored => DimensionsSeparated || UnusedFollower || UnusedOnTwoDLayer;
 
     /// <summary>True for X/Y/Z Position of a Transform group whose Position is not separated.</summary>
@@ -166,20 +172,17 @@ public class AepProperty
     /// refused, as its own value would have no effect. A property exposed in the Essential Graphics panel also has
     /// the panel's own stored value (<see cref="AepEssentialProperty"/>), which this does not change.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The property has no stored static value to replace, or After
-    /// Effects ignores it (<see cref="IsIgnored"/>).</exception>
+    /// <exception cref="InvalidOperationException">The property has no stored static value to replace (a group, an
+    /// animated property, a layer or mask reference, an effect's group start or end marker), or After Effects ignores
+    /// it (<see cref="IsIgnored"/>). The property is judged before the value: a property it refuses is refused
+    /// whatever the value.</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component is
     /// not a finite number.</exception>
-    internal void SetValue(params double[] value)
+    public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        RefuseIfIgnored();
+        RefuseEdit(Edit.Value);
         ValueEncoding.CheckFinite(value, $"'{MatchName}'");
-        if (KeyframeCount > 0 || Keyframes.Count > 0)
-            throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
-        if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
-            throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
-        RefuseIfGroupMarker();
         var creates = ValueList is null && CanCreateEffectRecord();
         var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Value?.Count;
         if (components is null || (!creates && ValueList?.FindByType("cdat") is null))
@@ -212,14 +215,15 @@ public class AepProperty
     /// which every layer parameter has; the owning layer's own id is its default. An enabled
     /// <see cref="Expression"/> still decides the rendered value.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The property is not a layer parameter, or has no stored layer
-    /// reference to replace.</exception>
+    /// <exception cref="InvalidOperationException">The property is not a layer parameter, has keys (which would hold the
+    /// choice instead), or has no stored layer reference to replace.</exception>
     /// <exception cref="ArgumentException">The layer is not a layer of the parameter's composition, or has no id (0,
     /// which would read back as None).</exception>
-    internal void SetLayerReference(AepLayer? layer)
+    public void SetLayerReference(AepLayer? layer)
     {
         if (PropertyType != PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{MatchName}' is not a layer parameter");
+        RefuseEdit(Edit.LayerReference);
         if (ValueList?.FindByType("tdpi") is not { } tdpi || tdpi.GetBytes() is not { Length: >= 4 } stored)
             throw new InvalidOperationException($"'{MatchName}' stores no layer reference");
         if (layer is not null && (LayerScope is null || !LayerScope.Any(l => ReferenceEquals(l, layer))))
@@ -290,18 +294,18 @@ public class AepProperty
     /// project are not safe from several threads at once.
     /// </summary>
     /// <returns>The new key, among <see cref="Keyframes"/> in time order.</returns>
-    /// <exception cref="InvalidOperationException">The property holds no value this library can key: a group, a path,
-    /// a text document, a layer or mask reference, a property After Effects ignores (<see cref="IsIgnored"/>: a
+    /// <exception cref="InvalidOperationException">The property holds no value this library can key: a group, an
+    /// effect's group start or end marker, a path, a text document, a layer or mask reference, a property After Effects ignores (<see cref="IsIgnored"/>: a
     /// separated Position, or X/Y/Z Position while Position is not separated), a static Time Remapping (enabling the remap is not supported), keys of a record this library
     /// does not know or holding more than its decoded keys, a property already holding 65,535 keys (the most a key
     /// list holds), or a parameter at its default of a kind that cannot be set yet.</exception>
     /// <exception cref="ArgumentException">The number of components is not the property's, a component is not a
     /// finite number, or a key already sits at that time.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The time is not finite or does not fit the stored range.</exception>
-    internal AepKeyframe AddKeyframe(double time, params double[] value)
+    public AepKeyframe AddKeyframe(double time, params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        RefuseKeyEdits();
+        RefuseEdit(Edit.Keys);
         var creates = ValueList is null && Keyframes.Count == 0 && CanCreateEffectRecord();
         var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Dimensions;
         if (!creates && (ValueList is null || components <= 0))
@@ -377,13 +381,13 @@ public class AepProperty
     /// <exception cref="ArgumentException">The key is not one of this property's keyframes.</exception>
     /// <exception cref="InvalidOperationException">The property's keys cannot be edited here (see
     /// <see cref="AddKeyframe"/>), or the key is Time Remapping's last (disabling the remap is not supported).</exception>
-    internal void RemoveKeyframe(AepKeyframe keyframe)
+    public void RemoveKeyframe(AepKeyframe keyframe)
     {
         ArgumentNullException.ThrowIfNull(keyframe);
         var place = ReferenceEquals(keyframe.Owner, this) ? keyframe.Place() : -1;
         if (place < 0)
             throw new ArgumentException($"The keyframe is not one of the keyframes of '{MatchName}'", nameof(keyframe));
-        RefuseKeyEdits();
+        RefuseEdit(Edit.Keys);
         var layout = WritableLayout();
         var keys = Keyframes.ToList();
         keys.RemoveAt(place);
@@ -411,9 +415,47 @@ public class AepProperty
         keyframe.Detach();
     }
 
+    /// <summary>The edits <see cref="RefuseEdit"/> judges.</summary>
+    internal enum Edit
+    {
+        /// <summary><see cref="SetValue"/>.</summary>
+        Value,
+        /// <summary><see cref="AddKeyframe"/> and <see cref="RemoveKeyframe"/>.</summary>
+        Keys,
+        /// <summary>A key's <see cref="AepKeyframe.SetValue"/> and <see cref="AepKeyframe.SetTime"/>. A key's time does
+        /// not touch a reference, but a reference's keys are refused all the same: no file has any, and every edit
+        /// refusing the same properties keeps the rules in one place.</summary>
+        Key,
+        /// <summary><see cref="SetLayerReference"/>, on a layer parameter.</summary>
+        LayerReference,
+    }
+
+    // Every refusal that depends on what kind of property this is, for every edit, in one place: a new rule is added
+    // here, not at each edit. The edits' own checks (their arguments, and whether the bytes are of a kind they can
+    // write) stay with them and come after these, so a property is judged before the value given for it.
+    internal void RefuseEdit(Edit edit)
+    {
+        var animated = KeyframeCount > 0 || Keyframes.Count > 0;
+        if (edit == Edit.LayerReference)
+        {
+            // A layer parameter holds its choice in its value record; keys would hold it instead.
+            if (animated)
+                throw new InvalidOperationException($"'{MatchName}' is animated; its layer cannot be set");
+            return;
+        }
+        if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
+            throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
+        RefuseIfGroupMarker();
+        RefuseIfIgnored();
+        if (edit == Edit.Value && animated)
+            throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
+        if (edit == Edit.Keys && (Path is not null || Keyframes.Any(k => k.Path is not null)))
+            throw new InvalidOperationException($"'{MatchName}' is a path; its keys cannot be added or removed yet");
+    }
+
     // A property After Effects ignores (IsIgnored): an edit to its value or keys would save without error and
     // change nothing.
-    internal void RefuseIfIgnored()
+    private void RefuseIfIgnored()
     {
         if (DimensionsSeparated)
             throw new InvalidOperationException($"'{MatchName}' has its dimensions separated: X/Y/Z Position hold its values");
@@ -426,24 +468,13 @@ public class AepProperty
     // The start (pard type 13) or end (14) of an effect's parameter group. After Effects keeps a value record for some
     // of them, but they are not parameters: a value or key set on one would change nothing. Only a parameter
     // definition (pard) is a marker; a whole effect is also a group, and keeps the general refusal.
-    internal void RefuseIfGroupMarker()
+    private void RefuseIfGroupMarker()
     {
         if (Definition is not null && (PropertyType == PropertyType.Group || (ushort)PropertyType == GroupEndType))
             throw new InvalidOperationException($"'{MatchName}' marks a parameter group; it holds no value to set");
     }
 
     private const ushort GroupEndType = 0x0E;
-
-    // Kinds of property whose keys are not added or removed here.
-    private void RefuseKeyEdits()
-    {
-        if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
-            throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
-        RefuseIfGroupMarker();
-        RefuseIfIgnored();
-        if (Path is not null || Keyframes.Any(k => k.Path is not null))
-            throw new InvalidOperationException($"'{MatchName}' is a path; its keys cannot be added or removed yet");
-    }
 
     // The template of the property's keys, when all are writable records of one key list of the header's size.
     private KeyRecordLayout WritableLayout()
@@ -595,7 +626,7 @@ public class AepProperty
                 continue;
             var subProp = ParseFromList(subData, subNames[i], effectDefinitions);
             subProp.Index = (uint)++subIndex;
-            prop.Properties.Add(subProp);
+            prop.PropertyList.Add(subProp);
         }
 
         // X/Y/Z Position are read only while their sibling Position's dimensions are separated. A Position at its
@@ -707,7 +738,7 @@ public class AepProperty
                     // Choosing a popup item overwrites pard@56, so another instance's copy holds that
                     // instance's choice, not this one's default (EffectCraft's aep-format.md §3.7).
                     subProp.Value = null;
-                prop.Properties.Add(subProp);
+                prop.PropertyList.Add(subProp);
             }
         }
 
@@ -833,7 +864,7 @@ public class AepProperty
                             var strContent = block.ToAsciiString();
                             if (prop.PropertyType == PropertyType.Select)
                             {
-                                prop.SelectOptions = new List<string>(strContent.Split('|'));
+                                prop.SelectOptions = Array.AsReadOnly(strContent.Split('|'));
                             }
                             else if (!string.IsNullOrEmpty(strContent))
                             {

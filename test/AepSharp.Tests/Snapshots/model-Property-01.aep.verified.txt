@@ -11,7 +11,11 @@
         Height: 1080,
         Framerate: 60.0,
         DurationSeconds: 60.0,
-        BackgroundColor: AAAA,
+        BackgroundColor: [
+          0,
+          0,
+          0
+        ],
         CompositionLayers: [
           {
             Index: 1,
@@ -643,17 +647,29 @@
               1.0,
               1.0
             ],
-            BackgroundColor: AAAA,
+            BackgroundColor: [
+              0,
+              0,
+              0
+            ],
             PixelAspect: 1.0,
             MotionBlurEnabled: false
           }
         ],
-        BackgroundColor: AAAA,
+        BackgroundColor: [
+          0,
+          0,
+          0
+        ],
         PixelAspect: 1.0,
         MotionBlurEnabled: false
       }
     ],
-    BackgroundColor: AAAA,
+    BackgroundColor: [
+      0,
+      0,
+      0
+    ],
     PixelAspect: 1.0,
     MotionBlurEnabled: false
   },

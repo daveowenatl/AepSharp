@@ -24,9 +24,20 @@ public class AepProject
     /// Writes the project as a binary <c>.aep</c>: an <c>.aep</c> as read, byte for byte, apart from the edits made through
     /// the model's editing methods (the <c>Rename</c>, <c>Set</c>, <c>Add</c> and <c>Remove</c> methods of items, layers,
     /// properties, keyframes and markers), which write into the chunks they were read from. A project read from an <c>.aepx</c>
-    /// is converted: its chunks as the XML reader built them (see <see cref="FromStream"/>).
+    /// is converted: its chunks as the XML reader built them (see <see cref="FromStream"/>). The project is written from
+    /// the stream's position and the stream is not truncated, so give it an empty stream: writing over an existing file
+    /// that is longer leaves its old tail after the project, which is read back as bytes after the project and written
+    /// again by every later save. Open an existing file with <see cref="FileMode.Truncate"/>, or set its length to 0.
     /// </summary>
-    internal void Save(Stream output) => RifxWriter.Write(Tree, output);
+    /// <exception cref="ArgumentNullException"><paramref name="output"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">The project was not read from a file.</exception>
+    public void Save(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        if (Tree is null)
+            throw new InvalidOperationException("This project was not read from a file; there is nothing to write");
+        RifxWriter.Write(Tree, output);
+    }
 
     /// <summary>
     /// Writes the project to <paramref name="path"/> as a binary <c>.aep</c>. The bytes go to a temporary file
@@ -35,11 +46,18 @@ public class AepProject
     /// temporary file is owner-only until then). On Unix the replaced file's owner and group are not carried over: the
     /// saved file is a new file, owned by the saving user, with the group a new file in that folder gets (the user's
     /// group, or the folder's when it has the set-group-ID bit). To keep them, write the existing file through
-    /// <see cref="Save(Stream)"/> instead, without the protection the temporary file gives against a failed save.
+    /// <see cref="Save(Stream)"/> instead, opened with <see cref="FileMode.Truncate"/>, without the protection the temporary
+    /// file gives against a failed save.
     /// </summary>
-    /// <exception cref="ArgumentException">The path ends in <c>.aepx</c>: Save writes the binary form only.</exception>
-    internal void Save(string path)
+    /// <exception cref="ArgumentException">The path is empty, or ends in <c>.aepx</c>: Save writes the binary form
+    /// only.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">The project was not read from a file.</exception>
+    public void Save(string path)
     {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (Tree is null)
+            throw new InvalidOperationException("This project was not read from a file; there is nothing to write");
         if (Path.GetExtension(path).Equals(".aepx", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Save writes a binary .aep; an .aepx name would make After Effects read it as XML", nameof(path));
         var full = Path.GetFullPath(path);

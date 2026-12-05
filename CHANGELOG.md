@@ -13,7 +13,7 @@ below record what each one changed.
 
 ## Upgrading from 0.6.0 or earlier
 
-The public API only grew, with two exceptions that can stop code compiling or change what it does:
+The public API only grew, with three exceptions that can stop code compiling or change what it does:
 
 - **`AepProject.Items`** is an `IReadOnlyDictionary<uint, AepItem>`, no longer a `Dictionary` (0.14.0). Most code
   that reads it (`TryGetValue`, `ContainsKey`, `Count`, the indexer, LINQ over `Values`) compiles as before. Code that
@@ -24,6 +24,9 @@ The public API only grew, with two exceptions that can stop code compiling or ch
   (0), so every mask that was not Add read as `Unknown`; each now reports its mode (`Subtract`, `Intersect`,
   `Lighten`, `Darken`, `Difference`, `None`). Code that tests for `Unknown`, or stored the number, behaves
   differently.
+- **`CompositionLayers`, `FolderContents`, `Effects`, `Properties`, `SelectOptions` and `BackgroundColor`** are
+  read-only lists, no longer `List<T>` or `byte[]` (0.21.0-preview.1). Code that reads them compiles as before; see
+  that version for the code that does not.
 
 Values read from the same file can differ, because these readings were corrected:
 
@@ -52,8 +55,8 @@ Values read from the same file can differ, because these readings were corrected
 | 0.17.0 | `AepProperty.IsIgnored` on a 2D layer's Z Position, Orientation, X and Y Rotation | false | true: After Effects ignores them (a camera or light is always 3D) |
 | 0.18.0 | `AepLayer.SourceText` | trailing spaces, tabs and line breaks trimmed | only the closing paragraph end dropped: trailing spaces and an empty last paragraph are kept |
 
-**`FromStream` reads its stream to the end** (0.8.1). Bytes after the project are kept, for saving (not yet public),
-and more than 16 MiB of them is refused with `InvalidDataException` (0.9.0). Pass a stream that ends where the
+**`FromStream` reads its stream to the end** (0.8.1). Bytes after the project are kept, so that `Save` writes them
+back, and more than 16 MiB of them is refused with `InvalidDataException` (0.9.0). Pass a stream that ends where the
 project does: a stream that stays open, such as a socket, blocks, and anything after an embedded project is consumed.
 
 Files that failed to open, or opened with wrong values, now open correctly: see 0.7.1 and 0.14.2. A malformed file
@@ -64,16 +67,46 @@ size of the project: a large file still makes a large model.
 
 ## [Unreleased]
 
+## [0.21.0-preview.1] - 2026-12-05
+
+A preview: it publishes the editing and saving API for integration testing. It may change before it is final.
+Install it with `dotnet add package AepSharp --prerelease`.
+
 ### Added
 
-- Editing (internal): `AepProperty.SetLayerReference` sets the layer a layer parameter names (a Layer Control,
-  or an effect's layer such as Set Matte's), a layer of the same composition or None.
+- Editing and saving are public (see [docs/editing.md](docs/editing.md)): `AepProject.Save`, `Rename` on items and
+  layers, `AepLayer.SetSourceText`, `AepProperty.SetValue`, `SetLayerReference`, `AddKeyframe` and
+  `RemoveKeyframe`, `AepKeyframe.SetValue` and `SetTime`, and `AepMarker.SetComment`. They were `internal` in
+  0.20.0; 0.10.0 to 0.19.0, which added most of them, were never published.
+- `AepProperty.SetLayerReference` sets the layer a layer parameter names (a Layer Control, or an effect's layer
+  such as Set Matte's), a layer of the same composition or None.
+
+### Changed
+
+- **Breaking:** `AepItem.CompositionLayers`, `AepItem.FolderContents`, `AepLayer.Effects`, `AepProperty.Properties`
+  and `AepProperty.SelectOptions` are `IReadOnlyList<T>`, no longer `List<T>`, and `AepItem.BackgroundColor` is an
+  `IReadOnlyList<byte>`, no longer a `byte[]`. Adding to or removing from them never changed the file `Save` writes;
+  now it does not compile. Code that reads them (`Count`, the indexer, `foreach`, LINQ) is unchanged; code that names
+  the type as `List<T>` or `byte[]`, or calls `List` methods such as `FindIndex`, does not compile until it is
+  changed, and an assembly built against 0.20.0 that reads them fails with `MissingMethodException` until it is
+  rebuilt. A serializer that wrote `BackgroundColor` as a base64 string (as `System.Text.Json` does a `byte[]`) now
+  writes an array of three numbers.
+- The editing methods share one set of refusals, so each refuses what the others do: a key's `SetTime` now refuses a
+  key of a mask or layer parameter, and `SetLayerReference` refuses a layer parameter with keys.
+- `AepMarker.SetComment` and `Rename` refuse a NUL character and half of a surrogate pair, which has no UTF-8 form,
+  as `SetSourceText` does.
+- `AepProject.Save` throws `ArgumentNullException` for a null stream or path, and documents that the stream must be
+  empty: it is written from its position and not truncated.
+- `AepProperty.Value`, `AepKeyframe.Value` and the ease speed now document the Anchor Point of a layer with a
+  source, which reads in pixels although the file stores a fraction of the source's size.
 
 ### Fixed
 
-- Editing (internal): `SetValue`, `AddKeyframe`, `RemoveKeyframe` and a keyframe's `SetValue` and `SetTime` refuse
+- Editing: `SetValue`, `AddKeyframe`, `RemoveKeyframe` and a keyframe's `SetValue` and `SetTime` refuse
   the start and end markers of an effect's parameter group, which After Effects stores with a value record but
   which are not parameters.
+- A malformed file whose `Utf8` string declares a length near 2^32 threw `ArgumentOutOfRangeException`; the length
+  is checked against the bytes present, and the string is read as plain text.
 
 ## [0.20.0] - 2026-12-05
 
@@ -205,7 +238,7 @@ earlier, see above.
 
 ## [0.10.0] - 2026-12-04
 
-The editing and saving API that 0.10.0 to 0.19.0 add is `internal` until it is complete (see 0.20.0).
+The editing and saving API that 0.10.0 to 0.19.0 add is `internal` in 0.20.0 and public from 0.21.0-preview.1.
 
 ### Added
 
@@ -334,7 +367,8 @@ Readings checked against After Effects' own.
 
 First NuGet package, for net8.0, net9.0 and net10.0.
 
-[Unreleased]: https://github.com/daveowenatl/AepSharp/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/daveowenatl/AepSharp/compare/v0.21.0-preview.1...HEAD
+[0.21.0-preview.1]: https://github.com/daveowenatl/AepSharp/compare/v0.20.0...v0.21.0-preview.1
 [0.20.0]: https://github.com/daveowenatl/AepSharp/compare/v0.6.0...v0.20.0
 [0.19.0]: https://github.com/daveowenatl/AepSharp/commit/76db753
 [0.18.0]: https://github.com/daveowenatl/AepSharp/commit/0039e57

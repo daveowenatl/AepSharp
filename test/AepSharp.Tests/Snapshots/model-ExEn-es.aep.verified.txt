@@ -2,7 +2,11 @@
   ExpressionEngine: extendscript,
   RootFolder: {
     Name: root,
-    BackgroundColor: AAAA,
+    BackgroundColor: [
+      0,
+      0,
+      0
+    ],
     PixelAspect: 1.0,
     MotionBlurEnabled: false
   },

@@ -28,10 +28,11 @@ public class AepItem
     /// on UTF-8 and Latin-1) and is cut to the 255 characters the field holds. Unlike a rename in After
     /// Effects, expressions that refer to the item by name (<c>comp("…")</c>) are not updated.
     /// </summary>
-    /// <exception cref="ArgumentException">The name is empty, holds a NUL character, or is not ASCII for a solid.</exception>
+    /// <exception cref="ArgumentException">The name is empty, holds a NUL character or half of a surrogate pair, or is
+    /// not ASCII for a solid.</exception>
     /// <exception cref="InvalidOperationException">The item is the root folder or a placeholder, or was read without a
     /// name chunk.</exception>
-    internal void Rename(string name)
+    public void Rename(string name)
     {
         if (ItemType == ItemType.Footage && FootageType == FootageType.Placeholder)
             throw new InvalidOperationException("Renaming a placeholder is not supported: its name field's layout is unverified");
@@ -72,16 +73,18 @@ public class AepItem
     internal static void WriteName(RifxBlock? block, string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        if (name.Contains('\0'))
-            throw new ArgumentException("A name cannot hold a NUL character", nameof(name));
+        var bytes = StoredText.Encode(name, nameof(name), "A name");
         if (block is null)
             throw new InvalidOperationException("This object has no name chunk to write");
-        block.SetBytes(Encoding.UTF8.GetBytes(name));
+        block.SetBytes(bytes);
     }
 
     public uint Id { get; internal set; }
     public ItemType ItemType { get; internal set; }
-    public List<AepItem> FolderContents { get; internal set; } = new();
+    public IReadOnlyList<AepItem> FolderContents => folderContents ??= FolderList.AsReadOnly();
+    private IReadOnlyList<AepItem>? folderContents;
+    // Filled by the parser; read-only outside, as the file is not rebuilt from it.
+    internal List<AepItem> FolderList { get; } = new();
     public ushort Width { get; internal set; }
     public ushort Height { get; internal set; }
     /// <summary>Frames per second; 0 when the file states none (a zero divisor).</summary>
@@ -103,8 +106,11 @@ public class AepItem
 
     /// <summary>A solid's colour as RGB 0-1; null for other items. Three big-endian f32s at 14 in the opti block, per py-aep's SoliOptiChunk.</summary>
     public IReadOnlyList<double>? SolidColor { get; internal set; }
-    public byte[] BackgroundColor { get; internal set; } = new byte[3];
-    public List<AepLayer> CompositionLayers { get; internal set; } = new();
+    public IReadOnlyList<byte> BackgroundColor { get; internal set; } = Array.AsReadOnly(new byte[3]);
+    public IReadOnlyList<AepLayer> CompositionLayers => compositionLayers ??= LayerList.AsReadOnly();
+    private IReadOnlyList<AepLayer>? compositionLayers;
+    // Filled by the parser; read-only outside, as the file is not rebuilt from it.
+    internal List<AepLayer> LayerList { get; } = new();
 
     /// <summary>A composition's work area start in seconds (<c>cdta</c> 28/32); 0 for other items.</summary>
     public double WorkAreaStart { get; internal set; }
@@ -195,7 +201,7 @@ public class AepItem
                     foreach (var childList in childLists)
                     {
                         var child = Parse(childList, project);
-                        item.FolderContents.Add(child);
+                        item.FolderList.Add(child);
                     }
                     break;
                 }
@@ -282,7 +288,7 @@ public class AepItem
                     var secDividend = BinaryPrimitives.ReadUInt32BigEndian(cdta.AsSpan(44));
                     var secDivisor = BinaryPrimitives.ReadUInt32BigEndian(cdta.AsSpan(48));
                     item.DurationSeconds = Ratio(secDividend, secDivisor);
-                    item.BackgroundColor = new[] { cdta[52], cdta[53], cdta[54] };
+                    item.BackgroundColor = Array.AsReadOnly(new[] { cdta[52], cdta[53], cdta[54] });
                     item.Width = BinaryPrimitives.ReadUInt16BigEndian(cdta.AsSpan(140));
                     item.Height = BinaryPrimitives.ReadUInt16BigEndian(cdta.AsSpan(142));
                     ReadCompositionSettings(item, cdta, fpsDividend);
@@ -305,7 +311,7 @@ public class AepItem
                         layerIndex++;
                         var layer = AepLayer.Parse(layerList, project, fpsDividend);
                         layer.Index = (uint)layerIndex;
-                        item.CompositionLayers.Add(layer);
+                        item.LayerList.Add(layer);
                     }
                     AepLayer.ResolveTrackMattes(item.CompositionLayers);
                     AepLayer.BindLayerParameters(item.CompositionLayers);

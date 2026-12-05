@@ -16,9 +16,8 @@ public class CorpusTests
 
     private static AepItem Composition(string file, string name)
     {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        Skip.If(string.IsNullOrEmpty(folder) || !File.Exists(Path.Combine(folder, file)), "AEPSHARP_CORPUS not set");
-        var project = Projects.GetOrAdd(file, f => AepProject.Open(Path.Combine(folder!, f)));
+        var path = CorpusFile(file);
+        var project = Projects.GetOrAdd(file, _ => AepProject.Open(path));
         return project.Items.Values.Single(i => i.ItemType == ItemType.Composition && i.Name == name);
     }
 
