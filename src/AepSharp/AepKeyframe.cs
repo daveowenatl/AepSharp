@@ -146,6 +146,7 @@ public sealed class AepKeyframe
         if (Owner?.PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{Owner.MatchName}' is a reference, not a value");
         Owner?.RefuseIfIgnored();
+        Owner?.RefuseIfGroupMarker();
         var spatial = HasSpatialRecord;
         if (spatial && Place() < 0)
             throw new InvalidOperationException("This keyframe is not among its property's keyframes");
@@ -182,6 +183,7 @@ public sealed class AepKeyframe
         if (Record is null || Owner is null)
             throw new InvalidOperationException("This keyframe was not read from a project");
         Owner.RefuseIfIgnored();
+        Owner.RefuseIfGroupMarker();
         if (TimeBase == 0)
             throw new InvalidOperationException("This keyframe's time scale is unknown");
         if (Roving)
