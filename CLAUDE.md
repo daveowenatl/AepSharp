@@ -8,6 +8,14 @@ C# parser for Adobe After Effects .aep project files. Port of [boltframe/afteref
 - Test: `dotnet test`
 - Format: `dotnet format --no-restore`
 
+## Versions and releases
+
+- A pull request does not change `<Version>` in `src/AepSharp/AepSharp.csproj`. It adds its notes to
+  `## [Unreleased]` in `CHANGELOG.md`, marking a break **Breaking:** and a changed reading in the upgrade table.
+- A release is chosen, not automatic: one pull request sets `<Version>`, renames Unreleased to that version with
+  the date, and adds its link; after it merges, pushing the tag `v<Version>` publishes the package
+  (`.github/workflows/release.yml`).
+
 ## Architecture
 
 - `src/AepSharp/Rifx/` — internal RIFX (big-endian RIFF) binary reader
