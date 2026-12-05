@@ -157,13 +157,6 @@ public class SourceTextEditTests
         project.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers)
             .Where(l => l.SourceText is not null);
 
-    private static byte[] Saved(AepProject project)
-    {
-        using var stream = new MemoryStream();
-        project.Save(stream);
-        return stream.ToArray();
-    }
-
     [Fact]
     public void TheNewTextIsSavedAndNothingElseChanges()
     {
@@ -260,8 +253,7 @@ public class SourceTextEditTests
     [SkippableFact]
     public void EveryCorpusTextLayerTakesNewText()
     {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        Skip.If(string.IsNullOrEmpty(folder) || !File.Exists(Path.Combine(folder, "text.aep")), "AEPSHARP_CORPUS not set");
+        var folder = CorpusFolder();
 
         var set = Directory.GetFiles(folder, "*.aep").Concat(Directory.GetFiles(folder, "*.aepx")).Sum(SetsEveryTextLayer);
 
@@ -272,8 +264,7 @@ public class SourceTextEditTests
     [SkippableFact]
     public void ARangeStyledCorpusTextKeepsItsStyles()
     {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        Skip.If(string.IsNullOrEmpty(folder) || !File.Exists(Path.Combine(folder, "text.aep")), "AEPSHARP_CORPUS not set");
+        var folder = CorpusFolder();
         var project = AepProject.Open(Path.Combine(folder, "text.aep"));
         var layer = TextLayers(project).Single(l => l.TextRuns.Count == 3);
         var styles = layer.TextRuns.Select(Style).ToList();

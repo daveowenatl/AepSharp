@@ -5,31 +5,11 @@ namespace AepSharp.Tests;
 /// <summary>Changing the value and time of keyframes After Effects stored.</summary>
 public class KeyframeEditTests
 {
-    private static string Corpus(string file)
-    {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        var path = string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, file);
-        Skip.If(path is null || !File.Exists(path), "AEPSHARP_CORPUS not set");
-        return path!;
-    }
-
-    private static byte[] Saved(AepProject project)
-    {
-        using var stream = new MemoryStream();
-        project.Save(stream);
-        return stream.ToArray();
-    }
-
-    private static AepProject Reopen(AepProject project) => AepProject.FromStream(new MemoryStream(Saved(project)));
-
     // Every keyed property of every layer, in a stable order (so a reopened project lines up with the original).
     private static List<AepProperty> Keyed(AepProject project) =>
         project.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers)
             .SelectMany(l => new[] { l.Transform, l.Text, l.Contents, l.TimeRemap }.Concat(l.Effects).Concat(l.Masks.Select(m => m.Shape)))
-            .Where(p => p is not null).SelectMany(p => Flatten(p!)).Where(p => p.Keyframes.Count > 0).ToList();
-
-    private static IEnumerable<AepProperty> Flatten(AepProperty property) =>
-        new[] { property }.Concat(property.Properties.SelectMany(Flatten));
+            .Where(p => p is not null).SelectMany(p => SelfAndDescendants(p!)).Where(p => p.Keyframes.Count > 0).ToList();
 
     private static List<int> ChangedBytes(byte[] a, byte[] b)
     {
@@ -64,7 +44,7 @@ public class KeyframeEditTests
     [SkippableFact]
     public void APlainKeysValueChangesOnlyItsValueBytesAndReadsBack()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var before = Saved(project);
         var opacity = Keyed(project).First(p => p.MatchName == "ADBE Opacity");
         var index = Keyed(project).IndexOf(opacity);
@@ -80,7 +60,7 @@ public class KeyframeEditTests
     [SkippableFact]
     public void AValueEditedInTheReadArrayIsStillWritten()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var opacity = Keyed(project).First(p => p.MatchName == "ADBE Opacity");
         var index = Keyed(project).IndexOf(opacity);
         var key = opacity.Keyframes[1];
@@ -101,7 +81,7 @@ public class KeyframeEditTests
             p.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers)
                 .Select(l => l.FindTransformProperty("ADBE Opacity")).OfType<AepProperty>()
                 .Where(o => o.Keyframes.Count == 0 && o.Value is not null).ToList();
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var opacity = Opacities(project).First();
         var index = Opacities(project).IndexOf(opacity);
 
@@ -117,7 +97,7 @@ public class KeyframeEditTests
     [SkippableFact]
     public void ABadValueIsRefusedAndWritesNothing()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var before = Saved(project);
         var key = Keyed(project).First(p => p.MatchName == "ADBE Opacity").Keyframes[1];
 
@@ -132,7 +112,7 @@ public class KeyframeEditTests
     [SkippableFact]
     public void ASpatialKeysValueReadsBackAndClearsTheSegmentLengthsAroundIt()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var position = Keyed(project).First(p => p.MatchName == "ADBE Position" && p.Keyframes.Count == 3 && !p.Keyframes.Any(k => k.Roving));
         var index = Keyed(project).IndexOf(position);
         var keys = position.Keyframes;
@@ -181,7 +161,7 @@ public class KeyframeEditTests
     public void AColourKeysValueClearsTheColourDistancesAroundIt()
     {
         double Distance(AepKeyframe key) => BinaryPrimitives.ReadDoubleBigEndian(key.Record!.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset));
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         // After Effects itself leaves some colour distances at 0; take a colour whose first segment has one.
         var colour = Keyed(project).First(p => p.Keyframes.Count >= 2 && p.Keyframes[0].Value?.Count == 4 && Distance(p.Keyframes[0]) != 0);
         var keys = colour.Keyframes;
@@ -196,7 +176,7 @@ public class KeyframeEditTests
     [SkippableFact]
     public void APlainMultiDimensionalKeyChangesOnlyItsValueBytesAndReadsBack()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var scale = Keyed(project).First(p => p.MatchName == "ADBE Scale");
         var index = Keyed(project).IndexOf(scale);
         var key = scale.Keyframes[0];
@@ -215,7 +195,7 @@ public class KeyframeEditTests
     [SkippableFact]
     public void AnAnchorPointKeyIsSetInPixels()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var anchor = Keyed(project).First(p => p.MatchName == "ADBE Anchor Point");
         var index = Keyed(project).IndexOf(anchor);
         var target = new[] { 123.0, 45.0, 0.0 }.Take(anchor.Keyframes[0].Value!.Count).ToArray();
@@ -229,7 +209,7 @@ public class KeyframeEditTests
     [SkippableFact]
     public void AnAnchorPointComponentPassedBackAsReadKeepsItsStoredBits()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var anchor = Keyed(project).First(p => p.MatchName == "ADBE Anchor Point");
         var index = Keyed(project).IndexOf(anchor);
         var key = anchor.Keyframes[0];
@@ -280,7 +260,7 @@ public class KeyframeEditTests
     [SkippableFact]
     public void AnEffectColourKeyReadsBack()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var colour = Keyed(project).First(p => p.Keyframes[0].Value?.Count == 4);
         var index = Keyed(project).IndexOf(colour);
 
@@ -292,7 +272,7 @@ public class KeyframeEditTests
     [SkippableFact]
     public void AKeyMovesBetweenItsNeighboursAndNoFurther()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var position = Keyed(project).First(p => p.MatchName == "ADBE Position" && p.Keyframes.Count == 3 && !p.Keyframes.Any(k => k.Roving));
         var index = Keyed(project).IndexOf(position);
         var keys = position.Keyframes;
@@ -319,7 +299,7 @@ public class KeyframeEditTests
     [SkippableFact]
     public void ARovingKeysTimeIsRefused()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var roving = Keyed(project).SelectMany(p => p.Keyframes).First(k => k.Roving);
 
         Assert.Throws<InvalidOperationException>(() => roving.SetTime(roving.Time));
@@ -328,7 +308,7 @@ public class KeyframeEditTests
     [SkippableFact]
     public void APathKeyCanBeMovedButHasNoNumericValue()
     {
-        var project = AepProject.Open(Corpus("masks.aep"));
+        var project = AepProject.Open(CorpusFile("masks.aep"));
         var shape = Keyed(project).First(p => p.Keyframes[0].Path is not null);
         var index = Keyed(project).IndexOf(shape);
         var last = shape.Keyframes[^1];

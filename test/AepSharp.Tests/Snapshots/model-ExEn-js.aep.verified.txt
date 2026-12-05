@@ -2,7 +2,11 @@
   ExpressionEngine: javascript-1.0,
   RootFolder: {
     Name: root,
-    BackgroundColor: AAAA,
+    BackgroundColor: [
+      0,
+      0,
+      0
+    ],
     PixelAspect: 1.0,
     MotionBlurEnabled: false
   },

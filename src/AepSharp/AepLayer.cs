@@ -51,7 +51,7 @@ public class AepLayer
     public bool EffectsEnabled { get; internal set; }
     public bool AudioEnabled { get; internal set; }
     public bool VideoEnabled { get; internal set; }
-    public List<AepProperty> Effects { get; internal set; } = new();
+    public IReadOnlyList<AepProperty> Effects { get; internal set; } = Array.Empty<AepProperty>();
     public AepProperty? Text { get; internal set; }
     /// <summary>A shape layer's contents (the "ADBE Root Vectors Group" tree); null for other layers.</summary>
     public AepProperty? Contents { get; internal set; }

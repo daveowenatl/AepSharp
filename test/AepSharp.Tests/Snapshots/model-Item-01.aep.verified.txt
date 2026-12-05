@@ -15,7 +15,11 @@
             Height: 856,
             Framerate: 21.0,
             DurationSeconds: 31.0,
-            BackgroundColor: D0tS,
+            BackgroundColor: [
+              15,
+              75,
+              82
+            ],
             CompositionLayers: [
               {
                 Index: 1,
@@ -329,7 +333,11 @@
             RendererName: Classic 3D
           }
         ],
-        BackgroundColor: AAAA,
+        BackgroundColor: [
+          0,
+          0,
+          0
+        ],
         PixelAspect: 1.0,
         MotionBlurEnabled: false
       },
@@ -345,7 +353,11 @@
             Height: 639,
             Framerate: 29.97,
             DurationSeconds: 71.338004671338,
-            BackgroundColor: kc5V,
+            BackgroundColor: [
+              145,
+              206,
+              85
+            ],
             WorkAreaDuration: 71.338004671338,
             PixelAspect: 0.9090909090909091,
             MotionBlurEnabled: false,
@@ -356,7 +368,11 @@
             RendererName: Classic 3D
           }
         ],
-        BackgroundColor: AAAA,
+        BackgroundColor: [
+          0,
+          0,
+          0
+        ],
         PixelAspect: 1.0,
         MotionBlurEnabled: false
       },
@@ -376,7 +392,11 @@
               0.0,
               1.0
             ],
-            BackgroundColor: AAAA,
+            BackgroundColor: [
+              0,
+              0,
+              0
+            ],
             PixelAspect: 1.0,
             MotionBlurEnabled: false
           },
@@ -392,7 +412,11 @@
               1.0,
               0.0
             ],
-            BackgroundColor: AAAA,
+            BackgroundColor: [
+              0,
+              0,
+              0
+            ],
             PixelAspect: 1.0,
             MotionBlurEnabled: false
           },
@@ -405,7 +429,11 @@
             Framerate: 123.45669555664062,
             DurationSeconds: 127.0,
             FootageType: Placeholder,
-            BackgroundColor: AAAA,
+            BackgroundColor: [
+              0,
+              0,
+              0
+            ],
             PixelAspect: 1.0,
             MotionBlurEnabled: false
           },
@@ -421,12 +449,20 @@
               0.0,
               0.0
             ],
-            BackgroundColor: AAAA,
+            BackgroundColor: [
+              0,
+              0,
+              0
+            ],
             PixelAspect: 1.0,
             MotionBlurEnabled: false
           }
         ],
-        BackgroundColor: AAAA,
+        BackgroundColor: [
+          0,
+          0,
+          0
+        ],
         PixelAspect: 1.0,
         MotionBlurEnabled: false
       },
@@ -446,17 +482,29 @@
               1.0,
               1.0
             ],
-            BackgroundColor: AAAA,
+            BackgroundColor: [
+              0,
+              0,
+              0
+            ],
             PixelAspect: 1.0,
             MotionBlurEnabled: false
           }
         ],
-        BackgroundColor: AAAA,
+        BackgroundColor: [
+          0,
+          0,
+          0
+        ],
         PixelAspect: 1.0,
         MotionBlurEnabled: false
       }
     ],
-    BackgroundColor: AAAA,
+    BackgroundColor: [
+      0,
+      0,
+      0
+    ],
     PixelAspect: 1.0,
     MotionBlurEnabled: false
   },

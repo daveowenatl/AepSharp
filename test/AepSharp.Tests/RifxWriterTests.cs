@@ -31,8 +31,7 @@ public class RifxWriterTests
     [SkippableFact]
     public void EveryCorpusFileWritesBackByteForByte()
     {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        Skip.If(string.IsNullOrEmpty(folder) || !Directory.Exists(folder), "AEPSHARP_CORPUS not set");
+        var folder = CorpusFolder();
 
         var files = Directory.GetFiles(folder, "*.aep");
         Assert.NotEmpty(files);

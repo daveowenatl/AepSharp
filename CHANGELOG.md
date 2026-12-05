@@ -78,11 +78,28 @@ Install it with `dotnet add package AepSharp --prerelease`.
 - `AepProperty.SetLayerReference` sets the layer a layer parameter names (a Layer Control, or an effect's layer
   such as Set Matte's), a layer of the same composition or None.
 
+### Changed
+
+- **Breaking:** `AepItem.CompositionLayers`, `AepItem.FolderContents`, `AepLayer.Effects`, `AepProperty.Properties`
+  and `AepProperty.SelectOptions` are `IReadOnlyList<T>`, no longer `List<T>`, and `AepItem.BackgroundColor` is an
+  `IReadOnlyList<byte>`, no longer a `byte[]`. Adding to or removing from them never changed the file `Save` writes;
+  now it does not compile. Code that reads them (`Count`, the indexer, `foreach`, LINQ) is unchanged; code that names
+  the type as `List<T>` or `byte[]`, or calls `List` methods such as `FindIndex`, does not compile until it is
+  changed, and an assembly built against 0.20.0 that reads them fails with `MissingMethodException` until it is
+  rebuilt.
+- The editing methods share one set of refusals, so each refuses what the others do: a key's `SetTime` now refuses a
+  key of a mask or layer parameter, and `SetLayerReference` refuses a layer parameter with keys.
+- `AepMarker.SetComment` refuses a NUL character, as `Rename` does.
+- `AepProperty.Value`, `AepKeyframe.Value` and the ease speed now document the Anchor Point of a layer with a
+  source, which reads in pixels although the file stores a fraction of the source's size.
+
 ### Fixed
 
 - Editing: `SetValue`, `AddKeyframe`, `RemoveKeyframe` and a keyframe's `SetValue` and `SetTime` refuse
   the start and end markers of an effect's parameter group, which After Effects stores with a value record but
   which are not parameters.
+- A malformed file whose `Utf8` string declares a length near 2^32 threw `ArgumentOutOfRangeException`; the length
+  is checked against the bytes present, and the string is read as plain text.
 
 ## [0.20.0] - 2026-12-05
 

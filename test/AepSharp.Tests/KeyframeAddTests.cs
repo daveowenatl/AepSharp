@@ -6,31 +6,11 @@ namespace AepSharp.Tests;
 /// <summary>Adding and removing keyframes, which animates a static property or makes it static again.</summary>
 public class KeyframeAddTests
 {
-    private static string Corpus(string file)
-    {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        var path = string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, file);
-        Skip.If(path is null || !File.Exists(path), "AEPSHARP_CORPUS not set");
-        return path!;
-    }
-
-    private static byte[] Saved(AepProject project)
-    {
-        using var stream = new MemoryStream();
-        project.Save(stream);
-        return stream.ToArray();
-    }
-
-    private static AepProject Reopen(AepProject project) => AepProject.FromStream(new MemoryStream(Saved(project)));
-
     // Every property with a value record of every layer, in a stable order (a reopened project lines up).
     private static List<AepProperty> Valued(AepProject project) =>
         project.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers)
             .SelectMany(l => new[] { l.Transform, l.Text, l.Contents, l.TimeRemap }.Concat(l.Effects))
-            .Where(p => p is not null).SelectMany(p => Flatten(p!)).Where(p => p.ValueList is not null).ToList();
-
-    private static IEnumerable<AepProperty> Flatten(AepProperty property) =>
-        new[] { property }.Concat(property.Properties.SelectMany(Flatten));
+            .Where(p => p is not null).SelectMany(p => SelfAndDescendants(p!)).Where(p => p.ValueList is not null).ToList();
 
     private static AepProperty Named(AepProject project, string matchName, bool animated) =>
         Valued(project).First(p => p.MatchName == matchName && p.IsAnimated == animated && !p.IsIgnored);
@@ -105,7 +85,7 @@ public class KeyframeAddTests
     public void AKeyedShapeFillColourReadsItsValues()
     {
         // Its header's byte 7 says plain, but After Effects keys it in 152-byte colour records.
-        var project = AepProject.Open(Corpus("shapes.aep"));
+        var project = AepProject.Open(CorpusFile("shapes.aep"));
         var fill = Valued(project).First(p => p.MatchName == "ADBE Vector Fill Color" && p.Keyframes.Count > 0);
 
         Assert.All(fill.Keyframes, k => Assert.Equal(4, k.Value!.Count));
@@ -115,7 +95,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void AnimatingAStaticOpacityWritesTheKeyedRecordAndReadsBack()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var opacity = Named(project, "ADBE Opacity", animated: false);
         var index = Valued(project).IndexOf(opacity);
 
@@ -143,7 +123,7 @@ public class KeyframeAddTests
     public void AnimatingAStaticPositionWritesPointRecordsAndMovesInAStraightLine()
     {
         // Every Position of keyframes.aep is animated; this file's are static.
-        var project = AepProject.Open(Corpus("layers-comps.aep"));
+        var project = AepProject.Open(CorpusFile("layers-comps.aep"));
         var position = Named(project, "ADBE Position", animated: false);
         var index = Valued(project).IndexOf(position);
 
@@ -181,7 +161,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void AnimatingAStaticShapeFillColourWritesColourRecords()
     {
-        var project = AepProject.Open(Corpus("shapes.aep"));
+        var project = AepProject.Open(CorpusFile("shapes.aep"));
         var fill = Named(project, "ADBE Vector Fill Color", animated: false);
         var index = Valued(project).IndexOf(fill);
 
@@ -219,7 +199,7 @@ public class KeyframeAddTests
     [InlineData(PropertyType.Select, 1, 2)]
     public void ACheckboxOrPopupIsKeyedWithHold(PropertyType kind, double from, double to)
     {
-        var project = AepProject.Open(Corpus("effects.aep"));
+        var project = AepProject.Open(CorpusFile("effects.aep"));
         var parameter = Valued(project).FirstOrDefault(p => p.PropertyType == kind && !p.IsAnimated);
         Skip.If(parameter is null, $"no static {kind} parameter");
         var index = Valued(project).IndexOf(parameter!);
@@ -236,7 +216,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void KeysReadBeforeAnInsertStayWritable()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var opacity = Named(project, "ADBE Opacity", animated: true);
         var index = Valued(project).IndexOf(opacity);
         var keys = opacity.Keyframes.ToList();
@@ -261,7 +241,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void RemovingASpatialKeyClearsTheSegmentThatNowSpansItsPlace()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var position = Valued(project).First(p => p.MatchName == "ADBE Position" && p.Keyframes.Count == 3 && !p.Keyframes.Any(k => k.Roving));
         var index = Valued(project).IndexOf(position);
         var (first, middle, last) = (position.Keyframes[0], position.Keyframes[1], position.Keyframes[2]);
@@ -284,7 +264,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void RemovingTheLastKeyMakesThePropertyStaticWithItsValue()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var opacity = Named(project, "ADBE Opacity", animated: true);
         var index = Valued(project).IndexOf(opacity);
         var keep = opacity.Keyframes[^1].Value!.ToArray();
@@ -308,7 +288,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void ARefusedEditLeavesTheProjectUnchanged()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var before = Saved(project);
         var opacity = Named(project, "ADBE Opacity", animated: true);
         var staticOpacity = Named(project, "ADBE Opacity", animated: false);
@@ -335,7 +315,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void TimeRemappingKeepsItsLastKey()
     {
-        var project = AepProject.Open(Corpus("footage-precomp.aep"));
+        var project = AepProject.Open(CorpusFile("footage-precomp.aep"));
         var remap = Valued(project).First(p => p.MatchName == "ADBE Time Remapping" && p.IsAnimated);
         var last = remap.Keyframes[^1];
         foreach (var key in remap.Keyframes.SkipLast(1).ToList())
@@ -424,7 +404,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void AStaticPropertyWithoutAHeaderTimeScaleIsKeyedOnItsLayersTimeBase()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var index = Valued(project).IndexOf(Named(project, "ADBE Opacity", animated: false));
         var tdb4 = Valued(project)[index].ValueList!.FindByType("tdb4")!;
         var header = tdb4.GetBytes().ToArray();
@@ -444,7 +424,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void AStaticValueBesideAKeyListIsNotKeyed()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var opacity = Named(project, "ADBE Opacity", animated: false);
         opacity.ValueList!.Blocks.Insert(0, new RifxBlock { Type = "LIST", Data = new RifxList { Identifier = "list" } });
         var before = Saved(project);
@@ -461,7 +441,7 @@ public class KeyframeAddTests
     [InlineData("count")]
     public void AKeyListHoldingMoreThanItsDecodedKeysIsNotRewritten(string damage)
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var opacity = Named(project, "ADBE Opacity", animated: true);
         var list = opacity.ValueList!.SublistFind("list")!;
         if (damage == "slack")
@@ -485,7 +465,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void AFullKeyListTakesNoMoreKeys()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var index = Valued(project).IndexOf(Named(project, "ADBE Opacity", animated: true));
         var opacity = Valued(project)[index];
         var size = 48;
@@ -510,7 +490,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void AKeyIsAddedOnTheLayersTimeBaseWhenTheHeaderHoldsNone()
     {
-        var project = AepProject.Open(Corpus("keyframes.aep"));
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
         var index = Valued(project).IndexOf(Named(project, "ADBE Opacity", animated: true));
         var tdb4 = Valued(project)[index].ValueList!.FindByType("tdb4")!;
         var header = tdb4.GetBytes().ToArray();

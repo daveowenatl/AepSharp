@@ -14,7 +14,8 @@ public enum KeyframeInterpolation
 /// <summary>
 /// Temporal ease on one side of a keyframe. Speed is in the property's stored
 /// units per second (fractions per second for percent properties such as
-/// Opacity and Scale); influence is a percentage of the segment duration (0–100).
+/// Opacity and Scale; pixels per second for the Anchor Point of a layer with a source, as its
+/// <see cref="AepProperty.Value"/> is in pixels); influence is a percentage of the segment duration (0–100).
 /// </summary>
 public readonly record struct AepKeyframeEase(double Speed, double Influence);
 
@@ -40,7 +41,9 @@ public sealed class AepKeyframe
     public KeyframeInterpolation InInterpolation { get; internal set; }
     public KeyframeInterpolation OutInterpolation { get; internal set; }
 
-    /// <summary>Keyframe value as stored (percent properties are fractions). Null for keyframe kinds without a numeric value.</summary>
+    /// <summary>Keyframe value in the units <see cref="AepProperty.Value"/> uses: as stored (percent properties are
+    /// fractions), but in pixels for the Anchor Point of a layer with a source. Null for keyframe kinds without a numeric
+    /// value.</summary>
     public IReadOnlyList<double>? Value { get; internal set; }
 
     /// <summary>Incoming ease, one entry per dimension (a single entry for 1D and spatial properties).</summary>
@@ -143,10 +146,7 @@ public sealed class AepKeyframe
         ArgumentNullException.ThrowIfNull(value);
         if (Value is null || Record is null || Layout is null)
             throw new InvalidOperationException("This keyframe stores no numeric value this library can replace");
-        if (Owner?.PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
-            throw new InvalidOperationException($"'{Owner.MatchName}' is a reference, not a value");
-        Owner?.RefuseIfIgnored();
-        Owner?.RefuseIfGroupMarker();
+        Owner?.RefuseEdit(AepProperty.Edit.KeyValue);
         var spatial = HasSpatialRecord;
         if (spatial && Place() < 0)
             throw new InvalidOperationException("This keyframe is not among its property's keyframes");
@@ -182,8 +182,7 @@ public sealed class AepKeyframe
     {
         if (Record is null || Owner is null)
             throw new InvalidOperationException("This keyframe was not read from a project");
-        Owner.RefuseIfIgnored();
-        Owner.RefuseIfGroupMarker();
+        Owner.RefuseEdit(AepProperty.Edit.KeyTime);
         if (TimeBase == 0)
             throw new InvalidOperationException("This keyframe's time scale is unknown");
         if (Roving)

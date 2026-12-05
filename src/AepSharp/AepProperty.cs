@@ -11,13 +11,17 @@ public class AepProperty
     public string Label { get; internal set; } = "";
     public uint Index { get; internal set; }
     public PropertyType PropertyType { get; internal set; } = PropertyType.Custom;
-    public List<AepProperty> Properties { get; internal set; } = new();
-    public List<string> SelectOptions { get; internal set; } = new();
+    public IReadOnlyList<AepProperty> Properties => properties ??= PropertyList.AsReadOnly();
+    private IReadOnlyList<AepProperty>? properties;
+    // Filled by the parser; read-only outside, as the file is not rebuilt from it.
+    internal List<AepProperty> PropertyList { get; } = new();
+    public IReadOnlyList<string> SelectOptions { get; internal set; } = Array.Empty<string>();
 
     /// <summary>
     /// The property's static value as raw components (e.g. [x, y, z] for Position,
-    /// one element for scalars like Opacity). Values are exposed exactly as the
-    /// file stores them: percent-typed properties are fractions (100% = 1.0).
+    /// one element for scalars like Opacity). Values are exposed in the units the file stores them in:
+    /// percent-typed properties are fractions (100% = 1.0). The exception is the Anchor Point of a layer with a
+    /// source, which the file stores as a fraction of the source's size and which is exposed in pixels.
     /// Null for groups, for properties without a static value, and for animated
     /// properties (use <see cref="Keyframes"/> and <see cref="ValueAtTime"/>).
     /// </summary>
@@ -175,13 +179,8 @@ public class AepProperty
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        RefuseIfIgnored();
+        RefuseEdit(Edit.Value);
         ValueEncoding.CheckFinite(value, $"'{MatchName}'");
-        if (KeyframeCount > 0 || Keyframes.Count > 0)
-            throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
-        if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
-            throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
-        RefuseIfGroupMarker();
         var creates = ValueList is null && CanCreateEffectRecord();
         var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Value?.Count;
         if (components is null || (!creates && ValueList?.FindByType("cdat") is null))
@@ -222,6 +221,7 @@ public class AepProperty
     {
         if (PropertyType != PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{MatchName}' is not a layer parameter");
+        RefuseEdit(Edit.LayerReference);
         if (ValueList?.FindByType("tdpi") is not { } tdpi || tdpi.GetBytes() is not { Length: >= 4 } stored)
             throw new InvalidOperationException($"'{MatchName}' stores no layer reference");
         if (layer is not null && (LayerScope is null || !LayerScope.Any(l => ReferenceEquals(l, layer))))
@@ -303,7 +303,7 @@ public class AepProperty
     public AepKeyframe AddKeyframe(double time, params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        RefuseKeyEdits();
+        RefuseEdit(Edit.Keys);
         var creates = ValueList is null && Keyframes.Count == 0 && CanCreateEffectRecord();
         var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Dimensions;
         if (!creates && (ValueList is null || components <= 0))
@@ -385,7 +385,7 @@ public class AepProperty
         var place = ReferenceEquals(keyframe.Owner, this) ? keyframe.Place() : -1;
         if (place < 0)
             throw new ArgumentException($"The keyframe is not one of the keyframes of '{MatchName}'", nameof(keyframe));
-        RefuseKeyEdits();
+        RefuseEdit(Edit.Keys);
         var layout = WritableLayout();
         var keys = Keyframes.ToList();
         keys.RemoveAt(place);
@@ -415,7 +415,45 @@ public class AepProperty
 
     // A property After Effects ignores (IsIgnored): an edit to its value or keys would save without error and
     // change nothing.
-    internal void RefuseIfIgnored()
+    /// <summary>The edits <see cref="RefuseEdit"/> judges.</summary>
+    internal enum Edit
+    {
+        /// <summary><see cref="SetValue"/>.</summary>
+        Value,
+        /// <summary><see cref="AddKeyframe"/> and <see cref="RemoveKeyframe"/>.</summary>
+        Keys,
+        /// <summary>A key's <see cref="AepKeyframe.SetValue"/>.</summary>
+        KeyValue,
+        /// <summary>A key's <see cref="AepKeyframe.SetTime"/>.</summary>
+        KeyTime,
+        /// <summary><see cref="SetLayerReference"/>, on a layer parameter.</summary>
+        LayerReference,
+    }
+
+    // Every refusal that depends on what kind of property this is, for every edit, in one place: a new rule is added
+    // here, not at each edit. The edits' own checks (their arguments, and whether the bytes are of a kind they can
+    // write) stay with them.
+    internal void RefuseEdit(Edit edit)
+    {
+        var animated = KeyframeCount > 0 || Keyframes.Count > 0;
+        if (edit == Edit.LayerReference)
+        {
+            // A layer parameter holds its choice in its value record; keys would hold it instead.
+            if (animated)
+                throw new InvalidOperationException($"'{MatchName}' is animated; its layer cannot be set");
+            return;
+        }
+        if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
+            throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
+        RefuseIfGroupMarker();
+        RefuseIfIgnored();
+        if (edit == Edit.Value && animated)
+            throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
+        if (edit == Edit.Keys && (Path is not null || Keyframes.Any(k => k.Path is not null)))
+            throw new InvalidOperationException($"'{MatchName}' is a path; its keys cannot be added or removed yet");
+    }
+
+    private void RefuseIfIgnored()
     {
         if (DimensionsSeparated)
             throw new InvalidOperationException($"'{MatchName}' has its dimensions separated: X/Y/Z Position hold its values");
@@ -428,24 +466,13 @@ public class AepProperty
     // The start (pard type 13) or end (14) of an effect's parameter group. After Effects keeps a value record for some
     // of them, but they are not parameters: a value or key set on one would change nothing. Only a parameter
     // definition (pard) is a marker; a whole effect is also a group, and keeps the general refusal.
-    internal void RefuseIfGroupMarker()
+    private void RefuseIfGroupMarker()
     {
         if (Definition is not null && (PropertyType == PropertyType.Group || (ushort)PropertyType == GroupEndType))
             throw new InvalidOperationException($"'{MatchName}' marks a parameter group; it holds no value to set");
     }
 
     private const ushort GroupEndType = 0x0E;
-
-    // Kinds of property whose keys are not added or removed here.
-    private void RefuseKeyEdits()
-    {
-        if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
-            throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
-        RefuseIfGroupMarker();
-        RefuseIfIgnored();
-        if (Path is not null || Keyframes.Any(k => k.Path is not null))
-            throw new InvalidOperationException($"'{MatchName}' is a path; its keys cannot be added or removed yet");
-    }
 
     // The template of the property's keys, when all are writable records of one key list of the header's size.
     private KeyRecordLayout WritableLayout()
@@ -597,7 +624,7 @@ public class AepProperty
                 continue;
             var subProp = ParseFromList(subData, subNames[i], effectDefinitions);
             subProp.Index = (uint)++subIndex;
-            prop.Properties.Add(subProp);
+            prop.PropertyList.Add(subProp);
         }
 
         // X/Y/Z Position are read only while their sibling Position's dimensions are separated. A Position at its
@@ -709,7 +736,7 @@ public class AepProperty
                     // Choosing a popup item overwrites pard@56, so another instance's copy holds that
                     // instance's choice, not this one's default (EffectCraft's aep-format.md §3.7).
                     subProp.Value = null;
-                prop.Properties.Add(subProp);
+                prop.PropertyList.Add(subProp);
             }
         }
 
@@ -835,7 +862,7 @@ public class AepProperty
                             var strContent = block.ToAsciiString();
                             if (prop.PropertyType == PropertyType.Select)
                             {
-                                prop.SelectOptions = new List<string>(strContent.Split('|'));
+                                prop.SelectOptions = Array.AsReadOnly(strContent.Split('|'));
                             }
                             else if (!string.IsNullOrEmpty(strContent))
                             {

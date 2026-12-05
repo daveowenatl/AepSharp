@@ -5,17 +5,6 @@ namespace AepSharp.Tests;
 /// <summary>Setting effect parameters left at their default, which adds the value record After Effects writes.</summary>
 public class DefaultParameterTests
 {
-    private static string Fixture(string name) => Path.Combine("data", name);
-
-    private static byte[] Saved(AepProject project)
-    {
-        using var stream = new MemoryStream();
-        project.Save(stream);
-        return stream.ToArray();
-    }
-
-    private static AepProject Reopen(AepProject project) => AepProject.FromStream(new MemoryStream(Saved(project)));
-
     private static IEnumerable<AepProperty> Parameters(AepProject project) =>
         project.Items.Values.Where(i => i.ItemType == ItemType.Composition)
             .SelectMany(c => c.CompositionLayers).SelectMany(l => l.Effects).SelectMany(e => e.Properties);
@@ -52,8 +41,7 @@ public class DefaultParameterTests
     [SkippableFact]
     public void EveryStoredValueOfTheCorpusIsRebuiltByteForByte()
     {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        Skip.If(string.IsNullOrEmpty(folder) || !Directory.Exists(folder), "AEPSHARP_CORPUS not set");
+        var folder = CorpusFolder();
 
         var rebuilt = Directory.GetFiles(folder, "*.aep").Sum(AssertRebuildsEveryStoredValue);
         Assert.True(rebuilt >= 150, $"only {rebuilt} values rebuilt");
@@ -81,9 +69,7 @@ public class DefaultParameterTests
     {
         // One parameter at its default of each kind that can be set: the property as SetValue leaves it must be the
         // property the saved file reads back (value, components, spatial flag, expression).
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        var path = string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, "effects.aep");
-        Skip.If(path is null || !File.Exists(path), "AEPSHARP_CORPUS not set");
+        var path = CorpusFile("effects.aep");
         var project = AepProject.Open(path);
         var set = new List<(int index, AepProperty parameter)>();
         var all = Parameters(project).ToList();
@@ -158,9 +144,7 @@ public class DefaultParameterTests
     [SkippableFact]
     public void GroupMarkersAreRefused()
     {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        var path = string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, "effects.aep");
-        Skip.If(path is null || !File.Exists(path), "AEPSHARP_CORPUS not set");
+        var path = CorpusFile("effects.aep");
         var project = AepProject.Open(path);
         var before = Saved(project);
         var markers = Parameters(project)

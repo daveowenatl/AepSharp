@@ -10,21 +10,6 @@ namespace AepSharp.Tests;
 /// </summary>
 public class PropertyFlagTests
 {
-    private static string Corpus(string file)
-    {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        var path = string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, file);
-        Skip.If(path is null || !File.Exists(path), "AEPSHARP_CORPUS not set");
-        return path!;
-    }
-
-    private static AepProject Reopen(AepProject project)
-    {
-        using var output = new MemoryStream();
-        project.Save(output);
-        return AepProject.FromStream(new MemoryStream(output.ToArray()));
-    }
-
     private static AepLayer Layer(AepProject project, string composition, string layer) =>
         project.Items.Values.Single(i => i.ItemType == ItemType.Composition && i.Name == composition)
             .CompositionLayers.Single(l => l.Name == layer);
@@ -36,7 +21,7 @@ public class PropertyFlagTests
     [InlineData("704-light-environment-default", "E")]
     public void AHiddenPositionIsNotSeparated(string composition, string name)
     {
-        var layer = Layer(AepProject.Open(Corpus("3d.aep")), composition, name);
+        var layer = Layer(AepProject.Open(CorpusFile("3d.aep")), composition, name);
 
         Assert.Equal([0, 0, 0, 3], layer.FindTransformProperty("ADBE Position")!.ValueList!.FindByType("tdsb")!.GetBytes());
         Assert.False(layer.PositionDimensionsSeparated);
@@ -52,7 +37,7 @@ public class PropertyFlagTests
     [InlineData(new byte[] { 0, 0, 0, 3 }, false)]
     public void SeparationIsReadFromTheLockByte(byte[] flags, bool separated)
     {
-        var project = AepProject.Open(Corpus("3d.aep"));
+        var project = AepProject.Open(CorpusFile("3d.aep"));
         Layer(project, "702-light-ambient-int50-color", "A").FindTransformProperty("ADBE Position")!.ValueList!
             .FindByType("tdsb")!.SetBytes(flags);
 
