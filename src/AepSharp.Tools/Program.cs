@@ -216,7 +216,8 @@ internal sealed class SceneSettings : CommandSettings
 /// layers' timing (composition time), compositing (blend mode, track matte, stretch),
 /// static transform values, animated properties, effect parameters, source item and
 /// text layout and runs; plus footage with source paths. Transform values absent from the output
-/// are at their After Effects defaults.
+/// are at their After Effects defaults. A separated position is one [x, y, z] with null for an
+/// animated dimension, whose keys are in the layer's animated list.
 /// </summary>
 internal sealed class SceneCommand : Command<SceneSettings>
 {
@@ -242,6 +243,14 @@ internal sealed class SceneCommand : Command<SceneSettings>
             return Error($"not a readable .aep file: {ex.Message}");
         }
 
+        Console.Out.Write(Render(project, Path.GetFileName(settings.File), settings.Bake));
+        Console.Out.Write('\n');
+        return 0;
+    }
+
+    /// <summary>The scene of <paramref name="project"/> as the JSON the command prints.</summary>
+    internal static string Render(AepProject project, string fileName, bool bake)
+    {
         var compositions = project.Items.Values
             .Where(i => i.ItemType == ItemType.Composition)
             .Select(c => new
@@ -252,7 +261,7 @@ internal sealed class SceneCommand : Command<SceneSettings>
                 c.Height,
                 c.Framerate,
                 Duration = c.DurationSeconds,
-                Layers = c.CompositionLayers.Select(l => Layer(project, c, l, settings.Bake)).ToList(),
+                Layers = c.CompositionLayers.Select(l => Layer(project, c, l, bake)).ToList(),
             })
             .ToList();
 
@@ -261,9 +270,7 @@ internal sealed class SceneCommand : Command<SceneSettings>
             .Select(f => new { f.Id, f.Name, f.Width, f.Height, Type = f.FootageType.ToString(), Duration = f.DurationSeconds, f.SourcePath, f.SolidColor })
             .ToList();
 
-        Console.Out.Write(System.Text.Json.JsonSerializer.Serialize(new { File = Path.GetFileName(settings.File), Compositions = compositions, Footage = footage }, JsonOptions));
-        Console.Out.Write('\n');
-        return 0;
+        return System.Text.Json.JsonSerializer.Serialize(new { File = fileName, Compositions = compositions, Footage = footage }, JsonOptions);
     }
 
     private static object Layer(AepProject project, AepItem composition, AepLayer layer, bool bake)
@@ -301,15 +308,12 @@ internal sealed class SceneCommand : Command<SceneSettings>
             Transform = new
             {
                 Anchor = layer.AnchorPoint,
-                Position = layer.PositionDimensionsSeparated ? SeparatedPosition(composition, layer) : layer.Position,
+                Position = layer.PositionDimensionsSeparated ? SeparatedPosition(composition, layer) : (object?)layer.Position,
                 layer.Scale,
                 layer.Rotation,
                 layer.Opacity,
             },
-            // After Effects ignores the keys of a separated Position, and of X/Y/Z Position while Position is not
-            // separated (IsIgnored); the X/Y/Z or Position keys it does use are listed instead.
-            Animated = layer.Transform?.Properties.Where(p => p.IsAnimated && !p.IsIgnored)
-                .Select(p => Animated(composition, layer, p, bake)).ToList() is { Count: > 0 } animated ? animated : null,
+            Animated = AnimatedTransform(layer).Select(p => Animated(composition, layer, p, bake)).ToList() is { Count: > 0 } animated ? animated : null,
             Effects = layer.Effects.Count > 0 ? layer.Effects.Select(e => Effect(composition, layer, e, bake)).ToList() : null,
             Expressions = Expressions(layer) is { Count: > 0 } expressions ? expressions : null,
             Contents = layer.Contents is null ? null : ShapeTree(layer.Contents),
@@ -326,14 +330,28 @@ internal sealed class SceneCommand : Command<SceneSettings>
         };
     }
 
-    // A separated position's X/Y/Z as one [x, y, z], filling unstored dimensions with their
-    // defaults (the composition centre, z 0); null when none is stored.
-    private static double[]? SeparatedPosition(AepItem composition, AepLayer layer)
+    // The animated Transform properties After Effects reads. It ignores the keys of a separated Position, and
+    // of X/Y/Z Position while Position is not separated (IsIgnored); the X/Y/Z or Position keys it does use are
+    // listed instead.
+    internal static IEnumerable<AepProperty> AnimatedTransform(AepLayer layer) =>
+        layer.Transform?.Properties.Where(p => p.IsAnimated && !p.IsIgnored) ?? [];
+
+    // A separated position's X/Y/Z as one [x, y, z]. An animated dimension is null: its keys are
+    // in the layer's animated list, and no static value stands for it. A dimension neither stored
+    // nor animated takes its default (the composition centre, z 0). Null when none is stored or
+    // animated, so the whole position is at its default.
+    internal static double?[]? SeparatedPosition(AepItem composition, AepLayer layer)
     {
         var (x, y, z) = layer.SeparatedPosition;
-        if (x is null && y is null && z is null)
+        bool Animated(int dimension) => layer.FindTransformProperty($"ADBE Position_{dimension}")?.IsAnimated ?? false;
+        if (x is null && y is null && z is null && !Animated(0) && !Animated(1) && !Animated(2))
             return null;
-        return new[] { x ?? composition.Width / 2.0, y ?? composition.Height / 2.0, z ?? 0 };
+        return
+        [
+            Animated(0) ? null : x ?? composition.Width / 2.0,
+            Animated(1) ? null : y ?? composition.Height / 2.0,
+            Animated(2) ? null : z ?? 0,
+        ];
     }
 
     // Effect parameter values are emitted as stored: sliders and angles as numbers,
@@ -388,7 +406,7 @@ internal sealed class SceneCommand : Command<SceneSettings>
     // path of match names (e.g. "ADBE Transform Group/ADBE Opacity"). Expressions on
     // effect parameters also carry the effect's 1-based index, since a layer can hold
     // several effects of the same type.
-    private static List<object> Expressions(AepLayer layer)
+    internal static List<object> Expressions(AepLayer layer)
     {
         var found = new List<object>();
         void Walk(AepProperty? property, string path, int? effectIndex)
