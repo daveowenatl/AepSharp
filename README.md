@@ -62,9 +62,11 @@ project.Save("output.aep");   // written to a temporary file first, then moved i
 
 `SetValue` takes values in the units `Value` reports, which are the stored units: an effect's percent slider
 may store 0 to 255 (Drop Shadow's Opacity reads 127.5 at 50%), and an effect's point is a fraction of the layer
-size. It refuses animated properties, references, and a property After Effects ignores (`IsIgnored`): a
-Position whose dimensions are separated, which After Effects reads from X/Y/Z Position, or X/Y/Z Position while
-they are not, so its own value would have no effect.
+size. It refuses animated properties, references, and a property After Effects ignores (`IsIgnored`), whose
+own value would have no effect: a Position whose dimensions are separated, which After Effects reads from X/Y/Z
+Position; X/Y/Z Position while they are not; and, on a 2D layer, a property only a 3D layer uses (Z Position of
+a separated Position, Orientation, X and Y Rotation), which the layer keeps from when it was 3D. A camera or light
+is always 3D. The z of a 2D layer's unseparated Position is part of Position's value and can still be set.
 
 An effect parameter left at its default has no stored value; After Effects keeps only the default in the
 effect's definition. Setting a slider, angle, checkbox, popup, colour or 2D point at its default adds the value

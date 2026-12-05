@@ -86,15 +86,19 @@ public class AepProperty
 
     /// <summary>
     /// True when After Effects ignores this property's own value and keys: a Position whose dimensions are separated
-    /// (X/Y/Z Position hold them), or an X/Y/Z Position ("ADBE Position_0/_1/_2") while they are not (Position
-    /// holds them). <see cref="SetValue"/>, <see cref="AddKeyframe"/>, <see cref="RemoveKeyframe"/> and a key's
+    /// (X/Y/Z Position hold them), an X/Y/Z Position ("ADBE Position_0/_1/_2") while they are not (Position
+    /// holds them), or a property only a 3D layer uses (Z Position, Orientation, X and Y Rotation) on a 2D layer,
+    /// which keeps it from when it was 3D. <see cref="SetValue"/>, <see cref="AddKeyframe"/>, <see cref="RemoveKeyframe"/> and a key's
     /// <see cref="AepKeyframe.SetValue"/> and <see cref="AepKeyframe.SetTime"/> refuse such a property, as an edit
     /// to it would save and change nothing.
     /// </summary>
-    public bool IsIgnored => DimensionsSeparated || UnusedFollower;
+    public bool IsIgnored => DimensionsSeparated || UnusedFollower || UnusedOnTwoDLayer;
 
     /// <summary>True for X/Y/Z Position of a Transform group whose Position is not separated.</summary>
     internal bool UnusedFollower { get; set; }
+
+    /// <summary>True for a 3D-only Transform property (<see cref="AepLayer.ThreeDOnlyTransform"/>) of a 2D layer.</summary>
+    internal bool UnusedOnTwoDLayer { get; set; }
 
     /// <summary>
     /// For a layer-select effect parameter (e.g. Layer Control): the <see cref="AepLayer.Id"/>
@@ -380,6 +384,8 @@ public class AepProperty
             throw new InvalidOperationException($"'{MatchName}' has its dimensions separated: X/Y/Z Position hold its values");
         if (UnusedFollower)
             throw new InvalidOperationException($"'{MatchName}' is unused while Position's dimensions are not separated: Position holds the values");
+        if (UnusedOnTwoDLayer)
+            throw new InvalidOperationException($"'{MatchName}' is used only by a 3D layer, and this layer is 2D");
     }
 
     // Kinds of property whose keys are not added or removed here.

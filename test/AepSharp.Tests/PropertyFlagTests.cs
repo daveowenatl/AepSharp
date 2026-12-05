@@ -230,11 +230,8 @@ public class PropertyFlagTests
         Assert.Same(x.ValueList.FindByType("cdat"), x.ValueList.Blocks[^1]);
     }
 
-    // The keys of an X Position After Effects ignores: their values and times are not edited, nor are they removed.
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AnUnusedXPositionsKeysAreNotEdited(bool unused)
+    // A one-dimensional property with two plain keys at 0 and 1 s, stored in ldat.
+    private static (AepProperty Property, RifxBlock Ldat) Keyed(string matchName)
     {
         var size = KeyframeList.RecordSize(KeyRecordLayout.Plain, 1);
         var ldat = new RifxBlock { Type = "ldat", Data = new byte[2 * size], Size = (uint)(2 * size) };
@@ -245,27 +242,41 @@ public class PropertyFlagTests
             key.Layout = KeyRecordLayout.Plain;
             return key;
         }).ToList();
-        var x = new AepProperty
+        var property = new AepProperty
         {
-            MatchName = "ADBE Position_0",
-            UnusedFollower = unused,
+            MatchName = matchName,
             Dimensions = 1,
             ValueList = new RifxList { Identifier = "tdbs" },
             Keyframes = keys,
             KeyframeCount = 2,
         };
+        return (property, ldat);
+    }
+
+    // The keys of a property After Effects ignores: their values and times are not edited, nor are they removed.
+    // An X Position while Position is not separated, and a 3D-only property of a 2D layer.
+    [Theory]
+    [InlineData("ADBE Position_0", "not separated")]
+    [InlineData("ADBE Rotate X", "3D layer")]
+    [InlineData(null, null)]
+    public void AnIgnoredPropertysKeysAreNotEdited(string? ignored, string? reason)
+    {
+        var (property, ldat) = Keyed(ignored ?? "ADBE Position_0");
+        property.UnusedFollower = ignored == "ADBE Position_0";
+        property.UnusedOnTwoDLayer = ignored == "ADBE Rotate X";
+        var keys = property.Keyframes;
         var stored = ldat.GetBytes().ToArray();
 
         void SetValue() => keys[0].SetValue(5);
         void SetTime() => keys[1].SetTime(0.5);
 
-        if (unused)
+        if (reason is not null)
         {
-            Assert.Contains("not separated", Assert.Throws<InvalidOperationException>(SetValue).Message);
-            Assert.Contains("not separated", Assert.Throws<InvalidOperationException>(SetTime).Message);
-            Assert.Contains("not separated", Assert.Throws<InvalidOperationException>(() => x.RemoveKeyframe(keys[0])).Message);
+            Assert.Contains(reason, Assert.Throws<InvalidOperationException>(SetValue).Message);
+            Assert.Contains(reason, Assert.Throws<InvalidOperationException>(SetTime).Message);
+            Assert.Contains(reason, Assert.Throws<InvalidOperationException>(() => property.RemoveKeyframe(keys[0])).Message);
             Assert.Equal(stored, ldat.GetBytes());
-            Assert.Equal(2, x.Keyframes.Count);
+            Assert.Equal(2, property.Keyframes.Count);
         }
         else
         {
@@ -274,6 +285,63 @@ public class PropertyFlagTests
             Assert.Equal([5], keys[0].Value);
             Assert.Equal(0.5, keys[1].Time);
         }
+    }
+
+    private static readonly string[] ThreeDOnly = ["ADBE Position_2", "ADBE Orientation", "ADBE Rotate X", "ADBE Rotate Y"];
+
+    // The test data's 2D layers store Orientation and X/Y Rotation, kept from 3D; After Effects ignores them, so an
+    // edit to them is refused and their stored value is left as it is. Their other Transform properties are used.
+    [Fact]
+    public void A2DLayersThreeDOnlyPropertiesAreNotEdited()
+    {
+        var layers = Directory.GetFiles("data", "*.aep").Select(AepProject.Open)
+            .SelectMany(p => p.Items.Values.SelectMany(i => i.CompositionLayers))
+            .Where(l => !l.ThreeDEnabled && l.LayerType is not (LayerType.Camera or LayerType.Light) && l.Transform is not null)
+            .ToList();
+        var threeDOnly = layers.SelectMany(l => l.Transform!.Properties).Where(p => ThreeDOnly.Contains(p.MatchName)).ToList();
+
+        Assert.Contains(threeDOnly, p => p.MatchName == "ADBE Orientation");
+        Assert.Contains(threeDOnly, p => p.ValueList?.FindByType("cdat") is not null);
+        Assert.All(threeDOnly, p => Assert.True(p.IsIgnored));
+        Assert.All(layers.SelectMany(l => l.Transform!.Properties).Where(p => !ThreeDOnly.Contains(p.MatchName)
+                && !p.MatchName.StartsWith("ADBE Position")),
+            p => Assert.False(p.IsIgnored));
+        foreach (var property in threeDOnly.Where(p => p.ValueList?.FindByType("cdat") is not null))
+        {
+            var stored = property.ValueList!.FindByType("cdat")!.GetBytes().ToArray();
+            var value = property.Value!.Select(v => v + 1).ToArray();
+            Assert.Contains("3D layer", Assert.Throws<InvalidOperationException>(() => property.SetValue(value)).Message);
+            Assert.Contains("3D layer", Assert.Throws<InvalidOperationException>(() => property.AddKeyframe(0, value)).Message);
+            Assert.Equal(stored, property.ValueList.FindByType("cdat")!.GetBytes());
+            Assert.False(property.IsAnimated);
+        }
+    }
+
+    // The same properties are used on a 3D layer, and on a camera or light whatever its 3D switch says, and an edit
+    // to them is made.
+    // A camera or light is known by its type, or by its options where the ldta block is too short to hold the type.
+    [Theory]
+    [InlineData(true, null, null)]
+    [InlineData(false, LayerType.Camera, null)]
+    [InlineData(false, LayerType.Light, null)]
+    [InlineData(false, null, "ADBE Camera Options Group")]
+    [InlineData(false, null, "ADBE Light Options Group")]
+    public void A3DLayersThreeDOnlyPropertiesAreEdited(bool threeD, LayerType? type, string? options)
+    {
+        var layer = AepProject.Open(Path.Combine("data", "Property-01.aep")).Items.Values
+            .SelectMany(i => i.CompositionLayers).First(l => l.FindTransformProperty("ADBE Orientation") is not null);
+        layer.ThreeDEnabled = threeD;
+        layer.LayerType = type;
+        if (options == "ADBE Camera Options Group")
+            layer.CameraOptions = new AepProperty { MatchName = options };
+        if (options == "ADBE Light Options Group")
+            layer.LightOptions = new AepProperty { MatchName = options };
+        layer.MarkThreeDOnlyTransform();
+        var rotateX = layer.FindTransformProperty("ADBE Rotate X")!;
+
+        Assert.All(layer.Transform!.Properties.Where(p => ThreeDOnly.Contains(p.MatchName)), p => Assert.False(p.IsIgnored));
+        rotateX.SetValue(30);
+        Assert.Equal([30], rotateX.Value);
     }
 
     [Fact]
