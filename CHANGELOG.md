@@ -66,8 +66,9 @@ size of the project: a large file still makes a large model.
 
 ### Fixed
 
-- Editing (internal): `SetValue` and `AddKeyframe` refuse the start and end markers of an effect's parameter
-  group, which After Effects stores with a value record but which are not parameters.
+- Editing (internal): `SetValue`, `AddKeyframe`, `RemoveKeyframe` and a keyframe's `SetValue` and `SetTime` refuse
+  the start and end markers of an effect's parameter group, which After Effects stores with a value record but
+  which are not parameters.
 
 ## [0.20.0] - 2026-12-05
 

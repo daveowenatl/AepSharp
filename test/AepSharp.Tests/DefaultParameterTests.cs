@@ -169,9 +169,13 @@ public class DefaultParameterTests
 
         foreach (var marker in markers)
         {
-            Assert.Throws<InvalidOperationException>(() => marker.SetValue(1));
-            Assert.Throws<InvalidOperationException>(() => marker.AddKeyframe(0, 1));
+            Assert.Contains("parameter group", Assert.Throws<InvalidOperationException>(() => marker.SetValue(1)).Message);
+            Assert.Contains("parameter group", Assert.Throws<InvalidOperationException>(() => marker.AddKeyframe(0, 1)).Message);
         }
+        // A whole effect is a group too, but not a marker: it keeps the general refusal.
+        var effect = project.Items.Values.Where(i => i.ItemType == ItemType.Composition)
+            .SelectMany(c => c.CompositionLayers).SelectMany(l => l.Effects).First();
+        Assert.DoesNotContain("parameter group", Assert.Throws<InvalidOperationException>(() => effect.SetValue(1)).Message);
         Assert.Equal(before, Saved(project));
     }
 }

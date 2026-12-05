@@ -91,7 +91,7 @@ public class AepProperty
     /// which keeps it from when it was 3D. Its own value and keys have no effect on what After Effects renders.
     /// </summary>
     // The editing methods (SetValue, AddKeyframe, RemoveKeyframe, AepKeyframe.SetValue and SetTime) refuse such a
-    // property, as an edit to it would save and change nothing.
+    // property, as an edit to it would save and change nothing; they refuse an effect's group markers likewise.
     public bool IsIgnored => DimensionsSeparated || UnusedFollower || UnusedOnTwoDLayer;
 
     /// <summary>True for X/Y/Z Position of a Transform group whose Position is not separated.</summary>
@@ -389,17 +389,18 @@ public class AepProperty
             throw new InvalidOperationException($"'{MatchName}' is used only by a 3D layer, and this layer is 2D");
     }
 
-    // Kinds of property whose keys are not added or removed here.
     // The start (pard type 13) or end (14) of an effect's parameter group. After Effects keeps a value record for some
-    // of them, but they are not parameters: a value or key set on one would change nothing.
-    private void RefuseIfGroupMarker()
+    // of them, but they are not parameters: a value or key set on one would change nothing. Only a parameter
+    // definition (pard) is a marker; a whole effect is also a group, and keeps the general refusal.
+    internal void RefuseIfGroupMarker()
     {
-        if (PropertyType == PropertyType.Group || (ushort)PropertyType == GroupEndType)
+        if (Definition is not null && (PropertyType == PropertyType.Group || (ushort)PropertyType == GroupEndType))
             throw new InvalidOperationException($"'{MatchName}' marks a parameter group; it holds no value to set");
     }
 
     private const ushort GroupEndType = 0x0E;
 
+    // Kinds of property whose keys are not added or removed here.
     private void RefuseKeyEdits()
     {
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
