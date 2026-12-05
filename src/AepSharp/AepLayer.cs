@@ -369,7 +369,12 @@ public class AepLayer
     /// Replaces the text layer's characters, to be written by <see cref="AepProject.Save(Stream)"/>, and keeps
     /// its font, size, colours and paragraph settings. A line break (<c>\r\n</c>, <c>\n</c> or <c>\r</c>) is
     /// stored as <c>\r</c>, which starts a new paragraph; paragraph <c>n</c> takes the settings of the old
-    /// paragraph <c>n</c>, and paragraphs past the old ones take the last one's. Manual kerning, which belongs
+    /// paragraph <c>n</c>, and paragraphs past the old ones take the last one's. A text with several styles keeps
+    /// them: the unchanged start and end of the text keep their characters' styles, the changed middle takes the
+    /// styles of the characters it replaces in order, and inserted text takes the style of the character before
+    /// it (after it, at the start), as typing over a selection does; between two styles, the right side after a
+    /// paragraph end, or after a symbol when the right character is of its kind (digit, letter, space), so
+    /// <c>$250</c> set to <c>$1,250</c> keeps a superscript <c>$</c> alone. Manual kerning, which belongs
     /// to the old characters, is removed, and the line layout After Effects caches is cleared for it to lay
     /// the text out again. <see cref="SourceText"/>, <see cref="TextRuns"/> and the other text properties are
     /// read again from the new document. An enabled Source Text expression still decides the rendered text,
@@ -378,9 +383,8 @@ public class AepLayer
     /// </summary>
     /// <exception cref="ArgumentException">The text holds a control character other than a line break (a tab
     /// included: no document stores one to compare with), or half of a surrogate pair.</exception>
-    /// <exception cref="InvalidOperationException">The layer holds no text document this library can rewrite,
-    /// Source Text is animated (it keeps a key list, or the layer holds more than one text document), or the
-    /// text has more than one style.</exception>
+    /// <exception cref="InvalidOperationException">The layer holds no text document this library can rewrite
+    /// or Source Text is animated (it keeps a key list, or the layer holds more than one text document).</exception>
     public void SetSourceText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
