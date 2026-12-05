@@ -13,7 +13,8 @@ without After Effects installed and without ExtendScript. It can also edit a tem
 dotnet add package AepSharp
 ```
 
-The package targets .NET 8, 9 and 10.
+The package targets .NET 8, 9 and 10. What changed in each version, and how to upgrade from an earlier one, is in
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Quick start
 

@@ -1,0 +1,309 @@
+# Changelog
+
+All notable changes to AepSharp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
+versions follow [Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break).
+
+**Not every version was published.** nuget.org has 0.2.0 to 0.6.0. Versions 0.7.0 to 0.19.0 were set in the project
+file but never tagged, so they were never packaged: the next published version carries all of them.
+
+## Upgrading from 0.6.0 or earlier
+
+The public API only grew, with two exceptions that can stop code compiling or change what it does:
+
+- **`AepProject.Items`** is an `IReadOnlyDictionary<uint, AepItem>`, no longer a `Dictionary` (0.14.0). Reading it
+  (`Values`, `TryGetValue`, `Count`, the indexer) compiles as before; code that changes it, or names its type as
+  `Dictionary`, does not.
+- **`AepMaskMode`**: 0 is `None` and `Unknown` is 255 (0.8.0). In 0.6.0 the enum held only `Add` and `Unknown`
+  (0), so every mask that was not Add read as `Unknown`; each now reports its mode (`Subtract`, `Intersect`,
+  `Lighten`, `Darken`, `Difference`, `None`). Code that tests for `Unknown`, or stored the number, behaves
+  differently.
+
+Values read from the same file can differ, because these readings were corrected:
+
+| Version | Member | Before | Now |
+|---|---|---|---|
+| 0.7.0 | `AepPath.InTangents`, `OutTangents` | absolute positions | offsets from their vertex, as After Effects reports them |
+| 0.7.0 | `AepKeyframe.TimeBase`, key times on a stretched layer | the layer's time scale | the property's own; convert with `AepLayer.ToCompositionTime`, not by adding `StartTime` |
+| 0.7.0 | `AepProperty.Enabled` on an effect | always true | the effect's switch |
+| 0.7.0 | colour keyframes' `Value` | null | the colour |
+| 0.7.0 | Bezier points of a path | out of order | vertex, out handle, next in handle |
+| 0.13.0 | an animated shape Fill Color | keys with no value | keys with their values |
+| 0.13.1 | `AepLayer.Position` of a light whose hidden flag is set (ambient, environment) | null: read as separated | the position |
+| 0.14.0 | an integer slider's `PropertyType` | an unnamed value, 1 | `PropertyType.OneD` |
+| 0.14.2 | `Framerate`, `DurationSeconds` when the stored divisor is 0 | NaN or infinity | 0 |
+| 0.16.1 | `AepLayer.SeparatedPosition` | the stored X/Y/Z values, which most layers carry while not separated | `(null, null, null)` unless `PositionDimensionsSeparated` |
+| 0.17.0 | `AepProperty.IsIgnored` on a 2D layer's Z Position, Orientation, X and Y Rotation | false | true: After Effects ignores them (a camera or light is always 3D) |
+| 0.18.0 | `AepLayer.SourceText` | trailing spaces, tabs and line breaks trimmed | only the closing paragraph end dropped: trailing spaces and an empty last paragraph are kept |
+
+Files that failed to open, or opened with wrong values, now open correctly: see 0.7.1 and 0.14.2. A malformed or
+hostile file throws `InvalidDataException` or `EndOfStreamException` instead of overflowing the stack or
+allocating without bound (0.7.1).
+
+## [0.19.0] - 2026-12-05
+
+### Added
+
+- `AepLayer.SetSourceText` sets the text of a layer with several styles. The unchanged start and end keep their
+  styles, a changed middle takes the styles of the characters it replaces in order, and inserted text takes the
+  style of the character before it. Between two styles, inserted text takes the following style after a paragraph
+  end, or after a symbol when the following character is of the same kind (digit, letter, space): a superscript
+  `$` stays alone when a price gains a digit. Equal neighbouring runs are merged.
+
+### Changed
+
+- A text document whose style runs do not cover its text is refused with `InvalidOperationException`.
+
+## [0.18.0] - 2026-12-05
+
+### Changed
+
+- `AepLayer.SourceText` drops only the closing paragraph end, not all trailing white space: trailing spaces, an
+  empty last paragraph and text of spaces only are kept. The fallback reader follows the same rule, except that it
+  still reads text of white space only as `""`.
+
+## [0.17.0] - 2026-12-05
+
+### Changed
+
+- `AepProperty.IsIgnored` is true for a 2D layer's 3D-only Transform properties (Z Position, Orientation, X and Y
+  Rotation), so their value and key edits throw `InvalidOperationException`. Camera and light layers count as 3D
+  whatever their 3D switch says.
+
+## [0.16.1] - 2026-12-04
+
+### Fixed
+
+- `AepLayer.SeparatedPosition` is `(null, null, null)` unless Position's dimensions are separated.
+
+## [0.16.0] - 2026-12-04
+
+### Added
+
+- `AepLayer.SetSourceText(string)` replaces a text layer's characters, keeping its font, size, colour and paragraph
+  settings. A line break is stored as After Effects' paragraph end; manual kerning is removed. Animated Source
+  Text, a text with several styles (until 0.19.0) and control characters are refused.
+
+## [0.15.0] - 2026-12-04
+
+### Added
+
+- `AepProperty.IsIgnored`: true for a separated Position, and for X/Y/Z Position while Position is not separated.
+
+### Changed
+
+- Value and key edits on an ignored property throw `InvalidOperationException`, where before they saved with no
+  effect.
+
+## [0.14.2] - 2026-12-04
+
+### Fixed
+
+- `AepKeyframe.Create` no longer overflows for times past about 35 minutes; times that are not finite, or too
+  large to store, throw `ArgumentOutOfRangeException`.
+- A zero divisor in footage or composition settings gives a `Framerate` or `DurationSeconds` of 0, not NaN or
+  infinity.
+- A property header shorter than its fixed size no longer stops the project from opening.
+- `PropertyType` is read from byte 15 of the property header (no file is known to read differently).
+
+## [0.14.1] - 2026-12-04
+
+### Changed
+
+- `AepProperty.SetValue`, `AepKeyframe.SetValue` and `AepKeyframe.SetTime` throw `InvalidOperationException` on a
+  Position whose dimensions are separated, where before they saved with no effect.
+
+## [0.14.0] - 2026-12-04
+
+### Changed
+
+- **Breaking:** `AepProject.Items` is an `IReadOnlyDictionary<uint, AepItem>`.
+
+### Fixed
+
+- An integer slider reports `PropertyType.OneD`.
+- A property whose value header is missing or short reports 0 `Dimensions`.
+
+## [0.13.1] - 2026-12-04
+
+### Fixed
+
+- Separated dimensions are read from the right flag. The flag read before is the Timeline's hidden flag, so
+  ambient and environment lights read as separated and reported a null `Position`.
+
+## [0.13.0] - 2026-12-04
+
+### Added
+
+- `AepProperty.AddKeyframe(double time, params double[] value)` and `AepProperty.RemoveKeyframe(AepKeyframe)`.
+  Adding a key to a static property animates it; removing the last key makes it static again.
+
+### Fixed
+
+- An animated shape Fill Color's keys have their values.
+
+## [0.12.0] - 2026-12-04
+
+### Added
+
+- `AepKeyframe.SetValue(params double[])` and `AepKeyframe.SetTime(double)`, in layer time, between the
+  neighbouring keys.
+
+## [0.11.0] - 2026-12-04
+
+### Added
+
+- `AepProperty.SetValue` sets an effect parameter left at its default (sliders, angles, checkboxes, popups,
+  colours, 2D points), where before it threw.
+
+## [0.10.0] - 2026-12-04
+
+### Added
+
+- Editing a template in place: `AepItem.Rename`, `AepLayer.Rename`, `AepProperty.SetValue(params double[])` for
+  static values, `AepMarker.SetComment`, and `AepProject.Save(Stream)` and `Save(string)`. Saving an `.aepx`
+  project writes a binary `.aep`.
+
+### Changed
+
+- A layer that shows its source's name reports the new name after the source is renamed.
+
+## [0.9.0] - 2026-12-03
+
+### Added
+
+- `AepProject.Open` and `FromStream` read `.aepx` (XML) projects.
+- `AepProject.FileVersion` and `SavedByVersion`, as `AeVersion`.
+
+### Changed
+
+- `AepLayer.ToCompositionTime` treats a stretch of 0 as 1.
+- `AepMask.Mode` is `AepMaskMode.Unknown` when the file stores no mode.
+
+## [0.8.1] - 2026-12-03
+
+### Changed
+
+- Internal: a lossless RIFX writer. No change to the public API.
+
+## [0.8.0] - 2026-12-03
+
+### Added
+
+- `AepLayer.Markers` and `AepItem.Markers` (`AepMarker`, `AepMarkerCueType`).
+- `AepMask.Inverted`, and every mask mode.
+- `AepKeyframe.Path` and `AepProperty.PathAtTime(double)` for keyed mask and shape paths.
+- Composition settings: `WorkAreaStart`, `WorkAreaDuration`, `PixelAspect`, `MotionBlurEnabled`, `ShutterAngle`,
+  `ShutterPhase`, `DisplayStartTime`, `Renderer`, `RendererName`.
+- `AepLayer.LightType`, `CameraOptions`, `LightOptions` and `FindOption(string)`.
+
+### Changed
+
+- **Breaking:** `AepMaskMode.None` is 0 and `AepMaskMode.Unknown` is 255.
+
+### Fixed
+
+- Mask keyframe times are no longer NaN.
+
+## [0.7.1] - 2026-12-03
+
+### Fixed
+
+- A malformed or hostile file throws `InvalidDataException` or `EndOfStreamException`, instead of overflowing the
+  stack, allocating gigabytes or reading past its data.
+
+## [0.7.0] - 2026-12-03
+
+Readings checked against After Effects' own.
+
+### Added
+
+- `AepLayer.ToCompositionTime(double)` and `ToLayerTime(double)`.
+
+### Changed
+
+- `AepPath.InTangents` and `OutTangents` are offsets from their vertex.
+- `AepKeyframe.TimeBase` is the property's own time scale, so key times on a stretched layer differ.
+
+### Fixed
+
+- Key times on stretched and reversed layers, and keyframe labels.
+- Colour keyframes have a `Value`.
+- Anchor Point ease speeds.
+- The order of Bezier points.
+- An effect's switch (`AepProperty.Enabled`).
+- A conformed footage clip's `Framerate` and `DurationSeconds`.
+- A repeated effect no longer shows another instance's popup choice or loses its parameters.
+
+## [0.6.0] - 2026-12-02
+
+### Added
+
+- `PropertyType.Mask`: an effect's mask parameter, such as Stroke's Path, with the 1-based mask index as its
+  value. `AepMask.Id`.
+
+## [0.5.0] - 2026-12-02
+
+### Added
+
+- `AepLayer.TimeRemap`, present even while time remapping is off.
+
+### Fixed
+
+- Time Remap keyframe times are no longer NaN.
+
+## [0.4.0] - 2026-10-01
+
+### Added
+
+- `AepLayer.HasTrackMatte` and `AepLayer.IsTrackMatte`.
+
+### Changed
+
+- `TrackMatteLayerId` is the layer above, for files from before After Effects 2023 whose layer has a matte type.
+- `AepTextRun.Text` can end in a paragraph end.
+
+### Fixed
+
+- A paragraph end at the end of a text run is kept.
+
+## [0.3.1] - 2026-09-16
+
+### Added
+
+- Shape group and Trim Paths names as property labels.
+
+## [0.3.0] - 2026-09-16
+
+### Added
+
+- Essential Graphics tables, path shapes, masks and a public keyframe evaluator.
+
+## [0.2.0] - 2026-09-13
+
+First NuGet package, for net8.0, net9.0 and net10.0.
+
+[0.19.0]: https://github.com/daveowenatl/AepSharp/commit/76db753
+[0.18.0]: https://github.com/daveowenatl/AepSharp/commit/0039e57
+[0.17.0]: https://github.com/daveowenatl/AepSharp/commit/469be77
+[0.16.1]: https://github.com/daveowenatl/AepSharp/commit/a7a2c35
+[0.16.0]: https://github.com/daveowenatl/AepSharp/commit/53bf940
+[0.15.0]: https://github.com/daveowenatl/AepSharp/commit/7c3853e
+[0.14.2]: https://github.com/daveowenatl/AepSharp/commit/e5aef70
+[0.14.1]: https://github.com/daveowenatl/AepSharp/commit/18e5e57
+[0.14.0]: https://github.com/daveowenatl/AepSharp/commit/853351c
+[0.13.1]: https://github.com/daveowenatl/AepSharp/commit/93e0558
+[0.13.0]: https://github.com/daveowenatl/AepSharp/commit/27448ef
+[0.12.0]: https://github.com/daveowenatl/AepSharp/commit/12e85ad
+[0.11.0]: https://github.com/daveowenatl/AepSharp/commit/dbe9e03
+[0.10.0]: https://github.com/daveowenatl/AepSharp/commit/22c110f
+[0.9.0]: https://github.com/daveowenatl/AepSharp/commit/07c00db
+[0.8.1]: https://github.com/daveowenatl/AepSharp/commit/8d55dbc
+[0.8.0]: https://github.com/daveowenatl/AepSharp/commit/201913c
+[0.7.1]: https://github.com/daveowenatl/AepSharp/commit/97d051e
+[0.7.0]: https://github.com/daveowenatl/AepSharp/commit/5574f35
+[0.6.0]: https://github.com/daveowenatl/AepSharp/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/daveowenatl/AepSharp/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/daveowenatl/AepSharp/compare/v0.3.1...v0.4.0
+[0.3.1]: https://github.com/daveowenatl/AepSharp/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/daveowenatl/AepSharp/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/daveowenatl/AepSharp/releases/tag/v0.2.0
