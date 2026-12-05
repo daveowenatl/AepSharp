@@ -290,4 +290,28 @@ public class PropertyFlagTests
     [Fact]
     public void AnotherGroupsPropertiesAreNotTakenForXAndYPosition() =>
         Assert.All(Transform(null, "ADBE Effect Parade").Properties, p => Assert.False(p.IsIgnored));
+
+    // SeparatedPosition reports X/Y/Z Position only while After Effects reads them: with Position separated. Not
+    // separated, or with no Position stored, it reports none, though X and Y are stored (as 1 here).
+    [Theory]
+    [InlineData(new byte[] { 0, 0, 8, 3 }, true)]
+    [InlineData(new byte[] { 0, 0, 0, 1 }, false)]
+    [InlineData(null, false)]
+    public void SeparatedPositionIsReportedOnlyWhileSeparated(byte[]? positionFlags, bool separated)
+    {
+        var layer = new AepLayer { Transform = Transform(positionFlags) };
+
+        Assert.Equal(separated ? (1, 1, null) : (null, null, null), layer.SeparatedPosition);
+    }
+
+    // Every layer of the test data stores X and Y Position, and none is separated.
+    [Fact]
+    public void NoTestDataLayerReportsASeparatedPosition()
+    {
+        var layers = Directory.GetFiles("data", "*.aep").Select(AepProject.Open)
+            .SelectMany(p => p.Items.Values.SelectMany(i => i.CompositionLayers)).ToList();
+
+        Assert.Contains(layers, l => l.FindTransformProperty("ADBE Position_0")?.Value is { Count: > 0 });
+        Assert.All(layers, l => Assert.Equal((null, null, null), l.SeparatedPosition));
+    }
 }

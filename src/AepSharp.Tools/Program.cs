@@ -306,7 +306,9 @@ internal sealed class SceneCommand : Command<SceneSettings>
                 layer.Rotation,
                 layer.Opacity,
             },
-            Animated = layer.Transform?.Properties.Where(p => p.IsAnimated)
+            // After Effects ignores the keys of a separated Position, and of X/Y/Z Position while Position is not
+            // separated (IsIgnored); the X/Y/Z or Position keys it does use are listed instead.
+            Animated = layer.Transform?.Properties.Where(p => p.IsAnimated && !p.IsIgnored)
                 .Select(p => Animated(composition, layer, p, bake)).ToList() is { Count: > 0 } animated ? animated : null,
             Effects = layer.Effects.Count > 0 ? layer.Effects.Select(e => Effect(composition, layer, e, bake)).ToList() : null,
             Expressions = Expressions(layer) is { Count: > 0 } expressions ? expressions : null,
@@ -391,7 +393,8 @@ internal sealed class SceneCommand : Command<SceneSettings>
         var found = new List<object>();
         void Walk(AepProperty? property, string path, int? effectIndex)
         {
-            if (property is null)
+            // An expression on a property After Effects ignores is not evaluated.
+            if (property is null || property.IsIgnored)
                 return;
             var here = path.Length == 0 ? property.MatchName : $"{path}/{property.MatchName}";
             if (property.Expression is { } expression)

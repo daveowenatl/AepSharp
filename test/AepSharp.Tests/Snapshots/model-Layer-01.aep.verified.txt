@@ -153,10 +153,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -455,10 +451,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -618,10 +610,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -781,10 +769,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -944,10 +928,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -1107,10 +1087,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -1240,10 +1216,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             Rotation: 0.0,
             IsBoxText: false
           },
@@ -1404,10 +1376,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -1567,10 +1535,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -1731,10 +1695,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -1894,10 +1854,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -2056,10 +2012,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -2219,10 +2171,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -2382,10 +2330,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -2545,10 +2489,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -2709,10 +2649,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           },
           {
@@ -2872,10 +2808,6 @@
               IsIgnored: false
             },
             PositionDimensionsSeparated: false,
-            SeparatedPosition: {
-              Item1: 0.0,
-              Item2: 0.0
-            },
             IsBoxText: false
           }
         ],
