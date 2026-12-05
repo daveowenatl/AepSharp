@@ -31,7 +31,7 @@ public class AepItem
     /// <exception cref="ArgumentException">The name is empty, holds a NUL character, or is not ASCII for a solid.</exception>
     /// <exception cref="InvalidOperationException">The item is the root folder or a placeholder, or was read without a
     /// name chunk.</exception>
-    public void Rename(string name)
+    internal void Rename(string name)
     {
         if (ItemType == ItemType.Footage && FootageType == FootageType.Placeholder)
             throw new InvalidOperationException("Renaming a placeholder is not supported: its name field's layout is unverified");

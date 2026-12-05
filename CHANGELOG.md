@@ -58,6 +58,15 @@ throws `InvalidDataException` or `EndOfStreamException` where it used to overflo
 of text engine data), and a RIFX file whose form is not `Egg!` is refused. These checks bound each read, not the
 size of the project: a large file still makes a large model.
 
+## [Unreleased]
+
+### Changed
+
+- Editing and saving, added in 0.10.0 to 0.19.0 but never published, are `internal` until the API is complete:
+  `AepProject.Save`, `Rename` on items and layers, `AepLayer.SetSourceText`, `AepProperty.SetValue`,
+  `AddKeyframe` and `RemoveKeyframe`, `AepKeyframe.SetValue` and `SetTime`, and `AepMarker.SetComment`. They will
+  be made public in a preview release. Their documentation moved from the README to `docs/editing.md`.
+
 ## [0.19.0] - 2026-12-05
 
 ### Added
@@ -303,6 +312,7 @@ Readings checked against After Effects' own.
 
 First NuGet package, for net8.0, net9.0 and net10.0.
 
+[Unreleased]: https://github.com/daveowenatl/AepSharp/compare/v0.6.0...HEAD
 [0.19.0]: https://github.com/daveowenatl/AepSharp/commit/76db753
 [0.18.0]: https://github.com/daveowenatl/AepSharp/commit/0039e57
 [0.17.0]: https://github.com/daveowenatl/AepSharp/commit/469be77

@@ -26,7 +26,7 @@ public class AepProject
     /// properties, keyframes and markers), which write into the chunks they were read from. A project read from an <c>.aepx</c>
     /// is converted: its chunks as the XML reader built them (see <see cref="FromStream"/>).
     /// </summary>
-    public void Save(Stream output) => RifxWriter.Write(Tree, output);
+    internal void Save(Stream output) => RifxWriter.Write(Tree, output);
 
     /// <summary>
     /// Writes the project to <paramref name="path"/> as a binary <c>.aep</c>. The bytes go to a temporary file
@@ -38,7 +38,7 @@ public class AepProject
     /// <see cref="Save(Stream)"/> instead, without the protection the temporary file gives against a failed save.
     /// </summary>
     /// <exception cref="ArgumentException">The path ends in <c>.aepx</c>: Save writes the binary form only.</exception>
-    public void Save(string path)
+    internal void Save(string path)
     {
         if (Path.GetExtension(path).Equals(".aepx", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Save writes a binary .aep; an .aepx name would make After Effects read it as XML", nameof(path));

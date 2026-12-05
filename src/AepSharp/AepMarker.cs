@@ -40,7 +40,7 @@ public sealed class AepMarker
 
     /// <summary>Sets the marker's comment in the project, to be written by <see cref="AepProject.Save(Stream)"/>.</summary>
     /// <exception cref="InvalidOperationException">The marker's record holds no comment string.</exception>
-    public void SetComment(string comment)
+    internal void SetComment(string comment)
     {
         ArgumentNullException.ThrowIfNull(comment);
         if (Record?.Blocks.FirstOrDefault(b => b.Type == "Utf8" && b.Data is byte[]) is not { } block)
