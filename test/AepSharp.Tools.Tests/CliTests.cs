@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Spectre.Console;
 
 namespace AepSharp.Tools.Tests;
@@ -9,6 +10,10 @@ namespace AepSharp.Tools.Tests;
 public class CliTests
 {
     private static readonly string Sample = Path.GetFullPath(Path.Combine("data", "Property-01.aep"));
+
+    // Spectre.Console colours its output where it detects a CI system (GitHub Actions among them), even when the
+    // stream is redirected; the text is compared without the colour codes.
+    private static string Plain(string text) => Regex.Replace(text, "\u001b\\[[0-9;]*m", "");
 
     private static (int Exit, string Out, string Error) Aepdump(params string[] args)
     {
@@ -25,7 +30,7 @@ public class CliTests
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         process.WaitForExit();
-        return (process.ExitCode, output.Result, error.Result);
+        return (process.ExitCode, output.Result, Plain(error.Result));
     }
 
     [Theory]
@@ -107,8 +112,8 @@ public class CliTests
 
         Assert.False(read);
         Assert.Null(result);
-        Assert.Contains($"aepdump: {message}", text.ToString());
-        Assert.Contains("why", text.ToString());
+        Assert.Contains($"aepdump: {message}", Plain(text.ToString()));
+        Assert.Contains("why", Plain(text.ToString()));
     }
 
     // Any other exception is a bug in aepdump: it reaches the app's handler, which reports it on stderr with its
@@ -121,7 +126,7 @@ public class CliTests
         var exit = Cli.ReportException(new InvalidCastException("boom"), console);
 
         Assert.Equal(2, exit);
-        Assert.Contains("aepdump: internal error (InvalidCastException): boom", text.ToString());
+        Assert.Contains("aepdump: internal error (InvalidCastException): boom", Plain(text.ToString()));
     }
 
     [Fact]
