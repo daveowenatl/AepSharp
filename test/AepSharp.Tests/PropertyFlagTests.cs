@@ -62,15 +62,15 @@ public class PropertyFlagTests
         Assert.Equal(separated, layer.Position is null);
     }
 
-    // A property's value container with the given flags, holding the static value [1, 2, 3].
-    private static RifxList Tdbs(byte[] flags)
+    // A property's value container with the given flags, holding the static value [1, 2, 3] (or its first components).
+    private static RifxList Tdbs(byte[] flags, int components = 3)
     {
         var tdb4 = new byte[124];
         tdb4[0] = 0xDB;
         tdb4[1] = 0x99;
-        BinaryPrimitives.WriteUInt16BigEndian(tdb4.AsSpan(2), 3);
-        var cdat = new byte[3 * 8];
-        for (var i = 0; i < 3; i++)
+        BinaryPrimitives.WriteUInt16BigEndian(tdb4.AsSpan(2), (ushort)components);
+        var cdat = new byte[components * 8];
+        for (var i = 0; i < components; i++)
             BinaryPrimitives.WriteDoubleBigEndian(cdat.AsSpan(i * 8), i + 1);
         return new RifxList
         {
@@ -172,4 +172,122 @@ public class PropertyFlagTests
             Assert.Equal(0.5, keys[1].Time);
         }
     }
+
+    // A layer's Transform group: Position with the given flags (none: left at its default, so not stored), then
+    // X and Y Position.
+    private static AepProperty Transform(byte[]? positionFlags, string group = "ADBE Transform Group")
+    {
+        static RifxBlock Name(string matchName)
+        {
+            var bytes = new byte[40];
+            System.Text.Encoding.ASCII.GetBytes(matchName).CopyTo(bytes, 0);
+            return new RifxBlock { Type = "tdmn", Size = 40, Data = bytes };
+        }
+        static RifxBlock Holding(RifxList list) => new() { Type = "LIST", Data = list };
+
+        var tdgp = new RifxList { Identifier = "tdgp" };
+        if (positionFlags is not null)
+            tdgp.Blocks.AddRange([Name("ADBE Position"), Holding(Tdbs(positionFlags))]);
+        tdgp.Blocks.AddRange([
+            Name("ADBE Position_0"), Holding(Tdbs([0, 0, 0, 1], 1)),
+            Name("ADBE Position_1"), Holding(Tdbs([0, 0, 0, 1], 1)),
+            Name("ADBE Group End"),
+        ]);
+        return AepProperty.ParseFromList(tdgp, group);
+    }
+
+    // After Effects reads X/Y/Z Position only while Position's dimensions are separated, and Position only while
+    // they are not. A Position at its default is not stored, and a stored one says whether it is separated.
+    [Theory]
+    [InlineData(new byte[] { 0, 0, 8, 3 }, false)]
+    [InlineData(new byte[] { 0, 0, 0, 1 }, true)]
+    [InlineData(null, true)]
+    public void XAndYPositionAreUsedOnlyWhilePositionIsSeparated(byte[]? positionFlags, bool followersIgnored)
+    {
+        var transform = Transform(positionFlags);
+
+        Assert.All(transform.Properties.Where(p => p.MatchName.StartsWith("ADBE Position_")),
+            follower => Assert.Equal(followersIgnored, follower.IsIgnored));
+        if (transform.Properties.FirstOrDefault(p => p.MatchName == "ADBE Position") is { } position)
+            Assert.Equal(!followersIgnored, position.IsIgnored);
+    }
+
+    // An edit to the X Position of a layer whose Position is not separated would save and change nothing.
+    [Theory]
+    [InlineData(new byte[] { 0, 0, 0, 1 })]
+    [InlineData(null)]
+    public void AnUnusedXPositionIsNotEdited(byte[]? positionFlags)
+    {
+        var x = Transform(positionFlags).Properties.Single(p => p.MatchName == "ADBE Position_0");
+        var stored = x.ValueList!.FindByType("cdat")!.GetBytes().ToArray();
+
+        var refused = Assert.Throws<InvalidOperationException>(() => x.SetValue(5));
+        var keyRefused = Assert.Throws<InvalidOperationException>(() => x.AddKeyframe(0, 5));
+
+        Assert.Contains("not separated", refused.Message);
+        Assert.Contains("not separated", keyRefused.Message);
+        Assert.Equal(stored, x.ValueList.FindByType("cdat")!.GetBytes());
+        Assert.Same(x.ValueList.FindByType("cdat"), x.ValueList.Blocks[^1]);
+    }
+
+    // The keys of an X Position After Effects ignores: their values and times are not edited, nor are they removed.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnUnusedXPositionsKeysAreNotEdited(bool unused)
+    {
+        var size = KeyframeList.RecordSize(KeyRecordLayout.Plain, 1);
+        var ldat = new RifxBlock { Type = "ldat", Data = new byte[2 * size], Size = (uint)(2 * size) };
+        var keys = Enumerable.Range(0, 2).Select(i =>
+        {
+            var key = AepKeyframe.Create(i, [0]);
+            key.Locate(ldat, i * size);
+            key.Layout = KeyRecordLayout.Plain;
+            return key;
+        }).ToList();
+        var x = new AepProperty
+        {
+            MatchName = "ADBE Position_0",
+            UnusedFollower = unused,
+            Dimensions = 1,
+            ValueList = new RifxList { Identifier = "tdbs" },
+            Keyframes = keys,
+            KeyframeCount = 2,
+        };
+        var stored = ldat.GetBytes().ToArray();
+
+        void SetValue() => keys[0].SetValue(5);
+        void SetTime() => keys[1].SetTime(0.5);
+
+        if (unused)
+        {
+            Assert.Contains("not separated", Assert.Throws<InvalidOperationException>(SetValue).Message);
+            Assert.Contains("not separated", Assert.Throws<InvalidOperationException>(SetTime).Message);
+            Assert.Contains("not separated", Assert.Throws<InvalidOperationException>(() => x.RemoveKeyframe(keys[0])).Message);
+            Assert.Equal(stored, ldat.GetBytes());
+            Assert.Equal(2, x.Keyframes.Count);
+        }
+        else
+        {
+            SetValue();
+            SetTime();
+            Assert.Equal([5], keys[0].Value);
+            Assert.Equal(0.5, keys[1].Time);
+        }
+    }
+
+    [Fact]
+    public void TheXPositionOfASeparatedPositionIsEdited()
+    {
+        var x = Transform([0, 0, 8, 3]).Properties.Single(p => p.MatchName == "ADBE Position_0");
+
+        x.SetValue(5);
+
+        Assert.Equal([5], x.Value);
+    }
+
+    // Only a layer's Transform group holds X/Y/Z Position.
+    [Fact]
+    public void AnotherGroupsPropertiesAreNotTakenForXAndYPosition() =>
+        Assert.All(Transform(null, "ADBE Effect Parade").Properties, p => Assert.False(p.IsIgnored));
 }
