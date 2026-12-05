@@ -14,7 +14,7 @@ dotnet add package AepSharp
 ```
 
 The package targets .NET 8, 9 and 10. What changed in each version, and how to upgrade from an earlier one, is in
-[CHANGELOG.md](CHANGELOG.md).
+[CHANGELOG.md](https://github.com/daveowenatl/AepSharp/blob/main/CHANGELOG.md).
 
 ## Quick start
 

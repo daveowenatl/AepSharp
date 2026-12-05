@@ -1,7 +1,8 @@
 # Changelog
 
 All notable changes to AepSharp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
-versions follow [Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break).
+versions follow [Semantic Versioning](https://semver.org/). Before 1.0 any version may break, a patch included;
+this file marks what did.
 
 **Not every version was published.** nuget.org has 0.2.0 to 0.6.0. Versions 0.7.0 to 0.19.0 were set in the project
 file but never tagged, so they were never packaged: the next published version carries all of them.
@@ -10,9 +11,11 @@ file but never tagged, so they were never packaged: the next published version c
 
 The public API only grew, with two exceptions that can stop code compiling or change what it does:
 
-- **`AepProject.Items`** is an `IReadOnlyDictionary<uint, AepItem>`, no longer a `Dictionary` (0.14.0). Reading it
-  (`Values`, `TryGetValue`, `Count`, the indexer) compiles as before; code that changes it, or names its type as
-  `Dictionary`, does not.
+- **`AepProject.Items`** is an `IReadOnlyDictionary<uint, AepItem>`, no longer a `Dictionary` (0.14.0). Most code
+  that reads it (`TryGetValue`, `ContainsKey`, `Count`, the indexer, LINQ over `Values`) compiles as before. Code that
+  changes it, names its type as `Dictionary`, or uses `Items.Values.Count` or `Items.Keys.Count` does not: `Values`
+  and `Keys` are now `IEnumerable`, so use `Items.Count`. An assembly built against 0.6.0 or earlier that reads
+  `Items` fails with `MissingMethodException` until it is rebuilt.
 - **`AepMaskMode`**: 0 is `None` and `Unknown` is 255 (0.8.0). In 0.6.0 the enum held only `Add` and `Unknown`
   (0), so every mask that was not Add read as `Unknown`; each now reports its mode (`Subtract`, `Intersect`,
   `Lighten`, `Darken`, `Difference`, `None`). Code that tests for `Unknown`, or stored the number, behaves
@@ -22,11 +25,21 @@ Values read from the same file can differ, because these readings were corrected
 
 | Version | Member | Before | Now |
 |---|---|---|---|
+| 0.4.0 | `AepLayer.TrackMatteLayerId` in a file from before After Effects 2023 | the stored id | the layer above, when the layer has a matte type |
+| 0.4.0 | `AepTextRun.Text` | a paragraph end at its end trimmed | kept |
+| 0.5.0 | Time Remap keyframe times | NaN | the time |
+| 0.6.0 | an effect's mask parameter, such as Stroke's Path | an unnamed `PropertyType` 12, `Value` null, `Dimensions` 0 | `PropertyType.Mask`, the 1-based mask index, 0 for None (null when no mask has the id), `Dimensions` 1 |
 | 0.7.0 | `AepPath.InTangents`, `OutTangents` | absolute positions | offsets from their vertex, as After Effects reports them |
-| 0.7.0 | `AepKeyframe.TimeBase`, key times on a stretched layer | the layer's time scale | the property's own; convert with `AepLayer.ToCompositionTime`, not by adding `StartTime` |
+| 0.7.0 | `AepKeyframe.TimeBase`, key times on a stretched layer | the composition's time base | the property's own; convert with `AepLayer.ToCompositionTime`, not by adding `StartTime` |
 | 0.7.0 | `AepProperty.Enabled` on an effect | always true | the effect's switch |
 | 0.7.0 | colour keyframes' `Value` | null | the colour |
 | 0.7.0 | Bezier points of a path | out of order | vertex, out handle, next in handle |
+| 0.7.0 | `AepKeyframe.Label` | some labels misread (label 9 as 2) | the label After Effects shows |
+| 0.7.0 | Anchor Point keys' ease `Speed` | divided by the source height | pixels per second |
+| 0.7.0 | `AepLayer.TransformValueAt` on a stretched or reversed layer | composition time minus `StartTime` | composition time mapped through the stretch |
+| 0.7.0 | a conformed footage clip's `Framerate`, `DurationSeconds` | the file's own | the conformed rate and duration |
+| 0.7.0 | a popup effect parameter left at its default, when another instance of the effect set it | the other instance's choice | **null**: the parameter has no stored value |
+| 0.8.0 | mask keyframe times | NaN | the time |
 | 0.13.0 | an animated shape Fill Color | keys with no value | keys with their values |
 | 0.13.1 | `AepLayer.Position` of a light whose hidden flag is set (ambient, environment) | null: read as separated | the position |
 | 0.14.0 | an integer slider's `PropertyType` | an unnamed value, 1 | `PropertyType.OneD` |
@@ -35,9 +48,15 @@ Values read from the same file can differ, because these readings were corrected
 | 0.17.0 | `AepProperty.IsIgnored` on a 2D layer's Z Position, Orientation, X and Y Rotation | false | true: After Effects ignores them (a camera or light is always 3D) |
 | 0.18.0 | `AepLayer.SourceText` | trailing spaces, tabs and line breaks trimmed | only the closing paragraph end dropped: trailing spaces and an empty last paragraph are kept |
 
-Files that failed to open, or opened with wrong values, now open correctly: see 0.7.1 and 0.14.2. A malformed or
-hostile file throws `InvalidDataException` or `EndOfStreamException` instead of overflowing the stack or
-allocating without bound (0.7.1).
+**`FromStream` reads its stream to the end** (0.8.1). Bytes after the project are kept, so that `Save` writes them
+back, and more than 16 MiB of them is refused with `InvalidDataException` (0.9.0). Pass a stream that ends where the
+project does: a stream that stays open, such as a socket, blocks, and anything after an embedded project is consumed.
+
+Files that failed to open, or opened with wrong values, now open correctly: see 0.7.1 and 0.14.2. A malformed file
+throws `InvalidDataException` or `EndOfStreamException` where it used to overflow the stack or read past its data
+(0.7.1): the sizes it declares are checked against the bytes present, nesting is capped (64 chunk lists, 128 levels
+of text engine data), and a RIFX file whose form is not `Egg!` is refused. These checks bound each read, not the
+size of the project: a large file still makes a large model.
 
 ## [0.19.0] - 2026-12-05
 
@@ -51,7 +70,8 @@ allocating without bound (0.7.1).
 
 ### Changed
 
-- A text document whose style runs do not cover its text is refused with `InvalidOperationException`.
+- `SetSourceText` refuses a text document whose style runs do not cover its text, with `InvalidOperationException`.
+  Reading is unchanged.
 
 ## [0.18.0] - 2026-12-05
 
@@ -121,7 +141,6 @@ allocating without bound (0.7.1).
 ### Fixed
 
 - An integer slider reports `PropertyType.OneD`.
-- A property whose value header is missing or short reports 0 `Dimensions`.
 
 ## [0.13.1] - 2026-12-04
 
@@ -183,6 +202,7 @@ allocating without bound (0.7.1).
 
 ### Changed
 
+- `FromStream` reads its stream to the end, and keeps any bytes after the project.
 - Internal: a lossless RIFX writer. No change to the public API.
 
 ## [0.8.0] - 2026-12-03
@@ -209,7 +229,7 @@ allocating without bound (0.7.1).
 ### Fixed
 
 - A malformed or hostile file throws `InvalidDataException` or `EndOfStreamException`, instead of overflowing the
-  stack, allocating gigabytes or reading past its data.
+  stack, allocating gigabytes or reading past its data. A RIFX file whose form is not `Egg!` is refused.
 
 ## [0.7.0] - 2026-12-03
 
@@ -232,7 +252,8 @@ Readings checked against After Effects' own.
 - The order of Bezier points.
 - An effect's switch (`AepProperty.Enabled`).
 - A conformed footage clip's `Framerate` and `DurationSeconds`.
-- A repeated effect no longer shows another instance's popup choice or loses its parameters.
+- A repeated effect no longer shows another instance's popup choice or loses its parameters. A popup left at its
+  default on such an effect reads as null.
 
 ## [0.6.0] - 2026-12-02
 
