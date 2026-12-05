@@ -106,6 +106,7 @@ public class SourceTextEditTests
     [Theory]
     [InlineData(1, 2)]
     [InlineData(2, 3)]
+    [InlineData(4, 1)]
     // Lengths past 32 bits: narrowed, 2^32 + 2 would read as 2 and -1 + 5 as 4, both covering the text; and two
     // int.MaxValue halves must not overflow the sum.
     [InlineData(4294967298L, 2)]
@@ -116,6 +117,16 @@ public class SourceTextEditTests
     public void StyleRunsThatDoNotCoverTheTextAreRefused(long first, long second)
     {
         var refused = Assert.Throws<InvalidOperationException>(() => TextDocumentEdit.ReplaceText(Document("A\rB\r", first, second), "X"));
+
+        Assert.Contains("style runs", refused.Message);
+    }
+
+    // Added without a bound, 1 + 2 * long.MaxValue + 5 wraps round to 4, the text's length.
+    [Fact]
+    public void StyleRunLengthsThatWrapRoundAreRefused()
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() =>
+            TextDocumentEdit.ReplaceText(Document("A\rB\r", 1, long.MaxValue, long.MaxValue, 5), "X"));
 
         Assert.Contains("style runs", refused.Message);
     }

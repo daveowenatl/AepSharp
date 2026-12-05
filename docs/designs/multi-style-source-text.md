@@ -125,5 +125,6 @@ does in After Effects. A caller that needs otherwise needs the explicit API belo
 - After review: in 79 of the 98 template layers that hold a number, a `1` put in front of every number keeps
   every run and its style.
 - Review also found that run lengths were narrowed to 32 bits before the coverage check: a length of 2^32 + 2
-  read as 2 and passed. They are now summed as stored, stopping once past the text's length, so huge lengths
-  cannot overflow the sum.
+  read as 2 and passed. They are now summed as stored, each checked against what is left of the text before
+  it is added (CodeRabbit found that huge lengths could otherwise wrap the sum round to the text's length).
+- Inserted text and its neighbours are classified as whole characters, so a digit past U+FFFF is a digit.

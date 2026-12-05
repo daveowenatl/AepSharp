@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace AepSharp.EngineModel;
 
 /// <summary>
@@ -69,23 +71,25 @@ internal static class StyleRunMap
             return oldStyle[0];
         if (at == oldText.Length || oldStyle[at - 1] == oldStyle[at])
             return oldStyle[at - 1];
-        var left = oldText[at - 1];
-        if (left == '\r')
+        if (oldText[at - 1] == '\r')
             return oldStyle[at];
-        // Its first letter or digit gives the inserted text's kind: "1," is digits, "-" (none) its first character's.
-        var sample = inserted[0];
-        foreach (var c in inserted)
-            if (char.IsLetterOrDigit(c))
+        // Whole characters, not UTF-16 units: a digit past U+FFFF is a digit. Its first letter or digit gives the
+        // inserted text's kind: "1," is digits, "-" (none) its first character's.
+        Rune.DecodeFromUtf16(inserted, out var sample, out _);
+        foreach (var rune in inserted.EnumerateRunes())
+            if (Rune.IsLetterOrDigit(rune))
             {
-                sample = c;
+                sample = rune;
                 break;
             }
-        return Kind(left) == CharKind.Other && Kind(oldText[at]) == Kind(sample) ? oldStyle[at] : oldStyle[at - 1];
+        Rune.DecodeLastFromUtf16(oldText.AsSpan(0, at), out var left, out _);
+        Rune.DecodeFromUtf16(oldText.AsSpan(at), out var right, out _);
+        return Kind(left) == CharKind.Other && Kind(right) == Kind(sample) ? oldStyle[at] : oldStyle[at - 1];
     }
 
     private enum CharKind { Digit, Letter, Space, Other }
 
-    // A digit, letter, white space (a paragraph end included) or anything else.
-    private static CharKind Kind(char c) =>
-        char.IsDigit(c) ? CharKind.Digit : char.IsLetter(c) ? CharKind.Letter : char.IsWhiteSpace(c) ? CharKind.Space : CharKind.Other;
+    // A digit, letter, white space (a paragraph end included) or anything else: half a pair is Other.
+    private static CharKind Kind(Rune c) =>
+        Rune.IsDigit(c) ? CharKind.Digit : Rune.IsLetter(c) ? CharKind.Letter : Rune.IsWhiteSpace(c) ? CharKind.Space : CharKind.Other;
 }

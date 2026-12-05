@@ -77,6 +77,10 @@ public class StyleRunMapTests
         Assert.Equal($"0:{grin}|1:x\r", Map($"{smile}|x\r", $"{grin}x\r"));
         // An old document that splits a pair between two runs (After Effects writes none) gets one style per pair.
         Assert.Equal([(0, 2), (1, 1)], StyleRunMap.Map($"{grin}\r", [1, 2], $"{smile}\r"));
+        // A digit past U+FFFF (U+1D7D9, a double-struck one) is a digit, inserted or beside the insertion.
+        var one = "\U0001D7D9";
+        Assert.Equal($"0:$|1:{one}250\r", Map("$|250\r", $"${one}250\r"));
+        Assert.Equal($"0:$|1:1{one}\r", Map($"$|{one}\r", $"$1{one}\r"));
         // U+1FA00 and U+1F600 share their low surrogate: a suffix holding it would leave the new high half to take
         // Q's style by position, and the low half the emoji's.
         Assert.Equal("0:\U0001FA00|1:\r", Map("Q|\U0001F600\r", "\U0001FA00\r"));
