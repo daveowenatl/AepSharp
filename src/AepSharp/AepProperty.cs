@@ -173,6 +173,7 @@ public class AepProperty
             throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
+        RefuseIfGroupMarker();
         var creates = ValueList is null && CanCreateEffectRecord();
         var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Value?.Count;
         if (components is null || (!creates && ValueList?.FindByType("cdat") is null))
@@ -389,10 +390,21 @@ public class AepProperty
     }
 
     // Kinds of property whose keys are not added or removed here.
+    // The start (pard type 13) or end (14) of an effect's parameter group. After Effects keeps a value record for some
+    // of them, but they are not parameters: a value or key set on one would change nothing.
+    private void RefuseIfGroupMarker()
+    {
+        if (PropertyType == PropertyType.Group || (ushort)PropertyType == GroupEndType)
+            throw new InvalidOperationException($"'{MatchName}' marks a parameter group; it holds no value to set");
+    }
+
+    private const ushort GroupEndType = 0x0E;
+
     private void RefuseKeyEdits()
     {
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
+        RefuseIfGroupMarker();
         RefuseIfIgnored();
         if (Path is not null || Keyframes.Any(k => k.Path is not null))
             throw new InvalidOperationException($"'{MatchName}' is a path; its keys cannot be added or removed yet");

@@ -64,6 +64,11 @@ size of the project: a large file still makes a large model.
 
 ## [Unreleased]
 
+### Fixed
+
+- Editing (internal): `SetValue` and `AddKeyframe` refuse the start and end markers of an effect's parameter
+  group, which After Effects stores with a value record but which are not parameters.
+
 ## [0.20.0] - 2026-12-05
 
 The first release since 0.6.0: it publishes the reading changes of 0.7.0 to 0.19.0. To upgrade from 0.6.0 or

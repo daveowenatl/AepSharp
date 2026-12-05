@@ -152,4 +152,26 @@ public class DefaultParameterTests
         Assert.Throws<InvalidOperationException>(() => unsupported!.SetValue(0));
         Assert.Equal(before, Saved(project));
     }
+
+    // An effect's parameter group starts and ends with a marker (pard type 13 and 14). After Effects keeps a value
+    // record for some markers, but they are not parameters: setting or keying one would change nothing.
+    [SkippableFact]
+    public void GroupMarkersAreRefused()
+    {
+        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
+        var path = string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, "effects.aep");
+        Skip.If(path is null || !File.Exists(path), "AEPSHARP_CORPUS not set");
+        var project = AepProject.Open(path);
+        var before = Saved(project);
+        var markers = Parameters(project)
+            .Where(p => p.PropertyType == PropertyType.Group || (ushort)p.PropertyType == 14).ToList();
+        Assert.Contains(markers, m => m.Value is not null);
+
+        foreach (var marker in markers)
+        {
+            Assert.Throws<InvalidOperationException>(() => marker.SetValue(1));
+            Assert.Throws<InvalidOperationException>(() => marker.AddKeyframe(0, 1));
+        }
+        Assert.Equal(before, Saved(project));
+    }
 }
