@@ -33,7 +33,7 @@ foreach (var comp in project.Items.Values.Where(i => i.ItemType == ItemType.Comp
 
 ## Editing a template
 
-Names, static property values and marker comments can be changed and the project saved as a binary `.aep`.
+Names, static property values, keyframes, a text layer's text and marker comments can be changed and the project saved as a binary `.aep`.
 When the project was read from an `.aep`, everything you don't edit is written back byte for byte; a project read
 from an `.aepx` is converted to the binary form.
 
@@ -43,6 +43,7 @@ var comp = project.Items.Values.First(i => i.Name == "Main");
 
 comp.Rename("Main - Spring Sale");
 comp.CompositionLayers[0].Rename("Headline");
+comp.CompositionLayers[0].SetSourceText("Spring Sale\nUp to 50% off");   // a line break starts a paragraph
 comp.CompositionLayers[0].FindTransformProperty("ADBE Opacity")?.SetValue(0.8);   // as stored: 80% is 0.8
 comp.CompositionLayers[0].Effects[0].Properties.First(p => p.Name == "Slider").SetValue(42);
 comp.Markers[0].SetComment("Swap the product shot here");
@@ -89,7 +90,18 @@ removing the last makes the property static again with that key's value. The key
 tests take every corpus property whose keys are stored as `AddKeyframe` writes them, remove all its keys and add
 them back, and get After Effects' file byte for byte but for the cached length of spatial segments, which After
 Effects fills in. Path keys, a property After Effects ignores (`IsIgnored`), and enabling or disabling time
-remapping are refused, and changing Source Text is not supported yet.
+remapping are refused.
+
+`AepLayer.SetSourceText` replaces a text layer's characters and keeps its font, size, colours and paragraph
+settings: a new paragraph takes the settings of the old paragraph in its place, or of the last one. The text
+document is rewritten through a tree that keeps every value as its stored bytes, so the rest of it is written as
+After Effects wrote it (every text document of the corpus writes back byte for byte). Manual kerning, which
+belongs to the old characters, is removed, and the line layout After Effects caches is cleared for it to lay the
+text out again, as EffectCraft's exporter does. A text with more than one style, animated Source Text (a key
+list, or more than one text document on the layer), a control character other than a line break (a tab
+included), and half of a surrogate pair are refused. An enabled Source Text expression still
+decides what renders, and the Essential Graphics panel keeps its own stored value. A file written this way has
+been checked by reading it back, not yet by opening it in After Effects.
 
 ## Building
 
@@ -122,7 +134,7 @@ interpolation. py-aep ported its interpolation from [lottie-web](https://github.
 Corrections to keyframe labels, stretched-layer key times, colour keyframes, mask and shape path
 order, the effect switch and conformed footage come from the format notes of
 [EffectCraft](https://github.com/storytold/effectcraft) (MIT OR Apache-2.0), and the tests check
-them against its corpus.
+them against its corpus. So do the text document's paths and the way its text is rewritten.
 
 ## License
 
