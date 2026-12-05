@@ -20,8 +20,7 @@ public class KeyframeEditTests
     [SkippableFact]
     public void SettingEveryKeyToItsOwnValueAndTimeLeavesEveryFileUnchanged()
     {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        Skip.If(string.IsNullOrEmpty(folder) || !Directory.Exists(folder), "AEPSHARP_CORPUS not set");
+        var folder = CorpusFolder();
 
         var keys = 0;
         foreach (var path in Directory.GetFiles(folder, "*.aep"))
@@ -237,8 +236,7 @@ public class KeyframeEditTests
                 .Where(a => a.Keyframes.Count == 0 && a.ValueScale is not null && a.ValueList?.FindByType("cdat") is not null).ToList();
         static double StoredY(AepProperty a) => BinaryPrimitives.ReadDoubleBigEndian(a.ValueList!.FindByType("cdat")!.GetBytes().AsSpan(8));
 
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        Skip.If(string.IsNullOrEmpty(folder) || !Directory.Exists(folder), "AEPSHARP_CORPUS not set");
+        var folder = CorpusFolder();
         var project = Directory.GetFiles(folder, "*.aep").Select(AepProject.Open)
             .First(p => Anchors(p).Any(a => a.Value![1] != 0 && StoredY(a) != 0));
         var anchor = Anchors(project).First(a => a.Value![1] != 0 && StoredY(a) != 0);

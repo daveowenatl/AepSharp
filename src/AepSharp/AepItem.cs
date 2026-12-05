@@ -28,7 +28,8 @@ public class AepItem
     /// on UTF-8 and Latin-1) and is cut to the 255 characters the field holds. Unlike a rename in After
     /// Effects, expressions that refer to the item by name (<c>comp("…")</c>) are not updated.
     /// </summary>
-    /// <exception cref="ArgumentException">The name is empty, holds a NUL character, or is not ASCII for a solid.</exception>
+    /// <exception cref="ArgumentException">The name is empty, holds a NUL character or half of a surrogate pair, or is
+    /// not ASCII for a solid.</exception>
     /// <exception cref="InvalidOperationException">The item is the root folder or a placeholder, or was read without a
     /// name chunk.</exception>
     public void Rename(string name)
@@ -72,11 +73,10 @@ public class AepItem
     internal static void WriteName(RifxBlock? block, string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        if (name.Contains('\0'))
-            throw new ArgumentException("A name cannot hold a NUL character", nameof(name));
+        var bytes = StoredText.Encode(name, nameof(name), "A name");
         if (block is null)
             throw new InvalidOperationException("This object has no name chunk to write");
-        block.SetBytes(Encoding.UTF8.GetBytes(name));
+        block.SetBytes(bytes);
     }
 
     public uint Id { get; internal set; }

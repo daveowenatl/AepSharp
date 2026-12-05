@@ -13,7 +13,7 @@ below record what each one changed.
 
 ## Upgrading from 0.6.0 or earlier
 
-The public API only grew, with two exceptions that can stop code compiling or change what it does:
+The public API only grew, with three exceptions that can stop code compiling or change what it does:
 
 - **`AepProject.Items`** is an `IReadOnlyDictionary<uint, AepItem>`, no longer a `Dictionary` (0.14.0). Most code
   that reads it (`TryGetValue`, `ContainsKey`, `Count`, the indexer, LINQ over `Values`) compiles as before. Code that
@@ -24,6 +24,9 @@ The public API only grew, with two exceptions that can stop code compiling or ch
   (0), so every mask that was not Add read as `Unknown`; each now reports its mode (`Subtract`, `Intersect`,
   `Lighten`, `Darken`, `Difference`, `None`). Code that tests for `Unknown`, or stored the number, behaves
   differently.
+- **`CompositionLayers`, `FolderContents`, `Effects`, `Properties`, `SelectOptions` and `BackgroundColor`** are
+  read-only lists, no longer `List<T>` or `byte[]` (0.21.0-preview.1). Code that reads them compiles as before; see
+  that version for the code that does not.
 
 Values read from the same file can differ, because these readings were corrected:
 
@@ -86,10 +89,14 @@ Install it with `dotnet add package AepSharp --prerelease`.
   now it does not compile. Code that reads them (`Count`, the indexer, `foreach`, LINQ) is unchanged; code that names
   the type as `List<T>` or `byte[]`, or calls `List` methods such as `FindIndex`, does not compile until it is
   changed, and an assembly built against 0.20.0 that reads them fails with `MissingMethodException` until it is
-  rebuilt.
+  rebuilt. A serializer that wrote `BackgroundColor` as a base64 string (as `System.Text.Json` does a `byte[]`) now
+  writes an array of three numbers.
 - The editing methods share one set of refusals, so each refuses what the others do: a key's `SetTime` now refuses a
   key of a mask or layer parameter, and `SetLayerReference` refuses a layer parameter with keys.
-- `AepMarker.SetComment` refuses a NUL character, as `Rename` does.
+- `AepMarker.SetComment` and `Rename` refuse a NUL character and half of a surrogate pair, which has no UTF-8 form,
+  as `SetSourceText` does.
+- `AepProject.Save` throws `ArgumentNullException` for a null stream or path, and documents that the stream must be
+  empty: it is written from its position and not truncated.
 - `AepProperty.Value`, `AepKeyframe.Value` and the ease speed now document the Anchor Point of a layer with a
   source, which reads in pixels although the file stores a fraction of the source's size.
 

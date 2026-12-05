@@ -171,8 +171,27 @@ public class EditTests
     {
         var project = AepProject.Open(Fixture("Layer-01.aep"));
 
+        var before = Saved(project);
+        // Half of a surrogate pair has no UTF-8 form: it would be saved as U+FFFD while the model kept it. Built here, as
+        // InlineData would turn it into U+FFFD itself.
+        var lone = "ABC" + (char)0xD800;
+
         Assert.Throws<ArgumentException>(() => Layers(project).First().Rename("a\0b"));
+        Assert.Throws<ArgumentException>(() => Layers(project).First().Rename(lone));
+        Assert.Throws<ArgumentException>(() => project.Items.Values.First(i => i.ItemType == ItemType.Composition).Rename(lone));
         Assert.Throws<ArgumentException>(() => project.Save(Path.Combine(Path.GetTempPath(), "x.AEPX")));
+        Assert.Equal(before, Saved(project));
+    }
+
+    [Fact]
+    public void SaveRefusesNothingToWriteAndNothingToWriteTo()
+    {
+        var project = AepProject.Open(Fixture("Layer-01.aep"));
+
+        Assert.Throws<ArgumentNullException>(() => project.Save((Stream)null!));
+        Assert.Throws<ArgumentNullException>(() => project.Save((string)null!));
+        Assert.Throws<ArgumentException>(() => project.Save(""));
+        Assert.Throws<InvalidOperationException>(() => new AepProject().Save(new MemoryStream()));
     }
 
     [Fact]
@@ -297,6 +316,8 @@ public class EditTests
         Assert.Equal(layer.Markers[0].Time, Layers(reread).First(l => l.Id == layer.Id).Markers[0].Time);
         Assert.Throws<ArgumentNullException>(() => layer.Markers[0].SetComment(null!));
         Assert.Throws<ArgumentException>(() => layer.Markers[0].SetComment("Before\0after"));
+        Assert.Throws<ArgumentException>(() => layer.Markers[0].SetComment("Before" + (char)0xDC00));
+        Assert.Equal("Swap the product shot here", layer.Markers[0].Comment);
     }
 
     [SkippableFact]

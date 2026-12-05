@@ -16,7 +16,8 @@ public class AepLayer
     /// Renames the layer in the project, to be written by <see cref="AepProject.Save(Stream)"/>. A layer showing its
     /// source's name gets a name of its own, and expressions that refer to it by name are not updated.
     /// </summary>
-    /// <exception cref="ArgumentException">The name is empty or holds a NUL character.</exception>
+    /// <exception cref="ArgumentException">The name is empty, or holds a NUL character or half of a surrogate
+    /// pair.</exception>
     /// <exception cref="InvalidOperationException">The layer was read without a name chunk.</exception>
     public void Rename(string name)
     {

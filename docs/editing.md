@@ -48,7 +48,7 @@ of the corpus is rebuilt byte for byte by the tests). Other kinds of parameter a
 as Set Matte's Take Matte From Layer. It takes a layer of the parameter's own composition, or null for None, and
 refuses a layer of another composition. After Effects keeps the chosen layer's id in the parameter's value record,
 which every layer parameter has, and nothing else in the record changes with the choice; the owning layer itself is
-the default.
+the default. A layer parameter with keys is refused (no file has one; its keys would hold the choice).
 
 A property exposed in
 the Essential Graphics panel keeps the panel's own stored value unchanged. Renaming a placeholder is not

@@ -136,9 +136,9 @@ public sealed class AepKeyframe
     /// (<see cref="AepProperty.IsIgnored"/>) is refused, as the edit would have no effect.
     /// </summary>
     /// <exception cref="InvalidOperationException">The key holds no numeric value this library can write (a path or
-    /// marker key, or a record of a size it does not know), belongs to a layer or mask reference parameter or to a
-    /// property After Effects ignores (<see cref="AepProperty.IsIgnored"/>), or was not read from a
-    /// project.</exception>
+    /// marker key, or a record of a size it does not know), belongs to a layer or mask reference parameter, to an
+    /// effect's group start or end marker, or to a property After Effects ignores (<see cref="AepProperty.IsIgnored"/>),
+    /// or was not read from a project.</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component
     /// is not a finite number.</exception>
     public void SetValue(params double[] value)
@@ -146,7 +146,7 @@ public sealed class AepKeyframe
         ArgumentNullException.ThrowIfNull(value);
         if (Value is null || Record is null || Layout is null)
             throw new InvalidOperationException("This keyframe stores no numeric value this library can replace");
-        Owner?.RefuseEdit(AepProperty.Edit.KeyValue);
+        Owner?.RefuseEdit(AepProperty.Edit.Key);
         var spatial = HasSpatialRecord;
         if (spatial && Place() < 0)
             throw new InvalidOperationException("This keyframe is not among its property's keyframes");
@@ -174,7 +174,8 @@ public sealed class AepKeyframe
     /// not safe from several threads at once: the property's keys share one record, written in place.
     /// </summary>
     /// <exception cref="InvalidOperationException">The key was not read from a project, its time scale is unknown, it
-    /// is roving (After Effects times a roving key itself), or it belongs to a property After Effects ignores
+    /// is roving (After Effects times a roving key itself), or it belongs to a layer or mask reference parameter, to an
+    /// effect's group start or end marker, or to a property After Effects ignores
     /// (<see cref="AepProperty.IsIgnored"/>).</exception>
     /// <exception cref="ArgumentOutOfRangeException">The time is not finite, does not fit the stored range, or does not
     /// lie strictly between the neighbouring keys' times.</exception>
@@ -182,7 +183,7 @@ public sealed class AepKeyframe
     {
         if (Record is null || Owner is null)
             throw new InvalidOperationException("This keyframe was not read from a project");
-        Owner.RefuseEdit(AepProperty.Edit.KeyTime);
+        Owner.RefuseEdit(AepProperty.Edit.Key);
         if (TimeBase == 0)
             throw new InvalidOperationException("This keyframe's time scale is unknown");
         if (Roving)

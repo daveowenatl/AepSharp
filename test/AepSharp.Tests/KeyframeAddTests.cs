@@ -74,8 +74,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void EveryKeyedRecordShapedAsANewKeyIsRebuiltFromItsStaticValueByteForByte()
     {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        Skip.If(string.IsNullOrEmpty(folder) || !Directory.Exists(folder), "AEPSHARP_CORPUS not set");
+        var folder = CorpusFolder();
 
         var rebuilt = Directory.GetFiles(folder, "*.aep").Sum(AssertRebuildsEveryKeyedRecord);
         Assert.True(rebuilt >= 10, $"only {rebuilt} keyed properties rebuilt");
@@ -143,8 +142,7 @@ public class KeyframeAddTests
     [SkippableFact]
     public void AnAnchorPointKeyIsAddedInPixels()
     {
-        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
-        Skip.If(string.IsNullOrEmpty(folder) || !Directory.Exists(folder), "AEPSHARP_CORPUS not set");
+        var folder = CorpusFolder();
         var project = Directory.GetFiles(folder, "*.aep").Select(AepProject.Open)
             .First(p => Valued(p).Any(a => a.MatchName == "ADBE Anchor Point" && !a.IsAnimated && a.ValueScale is not null));
         var anchor = Valued(project).First(a => a.MatchName == "ADBE Anchor Point" && !a.IsAnimated && a.ValueScale is not null);

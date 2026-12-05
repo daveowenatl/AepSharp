@@ -18,8 +18,7 @@ public class EditRefusalTests
     [Theory]
     [InlineData("Value")]
     [InlineData("Keys")]
-    [InlineData("KeyValue")]
-    [InlineData("KeyTime")]
+    [InlineData("Key")]
     public void AReferenceRefusesEveryValueAndKeyEdit(string edit)
     {
         var (_, _, control) = LayerControl();
@@ -35,6 +34,24 @@ public class EditRefusalTests
 
         Assert.Throws<InvalidOperationException>(() => control.SetValue(1));
         Assert.Throws<InvalidOperationException>(() => control.AddKeyframe(0, 1));
+        Assert.Equal(before, Saved(project));
+    }
+
+    // The edits themselves, not only the table: a keyed property made a reference (no file has a keyed reference)
+    // refuses a key's value and time and the removal of a key, and the project is unchanged.
+    [SkippableFact]
+    public void AReferencesKeysCannotBeEdited()
+    {
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
+        var keyed = Layers(project).SelectMany(l => SelfAndDescendants(l.Transform!))
+            .First(p => p.Keyframes.Count >= 3 && p.Keyframes[1].Value is not null && !p.IsIgnored);
+        var before = Saved(project);
+        var key = keyed.Keyframes[1];
+        keyed.PropertyType = PropertyType.LayerSelect;
+
+        Assert.Contains("is a reference", Assert.Throws<InvalidOperationException>(() => key.SetValue([.. key.Value!])).Message);
+        Assert.Contains("is a reference", Assert.Throws<InvalidOperationException>(() => key.SetTime(key.Time)).Message);
+        Assert.Contains("is a reference", Assert.Throws<InvalidOperationException>(() => keyed.RemoveKeyframe(key)).Message);
         Assert.Equal(before, Saved(project));
     }
 

@@ -172,8 +172,10 @@ public class AepProperty
     /// refused, as its own value would have no effect. A property exposed in the Essential Graphics panel also has
     /// the panel's own stored value (<see cref="AepEssentialProperty"/>), which this does not change.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The property has no stored static value to replace, or After
-    /// Effects ignores it (<see cref="IsIgnored"/>).</exception>
+    /// <exception cref="InvalidOperationException">The property has no stored static value to replace (a group, an
+    /// animated property, a layer or mask reference, an effect's group start or end marker), or After Effects ignores
+    /// it (<see cref="IsIgnored"/>). The property is judged before the value: a property it refuses is refused
+    /// whatever the value.</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component is
     /// not a finite number.</exception>
     public void SetValue(params double[] value)
@@ -213,8 +215,8 @@ public class AepProperty
     /// which every layer parameter has; the owning layer's own id is its default. An enabled
     /// <see cref="Expression"/> still decides the rendered value.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The property is not a layer parameter, or has no stored layer
-    /// reference to replace.</exception>
+    /// <exception cref="InvalidOperationException">The property is not a layer parameter, has keys (which would hold the
+    /// choice instead), or has no stored layer reference to replace.</exception>
     /// <exception cref="ArgumentException">The layer is not a layer of the parameter's composition, or has no id (0,
     /// which would read back as None).</exception>
     public void SetLayerReference(AepLayer? layer)
@@ -292,8 +294,8 @@ public class AepProperty
     /// project are not safe from several threads at once.
     /// </summary>
     /// <returns>The new key, among <see cref="Keyframes"/> in time order.</returns>
-    /// <exception cref="InvalidOperationException">The property holds no value this library can key: a group, a path,
-    /// a text document, a layer or mask reference, a property After Effects ignores (<see cref="IsIgnored"/>: a
+    /// <exception cref="InvalidOperationException">The property holds no value this library can key: a group, an
+    /// effect's group start or end marker, a path, a text document, a layer or mask reference, a property After Effects ignores (<see cref="IsIgnored"/>: a
     /// separated Position, or X/Y/Z Position while Position is not separated), a static Time Remapping (enabling the remap is not supported), keys of a record this library
     /// does not know or holding more than its decoded keys, a property already holding 65,535 keys (the most a key
     /// list holds), or a parameter at its default of a kind that cannot be set yet.</exception>
@@ -413,8 +415,6 @@ public class AepProperty
         keyframe.Detach();
     }
 
-    // A property After Effects ignores (IsIgnored): an edit to its value or keys would save without error and
-    // change nothing.
     /// <summary>The edits <see cref="RefuseEdit"/> judges.</summary>
     internal enum Edit
     {
@@ -422,17 +422,17 @@ public class AepProperty
         Value,
         /// <summary><see cref="AddKeyframe"/> and <see cref="RemoveKeyframe"/>.</summary>
         Keys,
-        /// <summary>A key's <see cref="AepKeyframe.SetValue"/>.</summary>
-        KeyValue,
-        /// <summary>A key's <see cref="AepKeyframe.SetTime"/>.</summary>
-        KeyTime,
+        /// <summary>A key's <see cref="AepKeyframe.SetValue"/> and <see cref="AepKeyframe.SetTime"/>. A key's time does
+        /// not touch a reference, but a reference's keys are refused all the same: no file has any, and every edit
+        /// refusing the same properties keeps the rules in one place.</summary>
+        Key,
         /// <summary><see cref="SetLayerReference"/>, on a layer parameter.</summary>
         LayerReference,
     }
 
     // Every refusal that depends on what kind of property this is, for every edit, in one place: a new rule is added
     // here, not at each edit. The edits' own checks (their arguments, and whether the bytes are of a kind they can
-    // write) stay with them.
+    // write) stay with them and come after these, so a property is judged before the value given for it.
     internal void RefuseEdit(Edit edit)
     {
         var animated = KeyframeCount > 0 || Keyframes.Count > 0;
@@ -453,6 +453,8 @@ public class AepProperty
             throw new InvalidOperationException($"'{MatchName}' is a path; its keys cannot be added or removed yet");
     }
 
+    // A property After Effects ignores (IsIgnored): an edit to its value or keys would save without error and
+    // change nothing.
     private void RefuseIfIgnored()
     {
         if (DimensionsSeparated)
