@@ -10,6 +10,7 @@ using Spectre.Console.Cli;
 //   aepdump rifx <file.aep>       raw RIFX chunk tree with offsets/sizes
 //   aepdump scene <file.aep>      compositions, layers, timing, transforms, keyframes, effects and text as JSON
 //                  [--bake]         plus per-frame values of animated transform and effect properties
+//                                   (format and versions: docs/scene-json.md)
 
 var app = new CommandApp<TreeCommand>();
 app.Configure(config =>
@@ -221,6 +222,13 @@ internal sealed class SceneSettings : CommandSettings
 /// </summary>
 internal sealed class SceneCommand : Command<SceneSettings>
 {
+    /// <summary>
+    /// The scene format's version, written first as <c>schemaVersion</c>. It goes up when a renderer has to
+    /// change to read the output: a field changes type or meaning, or is removed. A new optional field does not
+    /// change it. The versions are listed in docs/scene-json.md.
+    /// </summary>
+    internal const int SchemaVersion = 2;
+
     private static readonly System.Text.Json.JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -270,7 +278,8 @@ internal sealed class SceneCommand : Command<SceneSettings>
             .Select(f => new { f.Id, f.Name, f.Width, f.Height, Type = f.FootageType.ToString(), Duration = f.DurationSeconds, f.SourcePath, f.SolidColor })
             .ToList();
 
-        return System.Text.Json.JsonSerializer.Serialize(new { File = fileName, Compositions = compositions, Footage = footage }, JsonOptions);
+        return System.Text.Json.JsonSerializer.Serialize(
+            new { SchemaVersion, File = fileName, Compositions = compositions, Footage = footage }, JsonOptions);
     }
 
     private static object Layer(AepProject project, AepItem composition, AepLayer layer, bool bake)

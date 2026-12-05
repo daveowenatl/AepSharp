@@ -156,6 +156,8 @@ public class SceneTests
     {
         var json = JsonDocument.Parse(SceneCommand.Render(AepProject.Open(Path.Combine("data", "Property-01.aep")), "Property-01.aep", bake: false));
 
+        Assert.Equal("schemaVersion", json.RootElement.EnumerateObject().First().Name);
+        Assert.Equal(2, json.RootElement.GetProperty("schemaVersion").GetInt32());
         Assert.Equal("Property-01.aep", json.RootElement.GetProperty("file").GetString());
         Assert.NotEmpty(json.RootElement.GetProperty("compositions").EnumerateArray().SelectMany(c => c.GetProperty("layers").EnumerateArray()));
     }
