@@ -319,17 +319,23 @@ public class PropertyFlagTests
 
     // The same properties are used on a 3D layer, and on a camera or light whatever its 3D switch says, and an edit
     // to them is made.
+    // A camera or light is known by its type, or by its options where the ldta block is too short to hold the type.
     [Theory]
-    [InlineData(true, null)]
-    [InlineData(false, LayerType.Camera)]
-    [InlineData(false, LayerType.Light)]
-    public void A3DLayersThreeDOnlyPropertiesAreEdited(bool threeD, LayerType? type)
+    [InlineData(true, null, null)]
+    [InlineData(false, LayerType.Camera, null)]
+    [InlineData(false, LayerType.Light, null)]
+    [InlineData(false, null, "ADBE Camera Options Group")]
+    [InlineData(false, null, "ADBE Light Options Group")]
+    public void A3DLayersThreeDOnlyPropertiesAreEdited(bool threeD, LayerType? type, string? options)
     {
         var layer = AepProject.Open(Path.Combine("data", "Property-01.aep")).Items.Values
             .SelectMany(i => i.CompositionLayers).First(l => l.FindTransformProperty("ADBE Orientation") is not null);
         layer.ThreeDEnabled = threeD;
-        if (type is not null)
-            layer.LayerType = type;
+        layer.LayerType = type;
+        if (options == "ADBE Camera Options Group")
+            layer.CameraOptions = new AepProperty { MatchName = options };
+        if (options == "ADBE Light Options Group")
+            layer.LightOptions = new AepProperty { MatchName = options };
         layer.MarkThreeDOnlyTransform();
         var rotateX = layer.FindTransformProperty("ADBE Rotate X")!;
 

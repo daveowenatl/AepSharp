@@ -400,10 +400,6 @@ public class AepLayer
     /// </summary>
     public IReadOnlyList<double>? TextBoxPosition { get; internal set; }
 
-    /// <param name="timeBase">
-    /// The containing composition's internal timebase (units per second, cdta offset 8),
-    /// used to convert keyframe times. Zero leaves keyframe times unresolved (NaN).
-    /// </param>
     /// <summary>
     /// Transform properties only a 3D layer uses. A 2D layer keeps them, with any keys and expression, from when it
     /// was 3D, and After Effects ignores them (<see cref="AepProperty.IsIgnored"/>).
@@ -412,8 +408,11 @@ public class AepLayer
         new HashSet<string> { "ADBE Position_2", "ADBE Orientation", "ADBE Rotate X", "ADBE Rotate Y" };
 
     // Whether the layer is 3D. A camera or light is 3D whatever its 3D switch says (every one in the corpus has it
-    // set, but its keys must not hang on that).
-    private bool IsThreeD => ThreeDEnabled || LayerType is AepSharp.LayerType.Camera or AepSharp.LayerType.Light;
+    // set, but its keys must not hang on that), known by its type or, where the ldta block is too short to hold the
+    // type, by its camera or light options.
+    private bool IsThreeD =>
+        ThreeDEnabled || LayerType is AepSharp.LayerType.Camera or AepSharp.LayerType.Light
+        || CameraOptions is not null || LightOptions is not null;
 
     // Marks the Transform group's 3D-only properties of a 2D layer as ignored. Called once the layer's 3D switch,
     // type and Transform group are read.
@@ -425,6 +424,10 @@ public class AepLayer
             property.UnusedOnTwoDLayer = !IsThreeD && ThreeDOnlyTransform.Contains(property.MatchName);
     }
 
+    /// <param name="timeBase">
+    /// The containing composition's internal timebase (units per second, cdta offset 8),
+    /// used to convert keyframe times. Zero leaves keyframe times unresolved (NaN).
+    /// </param>
     internal static AepLayer Parse(RifxList layerHead, AepProject project, uint timeBase = 0)
     {
         var layer = new AepLayer();
