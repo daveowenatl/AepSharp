@@ -30,6 +30,9 @@ internal static class Cli
                 .WithDescription("Print compositions, layers, timing, transforms, effects and text as JSON (for renderers and tooling).");
             config.AddCommand<RifxCommand>("rifx")
                 .WithDescription("Print the raw RIFX chunk tree with absolute offsets and sizes.");
+            // An unknown option is an error, not ignored: a mistyped --bake would otherwise give a renderer an
+            // unbaked scene and exit 0.
+            config.UseStrictParsing();
             config.SetExceptionHandler((exception, _) => ReportException(exception, ErrorConsole.Instance));
         });
         return app.Run(args);
@@ -37,7 +40,8 @@ internal static class Cli
 
     // An exception no command handled. Spectre prints one to stdout by default, where it would land in a redirected
     // scene JSON; here it goes to stderr. A bad argument or a failed validation (CommandAppException) exits 1, as
-    // a command's own errors do; anything else is a bug in aepdump, reported with its type, and exits 2.
+    // a command's own errors do; anything else is a bug in aepdump, reported with its type and then in full (stack
+    // trace and inner exceptions, for the bug report), and exits 2.
     internal static int ReportException(Exception exception, IAnsiConsole error)
     {
         if (exception is CommandAppException app)
@@ -49,6 +53,7 @@ internal static class Cli
             return 1;
         }
         error.MarkupLineInterpolated($"[red]aepdump:[/] internal error ({exception.GetType().Name}): {exception.Message}");
+        error.WriteLine(exception.ToString());
         return 2;
     }
 }
@@ -56,15 +61,24 @@ internal static class Cli
 /// <summary>Error messages belong on stderr so piped/captured stdout stays clean.</summary>
 internal static class ErrorConsole
 {
-    public static readonly IAnsiConsole Instance = AnsiConsole.Create(new AnsiConsoleSettings
+    public static readonly IAnsiConsole Instance = Create(Console.Error);
+
+    // Spectre.Console wraps text at the console's width, which it takes as 80 columns where stderr is redirected; a
+    // message split across lines (a long path among them) breaks anything that reads or greps stderr by line.
+    private const int NoWrapWidth = 32_767;
+
+    internal static IAnsiConsole Create(TextWriter writer)
     {
-        Out = new AnsiConsoleOutput(Console.Error),
-    });
+        var console = AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(writer) });
+        console.Profile.Width = NoWrapWidth;
+        return console;
+    }
 }
 
 /// <summary>
-/// Reads the file a command is given, reporting on <c>error</c> the failures a user can cause: a missing file, one
-/// that cannot be opened (locked, no permission, a directory), and one that is not an .aep or .aepx file.
+/// Reads the file a command is given, reporting on <c>error</c> the failures a user can cause: a missing file (a
+/// directory counts as one), one that cannot be opened (locked, no permission), and one that is not an .aep or .aepx
+/// file.
 /// </summary>
 internal static class InputFile
 {
