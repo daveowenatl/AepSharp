@@ -350,6 +350,38 @@ public class AepLayer
     /// <summary>True for box (paragraph) text; false for point text and non-text layers.</summary>
     public bool IsBoxText { get; internal set; }
 
+    /// <summary>The <c>btdk</c> list holding the text document; null for non-text layers and for a document found
+    /// only outside one.</summary>
+    internal RifxList? TextDocumentList { get; set; }
+
+    /// <summary>
+    /// Replaces the text layer's characters, to be written by <see cref="AepProject.Save(Stream)"/>, and keeps
+    /// its font, size, colours and paragraph settings. A line break (<c>\r\n</c>, <c>\n</c> or <c>\r</c>) is
+    /// stored as <c>\r</c>, which starts a new paragraph; paragraph <c>n</c> takes the settings of the old
+    /// paragraph <c>n</c>, and paragraphs past the old ones take the last one's. Manual kerning, which belongs
+    /// to the old characters, is removed, and the line layout After Effects caches is cleared for it to lay
+    /// the text out again. <see cref="SourceText"/>, <see cref="TextRuns"/> and the other text properties are
+    /// read again from the new document. An enabled Source Text expression still decides the rendered text,
+    /// and a Source Text exposed in the Essential Graphics panel keeps the panel's own stored value
+    /// (<see cref="AepEssentialProperty"/>). The layer's name is not changed.
+    /// </summary>
+    /// <exception cref="ArgumentException">The text holds a control character other than a line break (a tab
+    /// included: no document stores one to compare with).</exception>
+    /// <exception cref="InvalidOperationException">The layer holds no text document this library can rewrite,
+    /// Source Text is animated (it has keyframes), or the text has more than one style.</exception>
+    public void SetSourceText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (TextDocumentList is not { RawPayload: { } payload } list)
+            throw new InvalidOperationException($"'{Name}' holds no text document this library can rewrite");
+        if (Text?.Properties.FirstOrDefault(p => p.MatchName == "ADBE Text Document") is { } sourceText
+            && (sourceText.KeyframeCount > 0 || sourceText.Keyframes.Count > 0))
+            throw new InvalidOperationException($"'{Name}' has Source Text keyframes; setting animated Source Text is not supported");
+        var rewritten = TextDocumentEdit.ReplaceText(payload, text);
+        list.RawPayload = rewritten;
+        ApplyTextDocument(this, rewritten);
+    }
+
     /// <summary>The text box [width, height] in layer pixels; null for point text and non-text layers.</summary>
     public IReadOnlyList<double>? TextBoxSize { get; internal set; }
 
@@ -617,9 +649,14 @@ public class AepLayer
     /// </summary>
     private static void PopulateTextContent(AepLayer layer, RifxList layerHead)
     {
-        var bytes = FindEngineDataBytes(layerHead);
-        if (bytes is null)
-            return;
+        layer.TextDocumentList = FindBtdkList(layerHead);
+        var bytes = layer.TextDocumentList?.RawPayload ?? FindAnomalousEngineData(layerHead);
+        if (bytes is not null)
+            ApplyTextDocument(layer, bytes);
+    }
+
+    private static void ApplyTextDocument(AepLayer layer, byte[] bytes)
+    {
         try
         {
             var document = EngineTextExtractor.Extract(EngineDataParser.Parse(bytes));
@@ -670,25 +707,19 @@ public class AepLayer
     }
 
     /// <summary>
-    /// Locates the layer's text-document EngineData. Primary signal: the "btdk"
-    /// list, whose raw payload the reader captures opaquely — a stable format
-    /// anchor. Fallback: an anomalous (ANON) block carrying the EngineData string
-    /// signature, for variants where the blob sits outside a btdk list.
+    /// The layer's text-document EngineData lives in the "btdk" list, whose raw payload the reader captures
+    /// opaquely — a stable format anchor. Fallback (read only, never rewritten): an anomalous (ANON) block
+    /// carrying the EngineData string signature, for variants where the blob sits outside a btdk list.
     /// </summary>
-    private static byte[]? FindEngineDataBytes(RifxList layerHead)
+    private static RifxList? FindBtdkList(RifxList list)
     {
-        return FindBtdkPayload(layerHead) ?? FindAnomalousEngineData(layerHead);
-    }
-
-    private static byte[]? FindBtdkPayload(RifxList list)
-    {
-        if (list.Identifier == "btdk" && list.RawPayload is { } payload)
-            return payload;
+        if (list.Identifier == "btdk" && list.RawPayload is not null)
+            return list;
         foreach (var block in list.Blocks)
         {
             if (block.Data is RifxList sub)
             {
-                var found = FindBtdkPayload(sub);
+                var found = FindBtdkList(sub);
                 if (found != null)
                     return found;
             }
