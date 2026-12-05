@@ -12,20 +12,46 @@ using Spectre.Console.Cli;
 //                  [--bake]         plus per-frame values of animated transform and effect properties
 //                                   (format and versions: docs/scene-json.md)
 
-var app = new CommandApp<TreeCommand>();
-app.Configure(config =>
-{
-    config.SetApplicationName("aepdump");
-    config.AddCommand<TreeCommand>("tree")
-        .WithDescription("Print the parsed project model (comps, layers, text copy) as a tree.");
-    config.AddCommand<SceneCommand>("scene")
-        .WithDescription("Print compositions, layers, timing, transforms, effects and text as JSON (for renderers and tooling).");
-    config.AddCommand<RifxCommand>("rifx")
-        .WithDescription("Print the raw RIFX chunk tree with absolute offsets and sizes.");
-});
-return app.Run(args);
+return Cli.Run(args);
 
 // ---------------------------------------------------------------------------
+
+internal static class Cli
+{
+    internal static int Run(string[] args)
+    {
+        var app = new CommandApp<TreeCommand>();
+        app.Configure(config =>
+        {
+            config.SetApplicationName("aepdump");
+            config.AddCommand<TreeCommand>("tree")
+                .WithDescription("Print the parsed project model (comps, layers, text copy) as a tree.");
+            config.AddCommand<SceneCommand>("scene")
+                .WithDescription("Print compositions, layers, timing, transforms, effects and text as JSON (for renderers and tooling).");
+            config.AddCommand<RifxCommand>("rifx")
+                .WithDescription("Print the raw RIFX chunk tree with absolute offsets and sizes.");
+            config.SetExceptionHandler((exception, _) => ReportException(exception, ErrorConsole.Instance));
+        });
+        return app.Run(args);
+    }
+
+    // An exception no command handled. Spectre prints one to stdout by default, where it would land in a redirected
+    // scene JSON; here it goes to stderr. A bad argument or a failed validation (CommandAppException) exits 1, as
+    // a command's own errors do; anything else is a bug in aepdump, reported with its type, and exits 2.
+    internal static int ReportException(Exception exception, IAnsiConsole error)
+    {
+        if (exception is CommandAppException app)
+        {
+            if (app.Pretty is { } pretty)
+                error.Write(pretty);
+            else
+                error.MarkupLineInterpolated($"[red]aepdump:[/] {app.Message}");
+            return 1;
+        }
+        error.MarkupLineInterpolated($"[red]aepdump:[/] internal error ({exception.GetType().Name}): {exception.Message}");
+        return 2;
+    }
+}
 
 /// <summary>Error messages belong on stderr so piped/captured stdout stays clean.</summary>
 internal static class ErrorConsole
@@ -34,6 +60,40 @@ internal static class ErrorConsole
     {
         Out = new AnsiConsoleOutput(Console.Error),
     });
+}
+
+/// <summary>
+/// Reads the file a command is given, reporting on <c>error</c> the failures a user can cause: a missing file, one
+/// that cannot be opened (locked, no permission, a directory), and one that is not an .aep or .aepx file.
+/// </summary>
+internal static class InputFile
+{
+    public static bool TryRead<T>(string path, Func<string, T> read, IAnsiConsole error, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? result)
+    {
+        result = default;
+        string? failure;
+        if (!System.IO.File.Exists(path))
+            failure = $"file not found: {path}";
+        else
+        {
+            try
+            {
+                result = read(path)!;
+                return true;
+            }
+            // EndOfStreamException is an IOException: a short file is unreadable data, not an I/O failure.
+            catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
+            {
+                failure = $"not a readable .aep/.aepx file: {ex.Message}";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failure = $"cannot read {path}: {ex.Message}";
+            }
+        }
+        error.MarkupLineInterpolated($"[red]aepdump:[/] {failure}");
+        return false;
+    }
 }
 
 internal sealed class TreeSettings : CommandSettings
@@ -47,18 +107,8 @@ internal sealed class TreeCommand : Command<TreeSettings>
 {
     protected override int Execute(CommandContext context, TreeSettings settings, CancellationToken cancellation)
     {
-        if (!System.IO.File.Exists(settings.File))
-            return Error($"file not found: {settings.File}");
-
-        AepProject project;
-        try
-        {
-            project = AepProject.Open(settings.File);
-        }
-        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
-        {
-            return Error($"not a readable .aep file: {ex.Message}");
-        }
+        if (!InputFile.TryRead(settings.File, AepProject.Open, ErrorConsole.Instance, out var project))
+            return 1;
 
         AnsiConsole.MarkupLineInterpolated(
             $"[bold]{Path.GetFileName(settings.File)}[/]  engine={project.ExpressionEngine}  depth={project.Depth}  items={project.Items.Count}");
@@ -138,11 +188,6 @@ internal sealed class TreeCommand : Command<TreeSettings>
     private static string Esc(string s) => Markup.Escape(s);
     private static string Show(string s) => string.IsNullOrEmpty(s) ? "(unnamed)" : s;
 
-    private static int Error(string message)
-    {
-        ErrorConsole.Instance.MarkupLineInterpolated($"[red]aepdump:[/] {message}");
-        return 1;
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -170,24 +215,18 @@ internal sealed class RifxCommand : Command<RifxSettings>
         var fmt = settings.Format.ToLowerInvariant();
         if (fmt is not ("text" or "json"))
             return ValidationResult.Error($"unknown format '{settings.Format}' (expected text|json)");
-        if (!System.IO.File.Exists(settings.File))
-            return ValidationResult.Error($"file not found: {settings.File}");
         return ValidationResult.Success();
     }
 
     protected override int Execute(CommandContext context, RifxSettings settings, CancellationToken cancellation)
     {
-        RifxList root;
-        try
+        static RifxList Read(string path)
         {
-            using var stream = System.IO.File.OpenRead(settings.File);
-            root = AepProject.ReadTree(stream);
+            using var stream = System.IO.File.OpenRead(path);
+            return AepProject.ReadTree(stream);
         }
-        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
-        {
-            ErrorConsole.Instance.MarkupLineInterpolated($"[red]aepdump:[/] not a readable .aep/.aepx file: {ex.Message}");
+        if (!InputFile.TryRead(settings.File, Read, ErrorConsole.Instance, out var root))
             return 1;
-        }
 
         var options = new RifxDump.Options { IncludePreview = !settings.NoPreview };
         var output = settings.Format.ToLowerInvariant() == "json"
@@ -240,18 +279,8 @@ internal sealed class SceneCommand : Command<SceneSettings>
 
     protected override int Execute(CommandContext context, SceneSettings settings, CancellationToken cancellation)
     {
-        if (!System.IO.File.Exists(settings.File))
-            return Error($"file not found: {settings.File}");
-
-        AepProject project;
-        try
-        {
-            project = AepProject.Open(settings.File);
-        }
-        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
-        {
-            return Error($"not a readable .aep file: {ex.Message}");
-        }
+        if (!InputFile.TryRead(settings.File, AepProject.Open, ErrorConsole.Instance, out var project))
+            return 1;
 
         Console.Out.Write(Render(project, Path.GetFileName(settings.File), settings.Bake));
         Console.Out.Write('\n');
@@ -479,9 +508,4 @@ internal sealed class SceneCommand : Command<SceneSettings>
         };
     }
 
-    private static int Error(string message)
-    {
-        ErrorConsole.Instance.MarkupLineInterpolated($"[red]aepdump:[/] {message}");
-        return 1;
-    }
 }
