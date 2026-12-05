@@ -339,18 +339,22 @@ internal sealed class SceneCommand : Command<SceneSettings>
     // A separated position's X/Y/Z as one [x, y, z]. An animated dimension is null: its keys are
     // in the layer's animated list, and no static value stands for it. A dimension neither stored
     // nor animated takes its default (the composition centre, z 0). Null when none is stored or
-    // animated, so the whole position is at its default.
+    // animated, so the whole position is at its default. Z counts as animated only on a 3D layer:
+    // a 2D layer may keep Z keys from when it was 3D, and its z stays the stored value or 0.
     internal static double?[]? SeparatedPosition(AepItem composition, AepLayer layer)
     {
         var (x, y, z) = layer.SeparatedPosition;
-        bool Animated(int dimension) => layer.FindTransformProperty($"ADBE Position_{dimension}")?.IsAnimated ?? false;
-        if (x is null && y is null && z is null && !Animated(0) && !Animated(1) && !Animated(2))
+        bool IsAnimatedDimension(int dimension) =>
+            (dimension < 2 || layer.ThreeDEnabled)
+            && (layer.FindTransformProperty($"ADBE Position_{dimension}")?.IsAnimated ?? false);
+        var animated = new[] { IsAnimatedDimension(0), IsAnimatedDimension(1), IsAnimatedDimension(2) };
+        if (x is null && y is null && z is null && !animated.Any(a => a))
             return null;
         return
         [
-            Animated(0) ? null : x ?? composition.Width / 2.0,
-            Animated(1) ? null : y ?? composition.Height / 2.0,
-            Animated(2) ? null : z ?? 0,
+            animated[0] ? null : x ?? composition.Width / 2.0,
+            animated[1] ? null : y ?? composition.Height / 2.0,
+            animated[2] ? null : z ?? 0,
         ];
     }
 

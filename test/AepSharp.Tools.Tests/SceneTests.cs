@@ -8,10 +8,10 @@ namespace AepSharp.Tools.Tests;
 // record is stored, separated or not, so its Transform group is built here as After Effects stores one.
 public class SceneTests
 {
-    // A Transform group with Position (when its tdsb flags are given) and X/Y Position. The flags' byte 2 bit 3
-    // says Position is separated; each property holds 1 in each of its dimensions, or X/Y Position no value at all
-    // (as when After Effects keeps only keys).
-    private static AepLayer Layer(byte[]? positionFlags, bool followerValues = true)
+    // A Transform group with Position (when its tdsb flags are given) and X/Y/Z Position. The flags' byte 2 bit 3
+    // says Position is separated; each property holds 1 in each of its dimensions, or X/Y/Z Position no value at
+    // all (as when After Effects keeps only keys).
+    private static AepLayer Layer(byte[]? positionFlags, bool followerValues = true, bool threeD = false)
     {
         static RifxBlock Name(string matchName)
         {
@@ -49,9 +49,10 @@ public class SceneTests
         tdgp.Blocks.AddRange([
             Name("ADBE Position_0"), Holding(Tdbs([0, 0, 0, 1], 1, followerValues)),
             Name("ADBE Position_1"), Holding(Tdbs([0, 0, 0, 1], 1, followerValues)),
+            Name("ADBE Position_2"), Holding(Tdbs([0, 0, 0, 1], 1, followerValues)),
             Name("ADBE Group End"),
         ]);
-        return new AepLayer { Transform = AepProperty.ParseFromList(tdgp, "ADBE Transform Group") };
+        return new AepLayer { Transform = AepProperty.ParseFromList(tdgp, "ADBE Transform Group"), ThreeDEnabled = threeD };
     }
 
     private static readonly byte[] Separated = [0, 0, 8, 3];
@@ -63,18 +64,19 @@ public class SceneTests
 
     [Fact]
     public void AStaticSeparatedPositionIsWrittenWhole() =>
-        Assert.Equal([1, 1, 0], SceneCommand.SeparatedPosition(Composition, Layer(Separated))!);
+        Assert.Equal([1, 1, 1], SceneCommand.SeparatedPosition(Composition, Layer(Separated))!);
 
     // An animated dimension has no static value: it is null, not the composition centre, and its keys are listed.
     [Theory]
-    [InlineData("ADBE Position_0", null, 1.0)]
-    [InlineData("ADBE Position_1", 1.0, null)]
-    public void AnAnimatedDimensionOfASeparatedPositionIsNull(string animated, double? x, double? y)
+    [InlineData("ADBE Position_0", null, 1.0, 1.0)]
+    [InlineData("ADBE Position_1", 1.0, null, 1.0)]
+    [InlineData("ADBE Position_2", 1.0, 1.0, null)]
+    public void AnAnimatedDimensionOfASeparatedPositionIsNull(string animated, double? x, double? y, double? z)
     {
-        var layer = Layer(Separated);
+        var layer = Layer(Separated, threeD: true);
         Find(layer, animated).KeyframeCount = 2;
 
-        Assert.Equal([x, y, 0], SceneCommand.SeparatedPosition(Composition, layer)!);
+        Assert.Equal([x, y, z], SceneCommand.SeparatedPosition(Composition, layer)!);
         Assert.Equal([animated], SceneCommand.AnimatedTransform(layer).Select(p => p.MatchName));
     }
 
@@ -88,6 +90,25 @@ public class SceneTests
         Find(layer, "ADBE Position_0").KeyframeCount = 2;
 
         Assert.Equal([null, 540, 0], SceneCommand.SeparatedPosition(Composition, layer)!);
+    }
+
+    // Z keys on a 2D layer (left from when it was 3D) do not make z null: it keeps its stored value, or 0. With
+    // nothing else stored, only the 3D layer's animated Z makes a position.
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, 1.0)]
+    public void ZIsAnimatedOnlyOnA3DLayer(bool threeD, double? z)
+    {
+        var layer = Layer(Separated, threeD: threeD);
+        Find(layer, "ADBE Position_2").KeyframeCount = 2;
+        Assert.Equal([1, 1, z], SceneCommand.SeparatedPosition(Composition, layer)!);
+
+        var keysOnly = Layer(Separated, followerValues: false, threeD: threeD);
+        Find(keysOnly, "ADBE Position_2").KeyframeCount = 2;
+        if (threeD)
+            Assert.Equal([960, 540, null], SceneCommand.SeparatedPosition(Composition, keysOnly)!);
+        else
+            Assert.Null(SceneCommand.SeparatedPosition(Composition, keysOnly));
     }
 
     // A separated Position's own keys are ignored by After Effects, and so are X/Y Position's while it is not
