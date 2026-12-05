@@ -341,11 +341,19 @@ internal sealed class SceneCommand : Command<SceneSettings>
         };
     }
 
-    // The animated Transform properties After Effects reads. It ignores the keys of a separated Position, and
-    // of X/Y/Z Position while Position is not separated (IsIgnored); the X/Y/Z or Position keys it does use are
-    // listed instead.
+    // Transform properties only a 3D layer uses. A 2D layer keeps them, with any keys and expression, from when
+    // it was 3D, and After Effects ignores them.
+    private static readonly HashSet<string> ThreeDOnly = ["ADBE Position_2", "ADBE Orientation", "ADBE Rotate X", "ADBE Rotate Y"];
+
+    // Whether After Effects reads this Transform property of the layer: not a separated Position, nor X/Y/Z
+    // Position while Position is not separated (IsIgnored), nor a 3D-only property of a 2D layer.
+    private static bool IsUsedTransform(AepLayer layer, AepProperty property) =>
+        !property.IsIgnored && (layer.ThreeDEnabled || !ThreeDOnly.Contains(property.MatchName));
+
+    // The animated Transform properties After Effects reads (IsUsedTransform); the X/Y/Z or Position keys it
+    // does use are listed in place of the ones it ignores.
     internal static IEnumerable<AepProperty> AnimatedTransform(AepLayer layer) =>
-        layer.Transform?.Properties.Where(p => p.IsAnimated && !p.IsIgnored) ?? [];
+        layer.Transform?.Properties.Where(p => p.IsAnimated && IsUsedTransform(layer, p)) ?? [];
 
     // A separated position's X/Y/Z as one [x, y, z]. An animated dimension is null: its keys are
     // in the layer's animated list, and no static value stands for it. A dimension neither stored
@@ -426,8 +434,11 @@ internal sealed class SceneCommand : Command<SceneSettings>
         var found = new List<object>();
         void Walk(AepProperty? property, string path, int? effectIndex)
         {
-            // An expression on a property After Effects ignores is not evaluated.
+            // An expression on a property After Effects ignores is not evaluated. The Transform group's own
+            // properties (effectIndex null, path the group's match name) are judged as AnimatedTransform judges them.
             if (property is null || property.IsIgnored)
+                return;
+            if (effectIndex is null && path == "ADBE Transform Group" && !IsUsedTransform(layer, property))
                 return;
             var here = path.Length == 0 ? property.MatchName : $"{path}/{property.MatchName}";
             if (property.Expression is { } expression)

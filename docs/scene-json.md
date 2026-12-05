@@ -12,9 +12,11 @@ its After Effects default only when it is absent from `transform` **and** neithe
 lists it.
 
 For a layer whose Position is separated, `transform.position` is one `[x, y, z]` built from X, Y and Z Position.
-A `null` element is an animated dimension: take it from that dimension's entry in `animated`. Z is animated only
-on a 3D layer; a 2D layer can keep Z keys from when it was 3D, and `animated` may still list them, but After
-Effects ignores them, as a renderer should.
+A `null` element is an animated dimension: take it from that dimension's entry in `animated`.
+
+`animated` and `expressions` list only properties After Effects uses. A 2D layer can keep Z Position, Orientation
+and X/Y Rotation, with their keys and expression, from when it was 3D; After Effects ignores them, so on a 2D
+layer they are not listed, and a separated position's z is its stored value or 0.
 
 ## When the version changes
 
@@ -38,3 +40,7 @@ value of a string field such as `blendingMode`: a reader should treat a value it
 Since 0.16.1 (#28), `animated` and `expressions` list only properties After Effects uses: the keys and
 expression of a separated Position, and of X/Y/Z Position while Position is not separated, are left out.
 That release came before `schemaVersion`, so it is part of version 1.
+
+Since #31, a 2D layer's Z Position, Orientation and X/Y Rotation are no longer listed in `animated` or
+`expressions`. The version stays 2: version 2 already told renderers to ignore Z keys on a 2D layer, so a renderer
+that follows it does not change.
