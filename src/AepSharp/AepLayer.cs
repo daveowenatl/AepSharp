@@ -18,7 +18,7 @@ public class AepLayer
     /// </summary>
     /// <exception cref="ArgumentException">The name is empty or holds a NUL character.</exception>
     /// <exception cref="InvalidOperationException">The layer was read without a name chunk.</exception>
-    public void Rename(string name)
+    internal void Rename(string name)
     {
         AepItem.WriteName(NameBlock, name);
         Name = name;
@@ -325,11 +325,11 @@ public class AepLayer
     /// blob. Null for non-text layers; "" when the text run is empty. Read
     /// structurally (all runs concatenated) with a heuristic fallback. Paragraphs end in <c>\r</c>; the closing
     /// <c>\r</c> After Effects ends the document with is left out, and trailing spaces, whitespace-only text and
-    /// empty last paragraphs are kept (since 0.18.0; before, all trailing whitespace was trimmed). The text
-    /// <see cref="SetSourceText"/> sets is read back as set, with its line breaks as <c>\r</c>. The fallback, used
+    /// empty last paragraphs are kept (since 0.18.0; before, all trailing whitespace was trimmed). The fallback, used
     /// only for a document the structural reader cannot parse (none in the corpus), keeps trailing spaces too but
     /// reads whitespace-only text as "": it picks the last string with a visible character.
     /// </summary>
+    // Text set by SetSourceText is read back as set, with its line breaks as \r.
     public string? SourceText { get; internal set; }
 
     /// <summary>
@@ -385,7 +385,7 @@ public class AepLayer
     /// included: no document stores one to compare with), or half of a surrogate pair.</exception>
     /// <exception cref="InvalidOperationException">The layer holds no text document this library can rewrite
     /// or Source Text is animated (it keeps a key list, or the layer holds more than one text document).</exception>
-    public void SetSourceText(string text)
+    internal void SetSourceText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (TextDocumentList is not { RawPayload: { } payload } list)
