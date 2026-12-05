@@ -6,8 +6,8 @@ namespace AepSharp.Tests;
 
 /// <summary>
 /// Path properties (mask shapes, shape layer paths) and masks. The synthetic cases build the
-/// om-s / omks / shap lists byte for byte; the project cases need <c>AEPSHARP_ESSENTIAL_AEP</c>
-/// (the EOM recap template) and skip without it.
+/// om-s / omks / shap lists byte for byte. Masks of projects After Effects saved are checked against the corpus
+/// (CorpusTests).
 /// </summary>
 public class PathAndMaskTests
 {
@@ -66,12 +66,6 @@ public class PathAndMaskTests
         return oms;
     }
 
-    private static AepProject? OpenRecap()
-    {
-        var path = Environment.GetEnvironmentVariable("AEPSHARP_ESSENTIAL_AEP");
-        return string.IsNullOrEmpty(path) || !File.Exists(path) ? null : AepProject.Open(path);
-    }
-
     // ---- synthetic ------------------------------------------------------------
 
     [Fact]
@@ -127,66 +121,5 @@ public class PathAndMaskTests
 
         Assert.Equal(label, property.Label);
         Assert.Equal("ADBE Vector Filter - Trim", property.Name);
-    }
-
-    // ---- the recap template ---------------------------------------------------
-
-    [SkippableFact]
-    public void SeriesLineGroupAndTrimCarryTheirNames()
-    {
-        var project = OpenRecap();
-        Skip.If(project is null, "AEPSHARP_ESSENTIAL_AEP not set");
-        var line = project!.Items.Values.Single(i => i.Name == "Animated Line Chart").CompositionLayers.Single(l => l.Name == "Series 1 Line");
-
-        // The markers' expressions read thisLayer.content('Line').content('Draw On').end.
-        var group = line.Contents!.Properties.First(p => p.MatchName == "ADBE Vector Group");
-        Assert.Equal("Line", group.Label);
-        var trim = Descendants(group).Single(p => p.MatchName == "ADBE Vector Filter - Trim");
-        Assert.Equal("Draw On", trim.Label);
-    }
-
-    [SkippableFact]
-    public void SeriesLinePathIsExpressionDrivenWithNoStaticVertices()
-    {
-        var project = OpenRecap();
-        Skip.If(project is null, "AEPSHARP_ESSENTIAL_AEP not set");
-        var line = project!.Items.Values.Single(i => i.Name == "Animated Line Chart").CompositionLayers.Single(l => l.Name == "Series 1 Line");
-        var shape = Descendants(line.Contents!).Single(p => p.MatchName == "ADBE Vector Shape");
-
-        Assert.NotNull(shape.Path);
-        Assert.Empty(shape.Path!.Vertices);
-        Assert.False(shape.Path.Closed);
-        Assert.False(shape.IsAnimated);
-        Assert.True(shape.ExpressionEnabled);
-        Assert.Contains("Series 1 Data Values", shape.Expression);
-    }
-
-    [SkippableFact]
-    public void AmbientSolidHasOneFeatheredAddMask()
-    {
-        var project = OpenRecap();
-        Skip.If(project is null, "AEPSHARP_ESSENTIAL_AEP not set");
-        var final = project!.Items.Values.Single(i => i.Name == "Final");
-        var solid = final.CompositionLayers.Single(l => l.Name == "Ambient Teal");
-
-        Assert.Equal(1, solid.MaskCount);
-        var mask = Assert.Single(solid.Masks);
-        Assert.Equal(AepMaskMode.Add, mask.Mode);
-        Assert.Equal([410.0, 410.0], mask.Feather);
-        Assert.Equal(1.0, mask.Opacity);
-        Assert.NotNull(mask.Path);
-        Assert.True(mask.Path!.Closed);
-        Assert.Equal(4, mask.Path.Vertices.Count);
-        Assert.Null(mask.Shape?.Expression);
-    }
-
-    private static IEnumerable<AepProperty> Descendants(AepProperty root)
-    {
-        foreach (var child in root.Properties)
-        {
-            yield return child;
-            foreach (var grandchild in Descendants(child))
-                yield return grandchild;
-        }
     }
 }
