@@ -7,7 +7,7 @@ internal sealed class EngineTextDocument
 {
     public required IReadOnlyList<string> Runs { get; init; }
 
-    /// <summary>All runs joined and trimmed of trailing line breaks/whitespace.</summary>
+    /// <summary>All runs joined, without the closing <c>\r</c> After Effects ends every document with.</summary>
     public string Text { get; init; } = "";
 
     /// <summary>PostScript names of every font in the document's font set, in order.</summary>
@@ -70,6 +70,13 @@ internal sealed record EngineStyledRun
 /// </summary>
 internal static class EngineTextExtractor
 {
+    /// <summary>
+    /// <paramref name="text"/> without the one <c>\r</c> After Effects closes a text document with (every document
+    /// in the corpus ends in exactly one; <see cref="AepLayer.SetSourceText"/> writes one). Spaces and empty
+    /// paragraphs before it are text and are kept; a document without the closing break is returned as stored.
+    /// </summary>
+    internal static string WithoutClosingBreak(string text) => text.EndsWith('\r') ? text[..^1] : text;
+
     public static EngineTextDocument? Extract(EngineValue root)
     {
         if (root is not EngineDict top) return null;
@@ -92,7 +99,7 @@ internal static class EngineTextExtractor
         return new EngineTextDocument
         {
             Runs = runs,
-            Text = string.Concat(runs).TrimEnd('\r', '\n', ' ', '\t'),
+            Text = EngineTextExtractor.WithoutClosingBreak(string.Concat(runs)),
             Fonts = ExtractFonts(top),
             StyledRuns = ExtractStyledRuns(runArray, paragraphStyle),
             Justification = paragraphStyle?.Get(EngineDataSchema.Justification) is EngineNumber j ? (int)j.Value : null,

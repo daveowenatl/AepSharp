@@ -136,6 +136,26 @@ public class SourceTextEditTests
         Assert.Equal(File.ReadAllBytes(path), Saved(project));
     }
 
+    // What is set is what is read back, in the layer and from the saved file: trailing spaces and empty last
+    // paragraphs included. A line break reads as \r, the paragraph end After Effects stores.
+    [Theory]
+    [InlineData("Tail  ", "Tail  ")]
+    [InlineData(" ", " ")]
+    [InlineData("", "")]
+    [InlineData("Line\n", "Line\r")]
+    [InlineData("Two\r\n\r\n", "Two\r\r")]
+    [InlineData("Last line  \nnext ", "Last line  \rnext ")]
+    public void TheTextSetIsTheTextRead(string text, string read)
+    {
+        var project = AepProject.Open(Path.Combine("data", "Property-01.aep"));
+        var layer = TextLayer(project);
+
+        layer.SetSourceText(text);
+
+        Assert.Equal(read, layer.SourceText);
+        Assert.Equal(read, TextLayer(AepProject.FromStream(new MemoryStream(Saved(project)))).SourceText);
+    }
+
     private static (string? Font, double? Size, string? Fill, string? Stroke, double? Tracking, double? Leading) Style(AepTextRun run) =>
         (run.FontName, run.FontSize, run.FillColor is null ? null : string.Join(",", run.FillColor),
             run.StrokeColor is null ? null : string.Join(",", run.StrokeColor), run.Tracking, run.Leading);

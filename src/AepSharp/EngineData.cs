@@ -75,9 +75,8 @@ internal static class EngineData
             if (!IsDisplayCandidate(text))
                 continue;
 
-            var cleaned = text.TrimEnd('\r', '\n', ' ', '\t');
-            if (cleaned.Length > 0)
-                lastDisplay = cleaned;
+            // A candidate has a visible character, so it is never empty once its closing break is dropped.
+            lastDisplay = EngineModel.EngineTextExtractor.WithoutClosingBreak(text);
         }
 
         return lastDisplay ?? "";
