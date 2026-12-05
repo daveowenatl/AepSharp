@@ -8,7 +8,8 @@ Changes that are merged but not yet released are listed under Unreleased. A vers
 and published to nuget.org.
 
 **Versions 0.7.0 to 0.19.0 were never published.** They were set in the project file but never tagged, so nuget.org
-has 0.2.0 to 0.6.0 and then 0.20.0, which carries their reading changes (editing stays internal). Their sections below record what each one changed.
+has 0.2.0 to 0.6.0 and then 0.20.0, which carries their reading changes (editing stays internal). Their sections
+below record what each one changed.
 
 ## Upgrading from 0.6.0 or earlier
 
