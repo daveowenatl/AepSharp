@@ -1,8 +1,7 @@
-# Editing a template (not yet public)
+# Editing a template (preview)
 
-> The editing and saving API described here is `internal` while it is being completed: the tests use it, but
-> the published package does not expose it. It will be made public, first as a preview release, once it is
-> ready for integration testing. Until then this page documents it for the work on it.
+> The editing and saving API is a preview, published in the `-preview` versions of the package
+> (`dotnet add package AepSharp --prerelease`). It may change before it is final.
 
 Names, static property values, keyframes, a text layer's text and marker comments can be changed and the project saved as a binary `.aep`.
 When the project was read from an `.aep`, everything you don't edit is written back byte for byte; a project read
@@ -31,18 +30,25 @@ opacity.AddKeyframe(1, 1);     // 100% at 1 s
 project.Save("output.aep");   // written to a temporary file first, then moved into place
 ```
 
-`SetValue` takes values in the units `Value` reports, which are the stored units: an effect's percent slider
-may store 0 to 255 (Drop Shadow's Opacity reads 127.5 at 50%), and an effect's point is a fraction of the layer
-size. It refuses animated properties, references, and a property After Effects ignores (`IsIgnored`), whose
-own value would have no effect: a Position whose dimensions are separated, which After Effects reads from X/Y/Z
-Position; X/Y/Z Position while they are not; and, on a 2D layer, a property only a 3D layer uses (Z Position of
-a separated Position, Orientation, X and Y Rotation), which the layer keeps from when it was 3D. A camera or light
-is always 3D. The z of a 2D layer's unseparated Position is part of Position's value and can still be set.
+`SetValue` takes values in the units `Value` reports, which are the stored units: an effect's percent slider may
+store 0 to 255 (Drop Shadow's Opacity reads 127.5 at 50%), and an effect's point is a fraction of the layer size.
+It refuses animated properties, references (a mask parameter, or a layer parameter, which `SetLayerReference`
+sets), an effect's group start and end markers, and a property After Effects ignores (`IsIgnored`), whose own value
+would have no effect: a Position whose dimensions are separated, which After Effects reads from X/Y/Z Position;
+X/Y/Z Position while they are not; and, on a 2D layer, a property only a 3D layer uses (Z Position of a separated
+Position, Orientation, X and Y Rotation), which the layer keeps from when it was 3D. A camera or light is always
+3D. The z of a 2D layer's unseparated Position is part of Position's value and can still be set.
 
 An effect parameter left at its default has no stored value; After Effects keeps only the default in the
 effect's definition. Setting a slider, angle, checkbox, popup, colour or 2D point at its default adds the value
 record After Effects writes once a parameter is changed, built as the corpus shows it (every static value record
 of the corpus is rebuilt byte for byte by the tests). Other kinds of parameter at their default are refused.
+
+`AepProperty.SetLayerReference` sets the layer a layer parameter names: a Layer Control, or an effect's layer such
+as Set Matte's Take Matte From Layer. It takes a layer of the parameter's own composition, or null for None, and
+refuses a layer of another composition. After Effects keeps the chosen layer's id in the parameter's value record,
+which every layer parameter has, and nothing else in the record changes with the choice; the owning layer itself is
+the default.
 
 A property exposed in
 the Essential Graphics panel keeps the panel's own stored value unchanged. Renaming a placeholder is not

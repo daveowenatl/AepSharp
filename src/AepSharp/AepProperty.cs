@@ -88,10 +88,12 @@ public class AepProperty
     /// True when After Effects ignores this property's own value and keys: a Position whose dimensions are separated
     /// (X/Y/Z Position hold them), an X/Y/Z Position ("ADBE Position_0/_1/_2") while they are not (Position
     /// holds them), or a property only a 3D layer uses (Z Position, Orientation, X and Y Rotation) on a 2D layer,
-    /// which keeps it from when it was 3D. Its own value and keys have no effect on what After Effects renders.
+    /// which keeps it from when it was 3D. Its own value and keys have no effect on what After Effects renders:
+    /// <see cref="SetValue"/>, <see cref="AddKeyframe"/>, <see cref="RemoveKeyframe"/> and a key's
+    /// <see cref="AepKeyframe.SetValue"/> and <see cref="AepKeyframe.SetTime"/> refuse such a property, as an edit
+    /// to it would save and change nothing.
     /// </summary>
-    // The editing methods (SetValue, AddKeyframe, RemoveKeyframe, AepKeyframe.SetValue and SetTime) refuse such a
-    // property, as an edit to it would save and change nothing; they refuse an effect's group markers likewise.
+    // The same methods refuse an effect's group markers, which are not parameters.
     public bool IsIgnored => DimensionsSeparated || UnusedFollower || UnusedOnTwoDLayer;
 
     /// <summary>True for X/Y/Z Position of a Transform group whose Position is not separated.</summary>
@@ -170,7 +172,7 @@ public class AepProperty
     /// Effects ignores it (<see cref="IsIgnored"/>).</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component is
     /// not a finite number.</exception>
-    internal void SetValue(params double[] value)
+    public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
         RefuseIfIgnored();
@@ -216,7 +218,7 @@ public class AepProperty
     /// reference to replace.</exception>
     /// <exception cref="ArgumentException">The layer is not a layer of the parameter's composition, or has no id (0,
     /// which would read back as None).</exception>
-    internal void SetLayerReference(AepLayer? layer)
+    public void SetLayerReference(AepLayer? layer)
     {
         if (PropertyType != PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{MatchName}' is not a layer parameter");
@@ -298,7 +300,7 @@ public class AepProperty
     /// <exception cref="ArgumentException">The number of components is not the property's, a component is not a
     /// finite number, or a key already sits at that time.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The time is not finite or does not fit the stored range.</exception>
-    internal AepKeyframe AddKeyframe(double time, params double[] value)
+    public AepKeyframe AddKeyframe(double time, params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
         RefuseKeyEdits();
@@ -377,7 +379,7 @@ public class AepProperty
     /// <exception cref="ArgumentException">The key is not one of this property's keyframes.</exception>
     /// <exception cref="InvalidOperationException">The property's keys cannot be edited here (see
     /// <see cref="AddKeyframe"/>), or the key is Time Remapping's last (disabling the remap is not supported).</exception>
-    internal void RemoveKeyframe(AepKeyframe keyframe)
+    public void RemoveKeyframe(AepKeyframe keyframe)
     {
         ArgumentNullException.ThrowIfNull(keyframe);
         var place = ReferenceEquals(keyframe.Owner, this) ? keyframe.Place() : -1;

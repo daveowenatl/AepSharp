@@ -138,7 +138,7 @@ public sealed class AepKeyframe
     /// project.</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component
     /// is not a finite number.</exception>
-    internal void SetValue(params double[] value)
+    public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
         if (Value is null || Record is null || Layout is null)
@@ -178,7 +178,7 @@ public sealed class AepKeyframe
     /// (<see cref="AepProperty.IsIgnored"/>).</exception>
     /// <exception cref="ArgumentOutOfRangeException">The time is not finite, does not fit the stored range, or does not
     /// lie strictly between the neighbouring keys' times.</exception>
-    internal void SetTime(double time)
+    public void SetTime(double time)
     {
         if (Record is null || Owner is null)
             throw new InvalidOperationException("This keyframe was not read from a project");

@@ -13,14 +13,15 @@ public class PublicApiTests
     [InlineData(typeof(AepLayer), nameof(AepLayer.Rename))]
     [InlineData(typeof(AepLayer), nameof(AepLayer.SetSourceText))]
     [InlineData(typeof(AepProperty), nameof(AepProperty.SetValue))]
+    [InlineData(typeof(AepProperty), nameof(AepProperty.SetLayerReference))]
     [InlineData(typeof(AepProperty), nameof(AepProperty.AddKeyframe))]
     [InlineData(typeof(AepProperty), nameof(AepProperty.RemoveKeyframe))]
     [InlineData(typeof(AepKeyframe), nameof(AepKeyframe.SetValue))]
     [InlineData(typeof(AepKeyframe), nameof(AepKeyframe.SetTime))]
     [InlineData(typeof(AepMarker), nameof(AepMarker.SetComment))]
-    public void TheEditingApiIsNotPublicYet(Type type, string method)
+    public void TheEditingApiIsPublic(Type type, string method)
     {
-        Assert.DoesNotContain(type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static),
+        Assert.Contains(type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static),
             m => m.Name == method);
     }
 }

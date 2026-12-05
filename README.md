@@ -5,7 +5,8 @@
 
 AepSharp reads Adobe After Effects project files (`.aep`, and the XML form `.aepx`) from C#. You get the item tree,
 compositions, footage, layers, transforms and keyframes, effects, shape contents and text,
-without After Effects installed and without ExtendScript.
+without After Effects installed and without ExtendScript. In preview, it can also edit a template in place and
+save it.
 
 ## Install
 
@@ -31,6 +32,25 @@ foreach (var comp in project.Items.Values.Where(i => i.ItemType == ItemType.Comp
         Console.WriteLine($"  {layer.Index} {layer.Name} ({layer.LayerType}) {layer.CompositionInPoint}s–{layer.CompositionOutPoint}s");
 }
 ```
+
+## Editing a template (preview)
+
+Names, static values, effect parameters (including which layer a layer parameter names), keyframes, a text layer's
+text and marker comments can be changed, and the project saved as a binary `.aep`. Everything you don't edit is
+written back byte for byte.
+
+```csharp
+var project = AepProject.Open("template.aep");
+var comp = project.Items.Values.First(i => i.Name == "Main");
+comp.CompositionLayers[0].SetSourceText("Spring Sale\nUp to 50% off");
+comp.CompositionLayers[0].Effects[0].Properties.First(p => p.Name == "Slider").SetValue(42);
+project.Save("output.aep");
+```
+
+The editing API is a preview (the `-preview` versions, installed with `dotnet add package AepSharp --prerelease`):
+it may change before it is final, and a saved file has been checked by reading it back, not yet by opening it in
+After Effects. What each method does and refuses is in
+[docs/editing.md](https://github.com/daveowenatl/AepSharp/blob/main/docs/editing.md).
 
 ## Building
 
@@ -63,7 +83,7 @@ interpolation. py-aep ported its interpolation from [lottie-web](https://github.
 Corrections to keyframe labels, stretched-layer key times, colour keyframes, mask and shape path
 order, the effect switch and conformed footage come from the format notes of
 [EffectCraft](https://github.com/storytold/effectcraft) (MIT OR Apache-2.0), and the tests check
-them against its corpus. So do the text document's paths.
+them against its corpus. So do the text document's paths and the way its text is rewritten.
 
 ## License
 
