@@ -341,24 +341,11 @@ internal sealed class SceneCommand : Command<SceneSettings>
         };
     }
 
-    // Transform properties only a 3D layer uses. A 2D layer keeps them, with any keys and expression, from when
-    // it was 3D, and After Effects ignores them.
-    private static readonly HashSet<string> ThreeDOnly = ["ADBE Position_2", "ADBE Orientation", "ADBE Rotate X", "ADBE Rotate Y"];
-
-    // Whether the layer is 3D. A camera or light is 3D whatever its 3D switch says (every one in the corpus has it
-    // set, but its keys must not hang on that).
-    private static bool IsThreeD(AepLayer layer) =>
-        layer.ThreeDEnabled || layer.LayerType is LayerType.Camera or LayerType.Light;
-
-    // Whether After Effects reads this Transform property of the layer: not a separated Position, nor X/Y/Z
-    // Position while Position is not separated (IsIgnored), nor a 3D-only property of a 2D layer.
-    private static bool IsUsedTransform(AepLayer layer, AepProperty property) =>
-        !property.IsIgnored && (IsThreeD(layer) || !ThreeDOnly.Contains(property.MatchName));
-
-    // The animated Transform properties After Effects reads (IsUsedTransform); the X/Y/Z or Position keys it
-    // does use are listed in place of the ones it ignores.
+    // The animated Transform properties After Effects reads. It ignores (IsIgnored) the keys of a separated
+    // Position, of X/Y/Z Position while Position is not separated, and of a 2D layer's 3D-only properties; the
+    // X/Y/Z or Position keys it does use are listed in place of the ones it ignores.
     internal static IEnumerable<AepProperty> AnimatedTransform(AepLayer layer) =>
-        layer.Transform?.Properties.Where(p => p.IsAnimated && IsUsedTransform(layer, p)) ?? [];
+        layer.Transform?.Properties.Where(p => p.IsAnimated && !p.IsIgnored) ?? [];
 
     // A separated position's X/Y/Z as one [x, y, z]. An animated dimension is null: its keys are
     // in the layer's animated list, and no static value stands for it. A dimension neither stored
@@ -369,8 +356,7 @@ internal sealed class SceneCommand : Command<SceneSettings>
     {
         var (x, y, z) = layer.SeparatedPosition;
         bool IsAnimatedDimension(int dimension) =>
-            (dimension < 2 || layer.ThreeDEnabled)
-            && (layer.FindTransformProperty($"ADBE Position_{dimension}")?.IsAnimated ?? false);
+            layer.FindTransformProperty($"ADBE Position_{dimension}") is { IsAnimated: true, IsIgnored: false };
         var animated = new[] { IsAnimatedDimension(0), IsAnimatedDimension(1), IsAnimatedDimension(2) };
         if (x is null && y is null && z is null && !animated.Any(a => a))
             return null;
@@ -448,10 +434,7 @@ internal sealed class SceneCommand : Command<SceneSettings>
             foreach (var child in property.Properties)
                 Walk(child, here, effectIndex);
         }
-        // The Transform group's properties are judged as AnimatedTransform judges them.
-        if (layer.Transform is { } transform)
-            foreach (var property in transform.Properties.Where(p => IsUsedTransform(layer, p)))
-                Walk(property, transform.MatchName, null);
+        Walk(layer.Transform, "", null);
         for (var i = 0; i < layer.Effects.Count; i++)
             Walk(layer.Effects[i], "ADBE Effect Parade", i + 1);
         Walk(layer.Text, "", null);

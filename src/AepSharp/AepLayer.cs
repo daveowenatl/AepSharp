@@ -404,6 +404,27 @@ public class AepLayer
     /// The containing composition's internal timebase (units per second, cdta offset 8),
     /// used to convert keyframe times. Zero leaves keyframe times unresolved (NaN).
     /// </param>
+    /// <summary>
+    /// Transform properties only a 3D layer uses. A 2D layer keeps them, with any keys and expression, from when it
+    /// was 3D, and After Effects ignores them (<see cref="AepProperty.IsIgnored"/>).
+    /// </summary>
+    internal static readonly IReadOnlySet<string> ThreeDOnlyTransform =
+        new HashSet<string> { "ADBE Position_2", "ADBE Orientation", "ADBE Rotate X", "ADBE Rotate Y" };
+
+    // Whether the layer is 3D. A camera or light is 3D whatever its 3D switch says (every one in the corpus has it
+    // set, but its keys must not hang on that).
+    private bool IsThreeD => ThreeDEnabled || LayerType is AepSharp.LayerType.Camera or AepSharp.LayerType.Light;
+
+    // Marks the Transform group's 3D-only properties of a 2D layer as ignored. Called once the layer's 3D switch,
+    // type and Transform group are read.
+    internal void MarkThreeDOnlyTransform()
+    {
+        if (Transform is null)
+            return;
+        foreach (var property in Transform.Properties)
+            property.UnusedOnTwoDLayer = !IsThreeD && ThreeDOnlyTransform.Contains(property.MatchName);
+    }
+
     internal static AepLayer Parse(RifxList layerHead, AepProject project, uint timeBase = 0)
     {
         var layer = new AepLayer();
@@ -502,6 +523,7 @@ public class AepLayer
         // Transform
         if (rootTDGP.TryGetValue("ADBE Transform Group", out var transformTDGP))
             layer.Transform = AepProperty.ParseFromList(transformTDGP, "ADBE Transform Group");
+        layer.MarkThreeDOnlyTransform();
 
         // Text
         if (rootTDGP.TryGetValue("ADBE Text Properties", out var textTDGP))

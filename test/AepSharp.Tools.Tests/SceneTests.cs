@@ -57,7 +57,9 @@ public class SceneTests
             Name("ADBE Rotate Z"), Holding(Tdbs([0, 0, 0, 1], 1)),
             Name("ADBE Group End"),
         ]);
-        return new AepLayer { Transform = AepProperty.ParseFromList(tdgp, "ADBE Transform Group"), ThreeDEnabled = threeD, LayerType = type };
+        var layer = new AepLayer { Transform = AepProperty.ParseFromList(tdgp, "ADBE Transform Group"), ThreeDEnabled = threeD, LayerType = type };
+        layer.MarkThreeDOnlyTransform();
+        return layer;
     }
 
     private static readonly byte[] Separated = [0, 0, 8, 3];
