@@ -4,8 +4,12 @@ All notable changes to AepSharp. The format follows [Keep a Changelog](https://k
 versions follow [Semantic Versioning](https://semver.org/). Before 1.0 any version may break, a patch included;
 this file marks what did.
 
-**Not every version was published.** nuget.org has 0.2.0 to 0.6.0. Versions 0.7.0 to 0.19.0 were set in the project
-file but never tagged, so they were never packaged: the next published version carries all of them.
+Changes that are merged but not yet released are listed under Unreleased. A version is a release: it is tagged
+and published to nuget.org.
+
+**Versions 0.7.0 to 0.19.0 were never published.** They were set in the project file but never tagged, so nuget.org
+has 0.2.0 to 0.6.0 and then 0.20.0, which carries their reading changes (editing stays internal). Their sections
+below record what each one changed.
 
 ## Upgrading from 0.6.0 or earlier
 
@@ -60,11 +64,16 @@ size of the project: a large file still makes a large model.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-05
+
+The first release since 0.6.0: it publishes the reading changes of 0.7.0 to 0.19.0. To upgrade from 0.6.0 or
+earlier, see above.
+
 ### Changed
 
-- Editing and saving, added in 0.10.0 to 0.19.0 but never published, are `internal` until the API is complete:
-  `AepProject.Save`, `Rename` on items and layers, `AepLayer.SetSourceText`, `AepProperty.SetValue`,
-  `AddKeyframe` and `RemoveKeyframe`, `AepKeyframe.SetValue` and `SetTime`, and `AepMarker.SetComment`. They will
+- Editing and saving, added in 0.10.0 to 0.19.0, are not in this release: they stay `internal` until the API is
+  complete (`AepProject.Save`, `Rename` on items and layers, `AepLayer.SetSourceText`, `AepProperty.SetValue`,
+  `AddKeyframe` and `RemoveKeyframe`, `AepKeyframe.SetValue` and `SetTime`, and `AepMarker.SetComment`). They will
   be made public in a preview release. Their documentation moved from the README to `docs/editing.md`.
 
 ## [0.19.0] - 2026-12-05
@@ -185,7 +194,7 @@ size of the project: a large file still makes a large model.
 
 ## [0.10.0] - 2026-12-04
 
-The editing and saving API that 0.10.0 to 0.19.0 add is `internal` until it is complete (see Unreleased).
+The editing and saving API that 0.10.0 to 0.19.0 add is `internal` until it is complete (see 0.20.0).
 
 ### Added
 
@@ -314,7 +323,8 @@ Readings checked against After Effects' own.
 
 First NuGet package, for net8.0, net9.0 and net10.0.
 
-[Unreleased]: https://github.com/daveowenatl/AepSharp/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/daveowenatl/AepSharp/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/daveowenatl/AepSharp/compare/v0.6.0...v0.20.0
 [0.19.0]: https://github.com/daveowenatl/AepSharp/commit/76db753
 [0.18.0]: https://github.com/daveowenatl/AepSharp/commit/0039e57
 [0.17.0]: https://github.com/daveowenatl/AepSharp/commit/469be77
