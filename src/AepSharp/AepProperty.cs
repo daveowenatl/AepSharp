@@ -107,7 +107,10 @@ public class AepProperty
     /// </summary>
     public uint? LayerReferenceId { get; internal set; }
 
-    /// <summary>For a layer parameter of an effect, the layers of its composition: the layers it can name.</summary>
+    /// <summary>
+    /// For a layer parameter of an effect, the layers of its composition: the layers it can name. This is the
+    /// composition's own <see cref="AepItem.CompositionLayers"/> list, not a copy, so it follows any change to it.
+    /// </summary>
     internal IReadOnlyList<AepLayer>? LayerScope { get; set; }
 
     // A mask parameter's stored choice, as the mask's id (tdli); resolved to an index into the layer's masks by
@@ -211,7 +214,8 @@ public class AepProperty
     /// </summary>
     /// <exception cref="InvalidOperationException">The property is not a layer parameter, or has no stored layer
     /// reference to replace.</exception>
-    /// <exception cref="ArgumentException">The layer is not a layer of the parameter's composition.</exception>
+    /// <exception cref="ArgumentException">The layer is not a layer of the parameter's composition, or has no id (0,
+    /// which would read back as None).</exception>
     internal void SetLayerReference(AepLayer? layer)
     {
         if (PropertyType != PropertyType.LayerSelect)
@@ -220,6 +224,8 @@ public class AepProperty
             throw new InvalidOperationException($"'{MatchName}' stores no layer reference");
         if (layer is not null && (LayerScope is null || !LayerScope.Any(l => ReferenceEquals(l, layer))))
             throw new ArgumentException($"'{layer.Name}' is not a layer of the composition '{MatchName}' belongs to", nameof(layer));
+        if (layer is { Id: 0 })
+            throw new ArgumentException($"'{layer.Name}' has no layer id; 0 would name no layer", nameof(layer));
 
         var bytes = stored.ToArray();
         BinaryPrimitives.WriteUInt32BigEndian(bytes, layer?.Id ?? 0);

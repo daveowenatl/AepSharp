@@ -596,15 +596,12 @@ public class AepLayer
     }
 
     /// <summary>Gives each layer parameter of the composition's effects the layers it can name: the same
-    /// composition's.</summary>
+    /// composition's. An effect's parameters are its direct children (from its parT).</summary>
     internal static void BindLayerParameters(IReadOnlyList<AepLayer> layers)
     {
-        foreach (var parameter in layers.SelectMany(l => l.Effects).SelectMany(Descendants))
+        foreach (var parameter in layers.SelectMany(l => l.Effects).SelectMany(e => e.Properties))
             if (parameter.PropertyType == PropertyType.LayerSelect)
                 parameter.LayerScope = layers;
-
-        static IEnumerable<AepProperty> Descendants(AepProperty group) =>
-            group.Properties.SelectMany(p => Descendants(p).Prepend(p));
     }
 
     /// <summary>

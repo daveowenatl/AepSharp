@@ -63,9 +63,32 @@ public class LayerReferenceTests
                 .First(i => i.ItemType == ItemType.Composition).CompositionLayers[0];
 
         Assert.Throws<ArgumentException>(() => control.SetLayerReference(foreign));
+        var unnumbered = composition.CompositionLayers.First(l => l != owner);
+        var id = unnumbered.Id;
+        unnumbered.Id = 0;
+        Assert.Throws<ArgumentException>(() => control.SetLayerReference(unnumbered));
+        unnumbered.Id = id;
         var slider = owner.Effects.SelectMany(e => e.Properties).First(p => p.PropertyType == PropertyType.OneD);
         Assert.Throws<InvalidOperationException>(() => slider.SetLayerReference(owner));
         Assert.Equal(owner.Id, control.LayerReferenceId);
+        Assert.Equal(before, Saved(project));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AParameterWithoutAStoredReferenceIsRefused(bool removed)
+    {
+        var project = AepProject.Open(Path.Combine("data", "Property-01.aep"));
+        var (_, owner, control) = Assert.Single(LayerParameters(project));
+        var tdpi = control.ValueList!.FindByType("tdpi")!;
+        if (removed)
+            control.ValueList.Blocks.Remove(tdpi);
+        else
+            tdpi.SetBytes([0, 0]);
+        var before = Saved(project);
+
+        Assert.Throws<InvalidOperationException>(() => control.SetLayerReference(owner));
         Assert.Equal(before, Saved(project));
     }
 
