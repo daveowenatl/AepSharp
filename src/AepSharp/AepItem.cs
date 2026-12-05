@@ -308,6 +308,7 @@ public class AepItem
                         item.CompositionLayers.Add(layer);
                     }
                     AepLayer.ResolveTrackMattes(item.CompositionLayers);
+                    AepLayer.BindLayerParameters(item.CompositionLayers);
                     break;
                 }
         }

@@ -107,6 +107,9 @@ public class AepProperty
     /// </summary>
     public uint? LayerReferenceId { get; internal set; }
 
+    /// <summary>For a layer parameter of an effect, the layers of its composition: the layers it can name.</summary>
+    internal IReadOnlyList<AepLayer>? LayerScope { get; set; }
+
     // A mask parameter's stored choice, as the mask's id (tdli); resolved to an index into the layer's masks by
     // AepLayer once its masks are read. Null where the parameter keeps its default.
     internal uint? MaskReferenceId { get; set; }
@@ -197,6 +200,31 @@ public class AepProperty
             BinaryPrimitives.WriteUInt32BigEndian(updated.AsSpan(56), (uint)Math.Round(value[0]));
             Definition.SetBytes(updated);
         }
+    }
+
+    /// <summary>
+    /// Sets the layer a layer parameter names (a Layer Control, or an effect's layer such as Set Matte's Take Matte
+    /// From Layer), to be written by <see cref="AepProject.Save(Stream)"/>: a layer of the parameter's own
+    /// composition, or null for None. After Effects keeps the chosen layer's id in the parameter's value record,
+    /// which every layer parameter has; the owning layer's own id is its default. An enabled
+    /// <see cref="Expression"/> still decides the rendered value.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The property is not a layer parameter, or has no stored layer
+    /// reference to replace.</exception>
+    /// <exception cref="ArgumentException">The layer is not a layer of the parameter's composition.</exception>
+    internal void SetLayerReference(AepLayer? layer)
+    {
+        if (PropertyType != PropertyType.LayerSelect)
+            throw new InvalidOperationException($"'{MatchName}' is not a layer parameter");
+        if (ValueList?.FindByType("tdpi") is not { } tdpi || tdpi.GetBytes() is not { Length: >= 4 } stored)
+            throw new InvalidOperationException($"'{MatchName}' stores no layer reference");
+        if (layer is not null && (LayerScope is null || !LayerScope.Any(l => ReferenceEquals(l, layer))))
+            throw new ArgumentException($"'{layer.Name}' is not a layer of the composition '{MatchName}' belongs to", nameof(layer));
+
+        var bytes = stored.ToArray();
+        BinaryPrimitives.WriteUInt32BigEndian(bytes, layer?.Id ?? 0);
+        tdpi.SetBytes(bytes);
+        LayerReferenceId = layer?.Id is { } id and not 0 ? id : null;
     }
 
     // An effect parameter at its default whose kind has a known record, in an effect whose other records give the
