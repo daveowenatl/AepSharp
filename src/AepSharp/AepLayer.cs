@@ -324,8 +324,9 @@ public class AepLayer
     /// The layer's on-screen text copy, decoded from the text-document EngineData
     /// blob. Null for non-text layers; "" when the text run is empty. Read
     /// structurally (all runs concatenated) with a heuristic fallback. Paragraphs end in <c>\r</c>; the closing
-    /// <c>\r</c> After Effects ends the document with is left out, and trailing spaces and empty last paragraphs
-    /// are kept, so the text <see cref="SetSourceText"/> sets is the text read back.
+    /// <c>\r</c> After Effects ends the document with is left out, and trailing spaces, whitespace-only text and
+    /// empty last paragraphs are kept (since 0.18.0; before, all trailing whitespace was trimmed). The text
+    /// <see cref="SetSourceText"/> sets is read back as set, with its line breaks as <c>\r</c>.
     /// </summary>
     public string? SourceText { get; internal set; }
 

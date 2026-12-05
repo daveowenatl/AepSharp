@@ -172,7 +172,8 @@ internal sealed class TreeCommand : Command<TreeSettings>
         if (layer.SourceId != 0) parts.Add($"[grey]← src={layer.SourceId}[/]");
 
         if (layer.SourceText is { } text)
-            parts.Add(text.Length == 0 ? "[grey](empty text)[/]" : $"[yellow]\"{Esc(text)}\"[/]");
+            // A paragraph end is shown as \r: the console would otherwise start a new line inside the label.
+            parts.Add(text.Length == 0 ? "[grey](empty text)[/]" : $"[yellow]\"{Esc(text.Replace("\r", "\\r"))}\"[/]");
 
         var flags = NonDefaultFlags(layer);
         if (flags.Count > 0) parts.Add($"[grey]{string.Join(",", flags)}[/]");
