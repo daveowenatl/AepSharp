@@ -8,11 +8,11 @@ namespace AepSharp.Tools.Tests;
 // record is stored, separated or not, so its Transform group is built here as After Effects stores one.
 public class SceneTests
 {
-    // A Transform group with Position (when its tdsb flags are given), X/Y/Z Position, and the 3D-only Orientation
-    // and X/Y Rotation. The flags' byte 2 bit 3
+    // A Transform group with Position (when its tdsb flags are given), X/Y/Z Position, the 3D-only Orientation
+    // and X/Y Rotation, and Z Rotation (a 2D layer's Rotation). The flags' byte 2 bit 3
     // says Position is separated; each property holds 1 in each of its dimensions, or X/Y/Z Position no value at
     // all (as when After Effects keeps only keys).
-    private static AepLayer Layer(byte[]? positionFlags, bool followerValues = true, bool threeD = false)
+    private static AepLayer Layer(byte[]? positionFlags, bool followerValues = true, bool threeD = false, LayerType? type = null)
     {
         static RifxBlock Name(string matchName)
         {
@@ -54,9 +54,10 @@ public class SceneTests
             Name("ADBE Orientation"), Holding(Tdbs([0, 0, 0, 1], 3)),
             Name("ADBE Rotate X"), Holding(Tdbs([0, 0, 0, 1], 1)),
             Name("ADBE Rotate Y"), Holding(Tdbs([0, 0, 0, 1], 1)),
+            Name("ADBE Rotate Z"), Holding(Tdbs([0, 0, 0, 1], 1)),
             Name("ADBE Group End"),
         ]);
-        return new AepLayer { Transform = AepProperty.ParseFromList(tdgp, "ADBE Transform Group"), ThreeDEnabled = threeD };
+        return new AepLayer { Transform = AepProperty.ParseFromList(tdgp, "ADBE Transform Group"), ThreeDEnabled = threeD, LayerType = type };
     }
 
     private static readonly byte[] Separated = [0, 0, 8, 3];
@@ -126,13 +127,26 @@ public class SceneTests
     [InlineData("ADBE Rotate X", false)]
     [InlineData("ADBE Rotate Y", true)]
     [InlineData("ADBE Rotate Y", false)]
-    public void A3DOnlyPropertyIsListedOnlyOnA3DLayer(string matchName, bool threeD)
+    public void A3DOnlyPropertyIsListedOnlyOnA3DLayer(string matchName, bool threeD) =>
+        AssertListed(Layer(Separated, threeD: threeD), matchName, threeD);
+
+    // A camera or light is 3D whatever its 3D switch says; Rotation (Z Rotation) and X/Y Position are a 2D
+    // layer's own and stay listed.
+    [Theory]
+    [InlineData("ADBE Orientation", LayerType.Camera)]
+    [InlineData("ADBE Rotate X", LayerType.Light)]
+    [InlineData("ADBE Rotate Z", null)]
+    [InlineData("ADBE Position_0", null)]
+    [InlineData("ADBE Position_1", null)]
+    public void ATransformPropertyAfterEffectsUsesOnTheLayerIsListed(string matchName, LayerType? type) =>
+        AssertListed(Layer(Separated, type: type), matchName, listed: true);
+
+    private static void AssertListed(AepLayer layer, string matchName, bool listed)
     {
-        var layer = Layer(Separated, threeD: threeD);
         Find(layer, matchName).KeyframeCount = 2;
         Find(layer, matchName).Expression = "time";
 
-        string[] expected = threeD ? [matchName] : [];
+        string[] expected = listed ? [matchName] : [];
         Assert.Equal(expected, SceneCommand.AnimatedTransform(layer).Select(p => p.MatchName));
         var json = JsonSerializer.Serialize(SceneCommand.Expressions(layer));
         Assert.Equal(expected.Select(m => $"ADBE Transform Group/{m}"),

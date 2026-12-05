@@ -345,10 +345,15 @@ internal sealed class SceneCommand : Command<SceneSettings>
     // it was 3D, and After Effects ignores them.
     private static readonly HashSet<string> ThreeDOnly = ["ADBE Position_2", "ADBE Orientation", "ADBE Rotate X", "ADBE Rotate Y"];
 
+    // Whether the layer is 3D. A camera or light is 3D whatever its 3D switch says (every one in the corpus has it
+    // set, but its keys must not hang on that).
+    private static bool IsThreeD(AepLayer layer) =>
+        layer.ThreeDEnabled || layer.LayerType is LayerType.Camera or LayerType.Light;
+
     // Whether After Effects reads this Transform property of the layer: not a separated Position, nor X/Y/Z
     // Position while Position is not separated (IsIgnored), nor a 3D-only property of a 2D layer.
     private static bool IsUsedTransform(AepLayer layer, AepProperty property) =>
-        !property.IsIgnored && (layer.ThreeDEnabled || !ThreeDOnly.Contains(property.MatchName));
+        !property.IsIgnored && (IsThreeD(layer) || !ThreeDOnly.Contains(property.MatchName));
 
     // The animated Transform properties After Effects reads (IsUsedTransform); the X/Y/Z or Position keys it
     // does use are listed in place of the ones it ignores.
@@ -434,11 +439,8 @@ internal sealed class SceneCommand : Command<SceneSettings>
         var found = new List<object>();
         void Walk(AepProperty? property, string path, int? effectIndex)
         {
-            // An expression on a property After Effects ignores is not evaluated. The Transform group's own
-            // properties (effectIndex null, path the group's match name) are judged as AnimatedTransform judges them.
+            // An expression on a property After Effects ignores is not evaluated.
             if (property is null || property.IsIgnored)
-                return;
-            if (effectIndex is null && path == "ADBE Transform Group" && !IsUsedTransform(layer, property))
                 return;
             var here = path.Length == 0 ? property.MatchName : $"{path}/{property.MatchName}";
             if (property.Expression is { } expression)
@@ -446,7 +448,10 @@ internal sealed class SceneCommand : Command<SceneSettings>
             foreach (var child in property.Properties)
                 Walk(child, here, effectIndex);
         }
-        Walk(layer.Transform, "", null);
+        // The Transform group's properties are judged as AnimatedTransform judges them.
+        if (layer.Transform is { } transform)
+            foreach (var property in transform.Properties.Where(p => IsUsedTransform(layer, p)))
+                Walk(property, transform.MatchName, null);
         for (var i = 0; i < layer.Effects.Count; i++)
             Walk(layer.Effects[i], "ADBE Effect Parade", i + 1);
         Walk(layer.Text, "", null);

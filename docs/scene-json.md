@@ -16,7 +16,9 @@ A `null` element is an animated dimension: take it from that dimension's entry i
 
 `animated` and `expressions` list only properties After Effects uses. A 2D layer can keep Z Position, Orientation
 and X/Y Rotation, with their keys and expression, from when it was 3D; After Effects ignores them, so on a 2D
-layer they are not listed, and a separated position's z is its stored value or 0.
+layer they are not listed, and a separated position's z is its stored value or 0. A camera or light layer is
+always 3D. On a 2D layer the z of a three-component value (an unseparated Position, Anchor Point or Scale, static
+or in its keys) is still written as stored, and a renderer should ignore it.
 
 ## When the version changes
 
@@ -42,5 +44,7 @@ expression of a separated Position, and of X/Y/Z Position while Position is not 
 That release came before `schemaVersion`, so it is part of version 1.
 
 Since #31, a 2D layer's Z Position, Orientation and X/Y Rotation are no longer listed in `animated` or
-`expressions`. The version stays 2: version 2 already told renderers to ignore Z keys on a 2D layer, so a renderer
-that follows it does not change.
+`expressions`. The version stays 2: version 2 already told renderers to ignore Z keys on a 2D layer, and
+Orientation and X/Y Rotation do nothing on a 2D layer in After Effects, so a renderer that draws a 2D layer as
+After Effects does reads this output the same way. A tool that used these entries to see what a 2D layer kept
+from when it was 3D no longer finds them.
