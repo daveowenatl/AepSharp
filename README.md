@@ -61,7 +61,7 @@ project.Save("output.aep");   // written to a temporary file first, then moved i
 
 `SetValue` takes values in the units `Value` reports, which are the stored units: an effect's percent slider
 may store 0 to 255 (Drop Shadow's Opacity reads 127.5 at 50%), and an effect's point is a fraction of the layer
-size. It refuses animated properties, references, and a property After Effects ignores (`IsOverridden`): a
+size. It refuses animated properties, references, and a property After Effects ignores (`IsIgnored`): a
 Position whose dimensions are separated, which After Effects reads from X/Y/Z Position, or X/Y/Z Position while
 they are not, so its own value would have no effect.
 
@@ -79,7 +79,7 @@ An existing keyframe's value and time can be changed (`AepKeyframe.SetValue`, `S
 ease, interpolation and spatial tangents as stored, and a new time must lie strictly between the neighbouring
 keys' times, so keys keep their order. A roving key's time is set by After Effects and is refused, a path
 key (a mask's or shape's path) can be moved but has no numeric value, and the keys of a property After Effects
-ignores (`IsOverridden`) are refused.
+ignores (`IsIgnored`) are refused.
 
 `AepProperty.AddKeyframe` adds a key, and on a static property animates it, as switching on its stopwatch in
 After Effects does; an effect parameter at its default first gets its value record. A new key is linear in and
@@ -88,7 +88,7 @@ After Effects keys with hold only (the corpus has no such key to compare with). 
 removing the last makes the property static again with that key's value. The keys already read stay valid. The
 tests take every corpus property whose keys are stored as `AddKeyframe` writes them, remove all its keys and add
 them back, and get After Effects' file byte for byte but for the cached length of spatial segments, which After
-Effects fills in. Path keys, a property After Effects ignores (`IsOverridden`), and enabling or disabling time
+Effects fills in. Path keys, a property After Effects ignores (`IsIgnored`), and enabling or disabling time
 remapping are refused, and changing Source Text is not supported yet.
 
 ## Building

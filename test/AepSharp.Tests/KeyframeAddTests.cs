@@ -33,7 +33,7 @@ public class KeyframeAddTests
         new[] { property }.Concat(property.Properties.SelectMany(Flatten));
 
     private static AepProperty Named(AepProject project, string matchName, bool animated) =>
-        Valued(project).First(p => p.MatchName == matchName && p.IsAnimated == animated && !p.DimensionsSeparated);
+        Valued(project).First(p => p.MatchName == matchName && p.IsAnimated == animated && !p.IsIgnored);
 
     private static byte[] Tdb4(AepProperty p) => p.ValueList!.FindByType("tdb4")!.GetBytes();
 
@@ -72,7 +72,7 @@ public class KeyframeAddTests
     {
         var project = AepProject.Open(path);
         var candidates = Valued(project).Where(p => p.Keyframes.Count > 0 && p.MatchName != "ADBE Time Remapping"
-            && !p.DimensionsSeparated && p.Keyframes.All(k => !k.Roving && ShapedAsANewKey(p, k, RecordOf(k, p)))).ToList();
+            && !p.IsIgnored && p.Keyframes.All(k => !k.Roving && ShapedAsANewKey(p, k, RecordOf(k, p)))).ToList();
         foreach (var key in candidates.SelectMany(p => p.Keyframes).Where(k => k.HasSpatialRecord))
             key.Record!.GetBytes().AsSpan(key.RecordOffset + KeyframeDecoder.SpatialSegmentLengthOffset, 8).Clear();
         var expected = Saved(project);

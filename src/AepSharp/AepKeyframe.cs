@@ -130,11 +130,11 @@ public sealed class AepKeyframe
     /// colour key, the cached length of the segments into and out of the key, and of the next segment out past a
     /// neighbour whose spatial tangents are automatic, is cleared (written 0, which After
     /// Effects reads as not yet computed and fills in itself). A key of a property After Effects ignores
-    /// (<see cref="AepProperty.IsOverridden"/>) is refused, as the edit would have no effect.
+    /// (<see cref="AepProperty.IsIgnored"/>) is refused, as the edit would have no effect.
     /// </summary>
     /// <exception cref="InvalidOperationException">The key holds no numeric value this library can write (a path or
     /// marker key, or a record of a size it does not know), belongs to a layer or mask reference parameter or to a
-    /// property After Effects ignores (<see cref="AepProperty.IsOverridden"/>), or was not read from a
+    /// property After Effects ignores (<see cref="AepProperty.IsIgnored"/>), or was not read from a
     /// project.</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component
     /// is not a finite number.</exception>
@@ -145,7 +145,7 @@ public sealed class AepKeyframe
             throw new InvalidOperationException("This keyframe stores no numeric value this library can replace");
         if (Owner?.PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{Owner.MatchName}' is a reference, not a value");
-        Owner?.RefuseIfOverridden();
+        Owner?.RefuseIfIgnored();
         var spatial = HasSpatialRecord;
         if (spatial && Place() < 0)
             throw new InvalidOperationException("This keyframe is not among its property's keyframes");
@@ -174,14 +174,14 @@ public sealed class AepKeyframe
     /// </summary>
     /// <exception cref="InvalidOperationException">The key was not read from a project, its time scale is unknown, it
     /// is roving (After Effects times a roving key itself), or it belongs to a property After Effects ignores
-    /// (<see cref="AepProperty.IsOverridden"/>).</exception>
+    /// (<see cref="AepProperty.IsIgnored"/>).</exception>
     /// <exception cref="ArgumentOutOfRangeException">The time is not finite, does not fit the stored range, or does not
     /// lie strictly between the neighbouring keys' times.</exception>
     public void SetTime(double time)
     {
         if (Record is null || Owner is null)
             throw new InvalidOperationException("This keyframe was not read from a project");
-        Owner.RefuseIfOverridden();
+        Owner.RefuseIfIgnored();
         if (TimeBase == 0)
             throw new InvalidOperationException("This keyframe's time scale is unknown");
         if (Roving)

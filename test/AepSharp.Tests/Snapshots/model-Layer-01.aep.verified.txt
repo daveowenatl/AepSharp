@@ -61,7 +61,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -78,7 +78,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -91,7 +91,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -108,7 +108,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -125,7 +125,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -142,7 +142,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -150,7 +150,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -201,7 +201,7 @@
                     ExpressionEnabled: false,
                     Enabled: true,
                     DimensionsSeparated: false,
-                    IsOverridden: false
+                    IsIgnored: false
                   },
                   {
                     MatchName: ADBE Fill-0007,
@@ -218,7 +218,7 @@
                     ExpressionEnabled: false,
                     Enabled: true,
                     DimensionsSeparated: false,
-                    IsOverridden: false
+                    IsIgnored: false
                   },
                   {
                     MatchName: ADBE Fill-0002,
@@ -238,7 +238,7 @@
                     ExpressionEnabled: false,
                     Enabled: true,
                     DimensionsSeparated: false,
-                    IsOverridden: false
+                    IsIgnored: false
                   },
                   {
                     MatchName: ADBE Fill-0006,
@@ -255,7 +255,7 @@
                     ExpressionEnabled: false,
                     Enabled: true,
                     DimensionsSeparated: false,
-                    IsOverridden: false
+                    IsIgnored: false
                   },
                   {
                     MatchName: ADBE Fill-0003,
@@ -272,7 +272,7 @@
                     ExpressionEnabled: false,
                     Enabled: true,
                     DimensionsSeparated: false,
-                    IsOverridden: false
+                    IsIgnored: false
                   },
                   {
                     MatchName: ADBE Fill-0004,
@@ -289,7 +289,7 @@
                     ExpressionEnabled: false,
                     Enabled: true,
                     DimensionsSeparated: false,
-                    IsOverridden: false
+                    IsIgnored: false
                   },
                   {
                     MatchName: ADBE Fill-0005,
@@ -306,7 +306,7 @@
                     ExpressionEnabled: false,
                     Enabled: true,
                     DimensionsSeparated: false,
-                    IsOverridden: false
+                    IsIgnored: false
                   }
                 ],
                 IsAnimated: false,
@@ -314,7 +314,7 @@
                 ExpressionEnabled: false,
                 Enabled: true,
                 DimensionsSeparated: false,
-                IsOverridden: false
+                IsIgnored: false
               }
             ],
             OutPoint: 60.0,
@@ -336,7 +336,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 37,
             HasTrackMatte: false,
@@ -363,7 +363,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -380,7 +380,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -393,7 +393,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -410,7 +410,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -427,7 +427,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -444,7 +444,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -452,7 +452,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -499,7 +499,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 35,
             HasTrackMatte: false,
@@ -526,7 +526,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -543,7 +543,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -556,7 +556,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -573,7 +573,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -590,7 +590,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -607,7 +607,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -615,7 +615,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -662,7 +662,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 34,
             HasTrackMatte: false,
@@ -689,7 +689,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -706,7 +706,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -719,7 +719,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -736,7 +736,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -753,7 +753,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -770,7 +770,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -778,7 +778,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -825,7 +825,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 32,
             HasTrackMatte: false,
@@ -852,7 +852,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -869,7 +869,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -882,7 +882,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -899,7 +899,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -916,7 +916,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -933,7 +933,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -941,7 +941,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -988,7 +988,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 30,
             HasTrackMatte: false,
@@ -1015,7 +1015,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -1032,7 +1032,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -1045,7 +1045,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -1062,7 +1062,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -1079,7 +1079,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -1096,7 +1096,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -1104,7 +1104,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -1151,7 +1151,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 29,
             HasTrackMatte: false,
@@ -1178,7 +1178,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -1195,7 +1195,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Rotate Z,
@@ -1212,7 +1212,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -1229,7 +1229,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -1237,7 +1237,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -1285,7 +1285,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 28,
             HasTrackMatte: false,
@@ -1312,7 +1312,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -1329,7 +1329,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -1342,7 +1342,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -1359,7 +1359,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -1376,7 +1376,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -1393,7 +1393,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -1401,7 +1401,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -1448,7 +1448,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 27,
             HasTrackMatte: false,
@@ -1475,7 +1475,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -1492,7 +1492,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -1505,7 +1505,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -1522,7 +1522,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -1539,7 +1539,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -1556,7 +1556,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -1564,7 +1564,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -1612,7 +1612,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 26,
             HasTrackMatte: false,
@@ -1639,7 +1639,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -1656,7 +1656,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -1669,7 +1669,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -1686,7 +1686,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -1703,7 +1703,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -1720,7 +1720,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -1728,7 +1728,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -1775,7 +1775,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 25,
             HasTrackMatte: false,
@@ -1802,7 +1802,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -1819,7 +1819,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -1832,7 +1832,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -1849,7 +1849,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -1866,7 +1866,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -1883,7 +1883,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -1891,7 +1891,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -1937,7 +1937,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 22,
             HasTrackMatte: false,
@@ -1964,7 +1964,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -1981,7 +1981,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -1994,7 +1994,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -2011,7 +2011,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -2028,7 +2028,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -2045,7 +2045,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -2053,7 +2053,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -2100,7 +2100,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 21,
             HasTrackMatte: false,
@@ -2127,7 +2127,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -2144,7 +2144,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -2157,7 +2157,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -2174,7 +2174,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -2191,7 +2191,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -2208,7 +2208,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -2216,7 +2216,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -2263,7 +2263,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 20,
             HasTrackMatte: false,
@@ -2290,7 +2290,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -2307,7 +2307,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -2320,7 +2320,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -2337,7 +2337,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -2354,7 +2354,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -2371,7 +2371,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -2379,7 +2379,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -2426,7 +2426,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 18,
             HasTrackMatte: false,
@@ -2453,7 +2453,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -2470,7 +2470,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -2483,7 +2483,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -2500,7 +2500,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -2517,7 +2517,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -2534,7 +2534,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -2542,7 +2542,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -2590,7 +2590,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 17,
             HasTrackMatte: false,
@@ -2617,7 +2617,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -2634,7 +2634,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -2647,7 +2647,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -2664,7 +2664,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -2681,7 +2681,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -2698,7 +2698,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -2706,7 +2706,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {
@@ -2753,7 +2753,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             Id: 24,
             HasTrackMatte: false,
@@ -2780,7 +2780,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Position_1,
@@ -2797,7 +2797,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: true
+                  IsIgnored: true
                 },
                 {
                   MatchName: ADBE Orientation,
@@ -2810,7 +2810,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate X,
@@ -2827,7 +2827,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Rotate Y,
@@ -2844,7 +2844,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 },
                 {
                   MatchName: ADBE Envir Appear in Reflect,
@@ -2861,7 +2861,7 @@
                   ExpressionEnabled: false,
                   Enabled: true,
                   DimensionsSeparated: false,
-                  IsOverridden: false
+                  IsIgnored: false
                 }
               ],
               IsAnimated: false,
@@ -2869,7 +2869,7 @@
               ExpressionEnabled: false,
               Enabled: true,
               DimensionsSeparated: false,
-              IsOverridden: false
+              IsIgnored: false
             },
             PositionDimensionsSeparated: false,
             SeparatedPosition: {

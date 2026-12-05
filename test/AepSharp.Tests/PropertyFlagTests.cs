@@ -202,14 +202,14 @@ public class PropertyFlagTests
     [InlineData(new byte[] { 0, 0, 8, 3 }, false)]
     [InlineData(new byte[] { 0, 0, 0, 1 }, true)]
     [InlineData(null, true)]
-    public void XAndYPositionAreUsedOnlyWhilePositionIsSeparated(byte[]? positionFlags, bool followersOverridden)
+    public void XAndYPositionAreUsedOnlyWhilePositionIsSeparated(byte[]? positionFlags, bool followersIgnored)
     {
         var transform = Transform(positionFlags);
 
         Assert.All(transform.Properties.Where(p => p.MatchName.StartsWith("ADBE Position_")),
-            follower => Assert.Equal(followersOverridden, follower.IsOverridden));
+            follower => Assert.Equal(followersIgnored, follower.IsIgnored));
         if (transform.Properties.FirstOrDefault(p => p.MatchName == "ADBE Position") is { } position)
-            Assert.Equal(!followersOverridden, position.IsOverridden);
+            Assert.Equal(!followersIgnored, position.IsIgnored);
     }
 
     // An edit to the X Position of a layer whose Position is not separated would save and change nothing.
@@ -222,11 +222,58 @@ public class PropertyFlagTests
         var stored = x.ValueList!.FindByType("cdat")!.GetBytes().ToArray();
 
         var refused = Assert.Throws<InvalidOperationException>(() => x.SetValue(5));
-        Assert.Throws<InvalidOperationException>(() => x.AddKeyframe(0, 5));
+        var keyRefused = Assert.Throws<InvalidOperationException>(() => x.AddKeyframe(0, 5));
 
         Assert.Contains("not separated", refused.Message);
+        Assert.Contains("not separated", keyRefused.Message);
         Assert.Equal(stored, x.ValueList.FindByType("cdat")!.GetBytes());
         Assert.Same(x.ValueList.FindByType("cdat"), x.ValueList.Blocks[^1]);
+    }
+
+    // The keys of an X Position After Effects ignores: their values and times are not edited, nor are they removed.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnUnusedXPositionsKeysAreNotEdited(bool unused)
+    {
+        var size = KeyframeList.RecordSize(KeyRecordLayout.Plain, 1);
+        var ldat = new RifxBlock { Type = "ldat", Data = new byte[2 * size], Size = (uint)(2 * size) };
+        var keys = Enumerable.Range(0, 2).Select(i =>
+        {
+            var key = AepKeyframe.Create(i, [0]);
+            key.Locate(ldat, i * size);
+            key.Layout = KeyRecordLayout.Plain;
+            return key;
+        }).ToList();
+        var x = new AepProperty
+        {
+            MatchName = "ADBE Position_0",
+            UnusedFollower = unused,
+            Dimensions = 1,
+            ValueList = new RifxList { Identifier = "tdbs" },
+            Keyframes = keys,
+            KeyframeCount = 2,
+        };
+        var stored = ldat.GetBytes().ToArray();
+
+        void SetValue() => keys[0].SetValue(5);
+        void SetTime() => keys[1].SetTime(0.5);
+
+        if (unused)
+        {
+            Assert.Contains("not separated", Assert.Throws<InvalidOperationException>(SetValue).Message);
+            Assert.Contains("not separated", Assert.Throws<InvalidOperationException>(SetTime).Message);
+            Assert.Contains("not separated", Assert.Throws<InvalidOperationException>(() => x.RemoveKeyframe(keys[0])).Message);
+            Assert.Equal(stored, ldat.GetBytes());
+            Assert.Equal(2, x.Keyframes.Count);
+        }
+        else
+        {
+            SetValue();
+            SetTime();
+            Assert.Equal([5], keys[0].Value);
+            Assert.Equal(0.5, keys[1].Time);
+        }
     }
 
     [Fact]
@@ -242,5 +289,5 @@ public class PropertyFlagTests
     // Only a layer's Transform group holds X/Y/Z Position.
     [Fact]
     public void AnotherGroupsPropertiesAreNotTakenForXAndYPosition() =>
-        Assert.All(Transform(null, "ADBE Effect Parade").Properties, p => Assert.False(p.IsOverridden));
+        Assert.All(Transform(null, "ADBE Effect Parade").Properties, p => Assert.False(p.IsIgnored));
 }

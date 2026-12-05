@@ -48,7 +48,7 @@ public class KeyframeEditTests
         {
             var original = File.ReadAllBytes(path);
             var project = AepProject.FromStream(new MemoryStream(original));
-            foreach (var key in Keyed(project).Where(p => !p.DimensionsSeparated).SelectMany(p => p.Keyframes).Where(k => k.Record is not null))
+            foreach (var key in Keyed(project).Where(p => !p.IsIgnored).SelectMany(p => p.Keyframes).Where(k => k.Record is not null))
             {
                 if (key.Value is { } value)
                     key.SetValue(value.ToArray());

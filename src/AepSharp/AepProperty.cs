@@ -91,7 +91,7 @@ public class AepProperty
     /// <see cref="AepKeyframe.SetValue"/> and <see cref="AepKeyframe.SetTime"/> refuse such a property, as an edit
     /// to it would save and change nothing.
     /// </summary>
-    public bool IsOverridden => DimensionsSeparated || UnusedFollower;
+    public bool IsIgnored => DimensionsSeparated || UnusedFollower;
 
     /// <summary>True for X/Y/Z Position of a Transform group whose Position is not separated.</summary>
     internal bool UnusedFollower { get; set; }
@@ -152,18 +152,18 @@ public class AepProperty
     /// default has no stored value; setting a slider, angle, checkbox, popup, colour or 2D point adds the value
     /// record After Effects writes once it is changed (other kinds of parameter at their default are refused). The stored value is what After Effects shows when nothing overrides
     /// it: an enabled <see cref="Expression"/> still decides the rendered value. A property After Effects ignores
-    /// (<see cref="IsOverridden"/>: a separated Position, or X/Y/Z Position while Position is not separated) is
+    /// (<see cref="IsIgnored"/>: a separated Position, or X/Y/Z Position while Position is not separated) is
     /// refused, as its own value would have no effect. A property exposed in the Essential Graphics panel also has
     /// the panel's own stored value (<see cref="AepEssentialProperty"/>), which this does not change.
     /// </summary>
     /// <exception cref="InvalidOperationException">The property has no stored static value to replace, or After
-    /// Effects ignores it (<see cref="IsOverridden"/>).</exception>
+    /// Effects ignores it (<see cref="IsIgnored"/>).</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component is
     /// not a finite number.</exception>
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        RefuseIfOverridden();
+        RefuseIfIgnored();
         ValueEncoding.CheckFinite(value, $"'{MatchName}'");
         if (KeyframeCount > 0 || Keyframes.Count > 0)
             throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
@@ -252,7 +252,7 @@ public class AepProperty
     /// </summary>
     /// <returns>The new key, among <see cref="Keyframes"/> in time order.</returns>
     /// <exception cref="InvalidOperationException">The property holds no value this library can key: a group, a path,
-    /// a text document, a layer or mask reference, a property After Effects ignores (<see cref="IsOverridden"/>: a
+    /// a text document, a layer or mask reference, a property After Effects ignores (<see cref="IsIgnored"/>: a
     /// separated Position, or X/Y/Z Position while Position is not separated), a static Time Remapping (enabling the remap is not supported), keys of a record this library
     /// does not know or holding more than its decoded keys, a property already holding 65,535 keys (the most a key
     /// list holds), or a parameter at its default of a kind that cannot be set yet.</exception>
@@ -372,9 +372,9 @@ public class AepProperty
         keyframe.Detach();
     }
 
-    // A property After Effects ignores (IsOverridden): an edit to its value or keys would save without error and
+    // A property After Effects ignores (IsIgnored): an edit to its value or keys would save without error and
     // change nothing.
-    internal void RefuseIfOverridden()
+    internal void RefuseIfIgnored()
     {
         if (DimensionsSeparated)
             throw new InvalidOperationException($"'{MatchName}' has its dimensions separated: X/Y/Z Position hold its values");
@@ -387,7 +387,7 @@ public class AepProperty
     {
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
             throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
-        RefuseIfOverridden();
+        RefuseIfIgnored();
         if (Path is not null || Keyframes.Any(k => k.Path is not null))
             throw new InvalidOperationException($"'{MatchName}' is a path; its keys cannot be added or removed yet");
     }
