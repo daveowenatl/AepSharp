@@ -99,9 +99,11 @@ settings: a new paragraph takes the settings of the old paragraph in its place, 
 document is rewritten through a tree that keeps every value as its stored bytes, so the rest of it is written as
 After Effects wrote it (every text document of the corpus writes back byte for byte). Manual kerning, which
 belongs to the old characters, is removed, and the line layout After Effects caches is cleared for it to lay the
-text out again, as EffectCraft's exporter does. A text with more than one style, animated Source Text (a key
-list, or more than one text document on the layer), a control character other than a line break (a tab
-included), and half of a surrogate pair are refused. An enabled Source Text expression still
+text out again, as EffectCraft's exporter does. A text with several styles keeps them: the unchanged start and
+end keep their styles, the changed middle takes the styles of the characters it replaces, and inserted text the
+style beside it, so `$250/mo` set to `$1,299/mo` keeps a superscript `$`. Animated Source Text (a key list, or
+more than one text document on the layer), a control character other than a line break (a tab included), and
+half of a surrogate pair are refused. An enabled Source Text expression still
 decides what renders, and the Essential Graphics panel keeps its own stored value. A file written this way has
 been checked by reading it back, not yet by opening it in After Effects.
 
