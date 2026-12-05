@@ -10,6 +10,7 @@ using Spectre.Console.Cli;
 //   aepdump rifx <file.aep>       raw RIFX chunk tree with offsets/sizes
 //   aepdump scene <file.aep>      compositions, layers, timing, transforms, keyframes, effects and text as JSON
 //                  [--bake]         plus per-frame values of animated transform and effect properties
+//                                   (format and versions: docs/scene-json.md)
 
 var app = new CommandApp<TreeCommand>();
 app.Configure(config =>
@@ -215,12 +216,21 @@ internal sealed class SceneSettings : CommandSettings
 /// Emits a renderer-oriented JSON view of the project: every composition with its
 /// layers' timing (composition time), compositing (blend mode, track matte, stretch),
 /// static transform values, animated properties, effect parameters, source item and
-/// text layout and runs; plus footage with source paths. Transform values absent from the output
-/// are at their After Effects defaults. A separated position is one [x, y, z] with null for an
-/// animated dimension, whose keys are in the layer's animated list.
+/// text layout and runs; plus footage with source paths. A transform value absent from the output
+/// is at its After Effects default only when the layer's animated and expressions lists do not
+/// name it: an animated property is left out of transform. A separated position is one [x, y, z]
+/// with null for an animated dimension, whose keys are in the layer's animated list. The format
+/// and its versions are described in docs/scene-json.md.
 /// </summary>
 internal sealed class SceneCommand : Command<SceneSettings>
 {
+    /// <summary>
+    /// The scene format's version, written first as <c>schemaVersion</c>. It goes up when a renderer has to
+    /// change to read the output: a field changes type or meaning, or is removed. A new optional field does not
+    /// change it. The versions are listed in docs/scene-json.md.
+    /// </summary>
+    internal const int SchemaVersion = 2;
+
     private static readonly System.Text.Json.JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -270,7 +280,8 @@ internal sealed class SceneCommand : Command<SceneSettings>
             .Select(f => new { f.Id, f.Name, f.Width, f.Height, Type = f.FootageType.ToString(), Duration = f.DurationSeconds, f.SourcePath, f.SolidColor })
             .ToList();
 
-        return System.Text.Json.JsonSerializer.Serialize(new { File = fileName, Compositions = compositions, Footage = footage }, JsonOptions);
+        return System.Text.Json.JsonSerializer.Serialize(
+            new { SchemaVersion, File = fileName, Compositions = compositions, Footage = footage }, JsonOptions);
     }
 
     private static object Layer(AepProject project, AepItem composition, AepLayer layer, bool bake)
