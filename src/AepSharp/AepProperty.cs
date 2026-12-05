@@ -572,7 +572,10 @@ public class AepProperty
         // Source Text: a btds list wraps the text document's tdbs (metadata and any
         // expression) alongside the btdk EngineData.
         if (propHead.Identifier == "btds" && propHead.SublistFind("tdbs") is { } documentTdbs)
+        {
             DecodeValueMetadata(prop, documentTdbs);
+            prop.KeyframeCount = DecodeKeyframeCount(documentTdbs);
+        }
 
         // A path (mask shape, shape layer Path): an om-s list wraps the property's tdbs
         // (metadata, keyframe count and any expression) beside an omks list holding one

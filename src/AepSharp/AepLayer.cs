@@ -354,6 +354,10 @@ public class AepLayer
     /// only outside one.</summary>
     internal RifxList? TextDocumentList { get; set; }
 
+    /// <summary>Why <see cref="SetSourceText"/> refuses the layer's document although it has one: the layer holds
+    /// more than one, or its Source Text keeps a key list (keyed Source Text, of which no sample exists).</summary>
+    internal string? TextDocumentRefusal { get; set; }
+
     /// <summary>
     /// Replaces the text layer's characters, to be written by <see cref="AepProject.Save(Stream)"/>, and keeps
     /// its font, size, colours and paragraph settings. A line break (<c>\r\n</c>, <c>\n</c> or <c>\r</c>) is
@@ -366,17 +370,20 @@ public class AepLayer
     /// (<see cref="AepEssentialProperty"/>). The layer's name is not changed.
     /// </summary>
     /// <exception cref="ArgumentException">The text holds a control character other than a line break (a tab
-    /// included: no document stores one to compare with).</exception>
+    /// included: no document stores one to compare with), or half of a surrogate pair.</exception>
     /// <exception cref="InvalidOperationException">The layer holds no text document this library can rewrite,
-    /// Source Text is animated (it has keyframes), or the text has more than one style.</exception>
+    /// Source Text is animated (it keeps a key list, or the layer holds more than one text document), or the
+    /// text has more than one style.</exception>
     public void SetSourceText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (TextDocumentList is not { RawPayload: { } payload } list)
             throw new InvalidOperationException($"'{Name}' holds no text document this library can rewrite");
-        if (Text?.Properties.FirstOrDefault(p => p.MatchName == "ADBE Text Document") is { } sourceText
+        if (TextDocumentRefusal is not null
+            || Text?.Properties.FirstOrDefault(p => p.MatchName == "ADBE Text Document") is { } sourceText
             && (sourceText.KeyframeCount > 0 || sourceText.Keyframes.Count > 0))
-            throw new InvalidOperationException($"'{Name}' has Source Text keyframes; setting animated Source Text is not supported");
+            throw new InvalidOperationException(
+                $"'{Name}' has Source Text keyframes ({TextDocumentRefusal ?? "keys are read"}); setting animated Source Text is not supported");
         var rewritten = TextDocumentEdit.ReplaceText(payload, text);
         list.RawPayload = rewritten;
         ApplyTextDocument(this, rewritten);
@@ -649,7 +656,13 @@ public class AepLayer
     /// </summary>
     private static void PopulateTextContent(AepLayer layer, RifxList layerHead)
     {
-        layer.TextDocumentList = FindBtdkList(layerHead);
+        var documents = new List<(RifxList Owner, RifxList Document)>();
+        FindBtdkLists(layerHead, documents);
+        layer.TextDocumentList = documents.Count > 0 ? documents[0].Document : null;
+        if (documents.Count > 1)
+            layer.TextDocumentRefusal = $"the layer holds {documents.Count} text documents";
+        else if (documents.Count == 1 && documents[0].Owner.SublistFind("tdbs")?.SublistFind("list") is not null)
+            layer.TextDocumentRefusal = "its Source Text holds a key list";
         var bytes = layer.TextDocumentList?.RawPayload ?? FindAnomalousEngineData(layerHead);
         if (bytes is not null)
             ApplyTextDocument(layer, bytes);
@@ -711,20 +724,17 @@ public class AepLayer
     /// opaquely — a stable format anchor. Fallback (read only, never rewritten): an anomalous (ANON) block
     /// carrying the EngineData string signature, for variants where the blob sits outside a btdk list.
     /// </summary>
-    private static RifxList? FindBtdkList(RifxList list)
+    private static void FindBtdkLists(RifxList list, List<(RifxList Owner, RifxList Document)> found)
     {
-        if (list.Identifier == "btdk" && list.RawPayload is not null)
-            return list;
         foreach (var block in list.Blocks)
         {
-            if (block.Data is RifxList sub)
-            {
-                var found = FindBtdkList(sub);
-                if (found != null)
-                    return found;
-            }
+            if (block.Data is not RifxList sub)
+                continue;
+            if (sub.Identifier == "btdk" && sub.RawPayload is not null)
+                found.Add((list, sub));
+            else
+                FindBtdkLists(sub, found);
         }
-        return null;
     }
 
     private static byte[]? FindAnomalousEngineData(RifxList list)

@@ -1,5 +1,6 @@
 using System.Text;
 using AepSharp.EngineModel;
+using AepSharp.Rifx;
 
 namespace AepSharp.Tests;
 
@@ -28,6 +29,35 @@ public class SourceTextEditTests
                 " /5 << /0 [ << /0 /left /1 2 >> << /0 /right /1 3 >> << /0 /right /1 2 >> ] >> /6 << /0 [ << /0 /s /1 7 >> ] >> >> /1 << /2 [ ] >> >> ] >>"))
             .ToArray();
         Assert.Equal(Encoding.Latin1.GetString(expected), Encoding.Latin1.GetString(written));
+    }
+
+    // The same document with one layout run per paragraph beside the composed layout, as 327 surveyed documents keep.
+    private static byte[] DocumentWithLineRuns(string lineRuns) =>
+        Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(Document("A\rB\r", 4)).Replace("/1 << /2 [ 1 2 ]", $"/1 << /1 << /0 [{lineRuns} ] >> /2 [ 1 2 ]"));
+
+    [Fact]
+    public void LayoutRunsPerParagraphAreRebuiltAsTheParagraphsAre()
+    {
+        var written = EngineTree.Parse(TextDocumentEdit.ReplaceText(
+            DocumentWithLineRuns(" << /0 << /1 1 >> /1 2 >> << /0 << /1 7 >> /1 2 >>"), "X\nYY\nZ"))!;
+
+        Assert.Equal(" << /0 [ << /0 << /1 1 >> /1 2 >> << /0 << /1 7 >> /1 3 >> << /0 << /1 7 >> /1 2 >> ] >>",
+            Encoding.Latin1.GetString(EngineTree.Write(new RawDict { Entries = { new("k", written.At("1/1[0]/1/1")!) } }))[3..]);
+    }
+
+    [Theory]
+    [InlineData(" << /0 << /1 1 >> /1 4 >>")]
+    [InlineData("")]
+    [InlineData(" << /0 << /1 1 >> /1 2 >> << /0 << /1 1 >> /1 x >>")]
+    public void LayoutRunsThatDoNotMatchTheParagraphsAreRefused(string lineRuns) =>
+        Assert.Throws<InvalidOperationException>(() => TextDocumentEdit.ReplaceText(DocumentWithLineRuns(lineRuns), "X"));
+
+    // Built here: xUnit would serialise a lone surrogate in InlineData as U+FFFD.
+    [Fact]
+    public void HalfASurrogatePairIsRefused()
+    {
+        foreach (var text in new[] { "a" + (char)0xD800 + "b", "a" + (char)0xDC00, "end" + (char)0xD83D, (char)0xDE00 + "x" })
+            Assert.Throws<ArgumentException>(() => TextDocumentEdit.ReplaceText(Document("A\rB\r", 4), text));
     }
 
     [Theory]
@@ -68,6 +98,7 @@ public class SourceTextEditTests
     [InlineData(" /1 << /1 [ << /0 << /0 (\u00FE\u00FF\u0000A) /5 << /0 [ << /1 x >> ] >> /6 << /0 [ << /1 1 >> ] >> >> /1 << /2 [ ] >> >> ] >>")]
     [InlineData(" /1 << /1 [ << /0 << /0 (\u00FE\u00FF\u0000A) /5 << /0 [ << /1 1 >> ] >> /6 << /0 [ << /1 1 >> ] >> >> /1 << /2 [ ] >> >> << >> ] >>")]
     [InlineData(" /1 << /1 [ << /0")]
+    [InlineData(" /1 << /1 [ << /0 << /0 (\u00FE\u00FF\u0000A) /5 << /0 [ << /1 1 >> ] >> /6 << /0 [ ] >> >> /1 << /2 [ ] >> >> ] >>")]
     public void ADocumentOfAnotherShapeIsRefused(string document) =>
         Assert.Throws<InvalidOperationException>(() => TextDocumentEdit.ReplaceText(Encoding.Latin1.GetBytes(document), "X"));
 
@@ -89,6 +120,7 @@ public class SourceTextEditTests
         var project = AepProject.Open(path);
         var layer = TextLayer(project);
         var original = layer.TextDocumentList!.RawPayload!;
+        var style = Style(layer.TextRuns.Single());
 
         layer.SetSourceText("New copy\nSecond line");
 
@@ -96,7 +128,7 @@ public class SourceTextEditTests
         var saved = Saved(project);
         var reopened = TextLayer(AepProject.FromStream(new MemoryStream(saved)));
         Assert.Equal("New copy\rSecond line", reopened.SourceText);
-        Assert.Equal(layer.TextRuns.Select(r => (r.Text, r.FontName, r.FontSize)), reopened.TextRuns.Select(r => (r.Text, r.FontName, r.FontSize)));
+        Assert.Equal(style, Style(reopened.TextRuns.Single()));
         Assert.Equal(layer.Name, reopened.Name);
 
         // With the old document back in place, the project writes exactly the original file.
@@ -104,18 +136,44 @@ public class SourceTextEditTests
         Assert.Equal(File.ReadAllBytes(path), Saved(project));
     }
 
-    [Fact]
-    public void AnAnimatedSourceTextIsNotSet()
+    private static (string? Font, double? Size, string? Fill, string? Stroke, double? Tracking, double? Leading) Style(AepTextRun run) =>
+        (run.FontName, run.FontSize, run.FillColor is null ? null : string.Join(",", run.FillColor),
+            run.StrokeColor is null ? null : string.Join(",", run.StrokeColor), run.Tracking, run.Leading);
+
+    // Property-01 with its Source Text changed as a keyed one would be: a key list (lhd3 count 2) in the btds tdbs,
+    // or a second text document beside the first. No sample of keyed Source Text exists, so each is refused.
+    [Theory]
+    [InlineData("key list")]
+    [InlineData("second document")]
+    public void AnAnimatedSourceTextIsNotSet(string change)
     {
-        var layer = TextLayer(AepProject.Open(Path.Combine("data", "Property-01.aep")));
+        var root = RifxReader.FromStream(File.OpenRead(Path.Combine("data", "Property-01.aep")));
+        var btds = Lists(root).First(l => l.Identifier == "btds");
+        if (change == "key list")
+        {
+            var header = new byte[48];
+            header[11] = 2;
+            var list = new RifxList { Identifier = "list", Blocks = { new RifxBlock { Type = "lhd3", Data = header } } };
+            btds.SublistFind("tdbs")!.Blocks.Add(new RifxBlock { Type = "LIST", Data = list });
+        }
+        else
+        {
+            var document = btds.SublistFind("btdk")!;
+            btds.Blocks.Add(new RifxBlock { Type = "LIST", Data = new RifxList { Identifier = "btdk", RawPayload = document.RawPayload } });
+        }
+        var layer = TextLayer(AepProject.FromStream(new MemoryStream(RifxWriter.ToBytes(root))));
         var original = layer.TextDocumentList!.RawPayload;
-        layer.Text!.Properties.Single(p => p.MatchName == "ADBE Text Document").KeyframeCount = 2;
 
         var refused = Assert.Throws<InvalidOperationException>(() => layer.SetSourceText("X"));
 
         Assert.Contains("keyframes", refused.Message);
         Assert.Same(original, layer.TextDocumentList.RawPayload);
+        if (change == "key list")
+            Assert.Equal(2, layer.Text!.Properties.Single(p => p.MatchName == "ADBE Text Document").KeyframeCount);
     }
+
+    private static IEnumerable<RifxList> Lists(RifxList list) =>
+        list.Blocks.Select(b => b.Data).OfType<RifxList>().SelectMany(l => Lists(l).Prepend(l));
 
     [Fact]
     public void ALayerWithoutTextIsNotSet()
@@ -126,18 +184,26 @@ public class SourceTextEditTests
         Assert.Throws<InvalidOperationException>(() => layer.SetSourceText("X"));
     }
 
-    // Every single-style text layer of the corpus: the new text is saved and read back, and every other byte of the
-    // project stays as After Effects wrote it.
+    // Every single-style text layer of the corpus: the new text is saved and read back with the style it had, and
+    // every other byte of a binary project stays as After Effects wrote it.
     [SkippableFact]
     public void EveryCorpusTextLayerTakesNewText()
     {
         var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
         Skip.If(string.IsNullOrEmpty(folder) || !File.Exists(Path.Combine(folder, "text.aep")), "AEPSHARP_CORPUS not set");
-        var path = Path.Combine(folder, "text.aep");
+
+        var set = Directory.GetFiles(folder, "*.aep").Concat(Directory.GetFiles(folder, "*.aepx")).Sum(SetsEveryTextLayer);
+
+        Assert.True(set > 70, $"{set} layers set");
+    }
+
+    private static int SetsEveryTextLayer(string path)
+    {
         var project = AepProject.Open(path);
         var layers = project.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers)
             .Where(l => l.TextDocumentList is not null).ToList();
         var originals = layers.ToDictionary(l => l, l => l.TextDocumentList!.RawPayload!);
+        var styles = new Dictionary<string, (string?, double?, string?, string?, double?, double?)>();
         var set = 0;
 
         foreach (var layer in layers)
@@ -147,16 +213,23 @@ public class SourceTextEditTests
                 Assert.Throws<InvalidOperationException>(() => layer.SetSourceText("X"));
                 continue;
             }
+            var style = layer.TextRuns.Count == 1 ? Style(layer.TextRuns[0]) : default;
             layer.SetSourceText($"Layer {set}\nline two");
+            if (layer.TextRuns.Count == 1)
+                styles[layer.SourceText!] = style;
             set++;
         }
 
-        Assert.True(set > 0);
         var reopened = AepProject.FromStream(new MemoryStream(Saved(project))).Items.Values.Where(i => i.ItemType == ItemType.Composition)
-            .SelectMany(c => c.CompositionLayers).Where(l => l.SourceText is not null).ToList();
-        Assert.Equal(layers.Count(l => l.TextRuns.Count <= 1 && l.SourceText!.StartsWith("Layer ")), reopened.Count(l => l.SourceText!.StartsWith("Layer ")));
-        foreach (var (layer, original) in originals)
-            layer.TextDocumentList!.RawPayload = original;
-        Assert.Equal(File.ReadAllBytes(path), Saved(project));
+            .SelectMany(c => c.CompositionLayers).Where(l => l.SourceText?.StartsWith("Layer ") == true).ToList();
+        Assert.Equal(set, reopened.Count);
+        Assert.All(reopened.Where(l => styles.ContainsKey(l.SourceText!)), l => Assert.Equal(styles[l.SourceText!], Style(l.TextRuns.Single())));
+        if (path.EndsWith(".aep", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var (layer, original) in originals)
+                layer.TextDocumentList!.RawPayload = original;
+            Assert.Equal(File.ReadAllBytes(path), Saved(project));
+        }
+        return set;
     }
 }

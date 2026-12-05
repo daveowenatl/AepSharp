@@ -51,8 +51,14 @@ UTF-16BE + `)` with `\` escapes. EffectCraft (`crates/aep/src/export/text.rs`, `
    - **Style runs:** the first version keeps the style runs only when the text has a single style run.
      That run's length becomes the new length. A multi-style text is refused, since there is no clear
      mapping of styles onto new characters.
-   - **Manual kerning:** drop `RUN/8` (EffectCraft never writes it). After Effects then uses the
-     automatic kerning `/11` already stored. The kerning was tied to the old characters anyway.
+   - **Manual kerning:** drop `RUN/8` (EffectCraft never writes it). The kerning was tied to the old
+     characters anyway. After Effects switches automatic kerning (style `/11`) to 0, none, when manual
+     kerning is applied (EffectCraft 554), and the edit leaves `/11` as stored, so such a text is set
+     with no kerning rather than with Metrics. `RUN/7` (the last manual amount) is kept; it also appears
+     in documents without manual kerning.
+   - **Per-paragraph layout runs:** 327 documents keep `/1/1[0]/1/1/0`, one run per paragraph whose
+     lengths always equal the paragraph runs'. They are rebuilt the same way; a document where they do
+     not match is refused.
    - **Composed layout:** set `/1/1[0]/1/2` to `[ ]`, as EffectCraft does.
    - Replace `RawPayload`, then refresh `SourceText`, `TextRuns` and friends from the new bytes.
 3. **Refusals** (`InvalidOperationException`, nothing written):
