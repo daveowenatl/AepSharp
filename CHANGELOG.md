@@ -48,8 +48,8 @@ Values read from the same file can differ, because these readings were corrected
 | 0.17.0 | `AepProperty.IsIgnored` on a 2D layer's Z Position, Orientation, X and Y Rotation | false | true: After Effects ignores them (a camera or light is always 3D) |
 | 0.18.0 | `AepLayer.SourceText` | trailing spaces, tabs and line breaks trimmed | only the closing paragraph end dropped: trailing spaces and an empty last paragraph are kept |
 
-**`FromStream` reads its stream to the end** (0.8.1). Bytes after the project are kept, so that `Save` writes them
-back, and more than 16 MiB of them is refused with `InvalidDataException` (0.9.0). Pass a stream that ends where the
+**`FromStream` reads its stream to the end** (0.8.1). Bytes after the project are kept, for saving (not yet public),
+and more than 16 MiB of them is refused with `InvalidDataException` (0.9.0). Pass a stream that ends where the
 project does: a stream that stays open, such as a socket, blocks, and anything after an embedded project is consumed.
 
 Files that failed to open, or opened with wrong values, now open correctly: see 0.7.1 and 0.14.2. A malformed file
@@ -184,6 +184,8 @@ size of the project: a large file still makes a large model.
   colours, 2D points), where before it threw.
 
 ## [0.10.0] - 2026-12-04
+
+The editing and saving API that 0.10.0 to 0.19.0 add is `internal` until it is complete (see Unreleased).
 
 ### Added
 

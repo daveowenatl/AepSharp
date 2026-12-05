@@ -1,0 +1,26 @@
+using System.Reflection;
+
+namespace AepSharp.Tests;
+
+public class PublicApiTests
+{
+    // The editing and saving API stays internal until it is complete; it will be made public in a preview release,
+    // when this test is removed. The tests reach it through InternalsVisibleTo, so they pass either way: this one
+    // fails if a method becomes public before then.
+    [Theory]
+    [InlineData(typeof(AepProject), nameof(AepProject.Save))]
+    [InlineData(typeof(AepItem), nameof(AepItem.Rename))]
+    [InlineData(typeof(AepLayer), nameof(AepLayer.Rename))]
+    [InlineData(typeof(AepLayer), nameof(AepLayer.SetSourceText))]
+    [InlineData(typeof(AepProperty), nameof(AepProperty.SetValue))]
+    [InlineData(typeof(AepProperty), nameof(AepProperty.AddKeyframe))]
+    [InlineData(typeof(AepProperty), nameof(AepProperty.RemoveKeyframe))]
+    [InlineData(typeof(AepKeyframe), nameof(AepKeyframe.SetValue))]
+    [InlineData(typeof(AepKeyframe), nameof(AepKeyframe.SetTime))]
+    [InlineData(typeof(AepMarker), nameof(AepMarker.SetComment))]
+    public void TheEditingApiIsNotPublicYet(Type type, string method)
+    {
+        Assert.DoesNotContain(type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static),
+            m => m.Name == method);
+    }
+}

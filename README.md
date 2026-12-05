@@ -63,7 +63,7 @@ interpolation. py-aep ported its interpolation from [lottie-web](https://github.
 Corrections to keyframe labels, stretched-layer key times, colour keyframes, mask and shape path
 order, the effect switch and conformed footage come from the format notes of
 [EffectCraft](https://github.com/storytold/effectcraft) (MIT OR Apache-2.0), and the tests check
-them against its corpus. So do the text document's paths and the way its text is rewritten.
+them against its corpus. So do the text document's paths.
 
 ## License
 
