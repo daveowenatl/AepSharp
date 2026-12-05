@@ -4,8 +4,8 @@ using System.Text.Json;
 namespace AepSharp.Rifx;
 
 /// <summary>
-/// Renders a parsed RIFX tree as human-readable text or stable JSON. This is the
-/// inspection surface behind the <c>aepdump</c> tool: it exposes every chunk's
+/// Renders a parsed RIFX tree as human-readable text or stable JSON, for the snapshot tests and for inspecting a
+/// file while investigating its format: it exposes every chunk's
 /// absolute offset, FourCC, declared size, the bytes actually consumed, and flags
 /// anomalies (truncated / size-overflowing chunks captured as ANON). It is the lens
 /// for verifying parity against real templates and for reverse-engineering new chunks.
