@@ -111,7 +111,13 @@
                       Label: ,
                       Index: 3,
                       PropertyType: Custom,
+                      Value: [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
                       IsAnimated: false,
+                      Dimensions: 3,
                       IsSpatial: false,
                       ExpressionEnabled: false,
                       Enabled: true,
@@ -253,7 +259,13 @@
                       Label: ,
                       Index: 3,
                       PropertyType: Custom,
+                      Value: [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
                       IsAnimated: false,
+                      Dimensions: 3,
                       IsSpatial: false,
                       ExpressionEnabled: false,
                       Enabled: true,

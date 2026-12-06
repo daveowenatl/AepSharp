@@ -186,6 +186,10 @@ public class AepProperty
     /// </summary>
     internal EffectData.Slot? DataSlot { get; set; }
 
+    /// <summary>A 3D layer's Orientation's <c>LIST otst</c>, which holds its values (see <see cref="Orientation"/>); null
+    /// for every other property.</summary>
+    internal RifxList? OrientationList { get; set; }
+
     /// <summary>Per-component factors from stored to exposed units (an anchor point's source size); null for 1.</summary>
     internal double[]? ValueScale { get; set; }
 
@@ -216,6 +220,17 @@ public class AepProperty
         ArgumentNullException.ThrowIfNull(value);
         RefuseEdit(Edit.Value);
         ValueEncoding.CheckFinite(value, $"'{MatchName}'");
+        if (OrientationList is { } otst)
+        {
+            ValueEncoding.CheckComponents(value, 3, $"'{MatchName}'");
+            if (Orientation.Write(otst, value))
+            {
+                KeyframeList.MarkWritten(ValueList!);
+                defaultMarkClearedByExpression = false;
+            }
+            Value = value.ToArray();
+            return;
+        }
         if (DataSlot is { } slot)
         {
             ValueEncoding.CheckComponents(value, 1, $"'{MatchName}'");
@@ -723,6 +738,10 @@ public class AepProperty
             throw new InvalidOperationException($"'{MatchName}' is a reference, not a value");
         RefuseIfGroupMarker();
         RefuseIfIgnored();
+        // Orientation's keys hold no value: each is an otda of a list beside them, which a key edit would have to keep
+        // in step.
+        if (OrientationList is not null && edit is Edit.Keys or Edit.Key)
+            throw new InvalidOperationException($"The keys of '{MatchName}' keep their values in a list of their own; editing them is not supported");
         if (edit == Edit.Value && animated)
             throw new InvalidOperationException($"'{MatchName}' is animated; set its keyframes instead");
         if (edit == Edit.Keys && (Path is not null || Keyframes.Any(k => k.Path is not null)))
@@ -920,7 +939,9 @@ public class AepProperty
     /// the property is not animated, or null when neither is available.
     /// </summary>
     public IReadOnlyList<double>? ValueAtTime(double layerTime) =>
-        Keyframes.Count == 0 ? Value : KeyframeInterpolator.Interpolate(layerTime, Keyframes, IsSpatial);
+        Keyframes.Count == 0 ? Value
+        : OrientationList is not null ? Orientation.ValueAtTime(layerTime, Keyframes)
+        : KeyframeInterpolator.Interpolate(layerTime, Keyframes, IsSpatial);
 
     /// <summary>
     /// For a path property: the path at <paramref name="layerTime"/> seconds of layer time. Between two
@@ -1021,6 +1042,13 @@ public class AepProperty
         // reserved slots. Animated properties carry keyframes instead of cdat.
         if (propHead.Identifier == "tdbs")
             DecodeValueList(prop, propHead);
+
+        // A 3D layer's Orientation: its tdbs inside a LIST otst, its values in that list's otky.
+        if (propHead.Identifier == "otst" && propHead.SublistFind("tdbs") is { } orientationTdbs)
+        {
+            DecodeValueList(prop, orientationTdbs);
+            Orientation.Apply(prop, propHead);
+        }
 
         // Source Text: a btds list wraps the text document's tdbs (metadata and any
         // expression) alongside the btdk EngineData.
