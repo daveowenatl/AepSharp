@@ -40,6 +40,15 @@ public class DumpTests
         Assert.Equal("Expression Controls", dump.Comps[0].Layers[0].Name);
     }
 
+    // A property's dumped value is the stored one, before expressions: wiggle must not move it.
+    [SkippableFact]
+    public void TheDumpedValueIsBeforeExpressions()
+    {
+        var dump = TrialDumpRunner.RunInEffectCraft(CorpusFile("keyframes.aep"), []);
+        var layer = dump.Comps.Single(c => c.Name == "060-expr-opacity-wiggle").Layers[0];
+        Assert.Equal(new[] { 100.0 }, layer.Prop("ADBE Transform Group/ADBE Opacity").Value);
+    }
+
     [SkippableFact]
     public void EffectCraftSeparatesPreAndPostExpression()
     {

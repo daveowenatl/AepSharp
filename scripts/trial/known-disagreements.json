@@ -16,5 +16,194 @@
     "actual": "one document run [5]",
     "reason": "EffectCraft 0.26.0's TextDocument has no characterRange, so its script model reports one style for the whole text",
     "measurement": "measure/text-runs-after-source-edit: read each character's style with characterRange in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Transform Group/ADBE Envir Appear in Reflect$",
+    "file": null,
+    "mismatchReason": "absent",
+    "expected": null,
+    "actual": null,
+    "reason": "EffectCraft 0.26.0 has no Appears in Reflections switch; AepSharp reads the one After Effects stores on every layer",
+    "measurement": "measure/appears-in-reflections: read the switch in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Material Options Group/ADBE (Casts|Accepts) Shadows$",
+    "file": null,
+    "mismatchReason": "missing-in-aepsharp",
+    "expected": null,
+    "actual": null,
+    "reason": "a default the file leaves out, but EffectCraft's value (Casts Shadows 1, Accepts Shadows 2) is not one After Effects is known to use, so it is not in AfterEffectsDefaults",
+    "measurement": "measure/material-shadow-defaults: read Casts Shadows and Accepts Shadows on a new layer in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Effect Parade/#\\d+/",
+    "file": null,
+    "mismatchReason": "value",
+    "expected": null,
+    "actual": null,
+    "reason": "EffectCraft 0.26.0 numbers, groups or scales these effects' parameters its own way (by position, or under its own names), not by the match names the file stores, so values land on different paths; effect colours also differ in alpha (AepSharp reads the stored 0, EffectCraft reports 1)",
+    "measurement": "measure/effect-parameter-match-names: read the listed effects' parameter match names and values (colour alpha included) in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Effect Parade/#\\d+/",
+    "file": null,
+    "mismatchReason": "absent",
+    "expected": null,
+    "actual": null,
+    "reason": "EffectCraft 0.26.0 numbers, groups or scales these effects' parameters its own way (by position, or under its own names), not by the match names the file stores, so values land on different paths; effect colours also differ in alpha (AepSharp reads the stored 0, EffectCraft reports 1)",
+    "measurement": "measure/effect-parameter-match-names: read the listed effects' parameter match names and values (colour alpha included) in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Effect Parade/#\\d+/",
+    "file": null,
+    "mismatchReason": "missing-in-aepsharp",
+    "expected": null,
+    "actual": null,
+    "reason": "EffectCraft 0.26.0 numbers, groups or scales these effects' parameters its own way (by position, or under its own names), not by the match names the file stores, so values land on different paths; effect colours also differ in alpha (AepSharp reads the stored 0, EffectCraft reports 1)",
+    "measurement": "measure/effect-parameter-match-names: read the listed effects' parameter match names and values (colour alpha included) in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Effect Parade/#\\d+/",
+    "file": null,
+    "mismatchReason": "key-count",
+    "expected": null,
+    "actual": null,
+    "reason": "EffectCraft 0.26.0 numbers, groups or scales these effects' parameters its own way (by position, or under its own names), not by the match names the file stores, so values land on different paths; effect colours also differ in alpha (AepSharp reads the stored 0, EffectCraft reports 1)",
+    "measurement": "measure/effect-parameter-match-names: read the listed effects' parameter match names and values (colour alpha included) in After Effects"
+  },
+  {
+    "pathPattern": "/[a-z][^/]*$",
+    "file": null,
+    "mismatchReason": "missing-in-aepsharp",
+    "expected": null,
+    "actual": null,
+    "reason": "EffectCraft's own names for properties After Effects names by match name (Layer Styles, text More Options and selector Advanced, rectangle corners)",
+    "measurement": "measure/match-names-text-shape-styles: read these groups' match names in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Time Remapping$",
+    "file": null,
+    "mismatchReason": "value",
+    "expected": null,
+    "actual": null,
+    "reason": "AepSharp reads the stored Time Remap value (0) on every layer; EffectCraft reports none while time remapping is off",
+    "measurement": "measure/time-remap-off: read timeRemap's value on a layer without time remapping in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE (Camera|Light) Options Group/",
+    "file": null,
+    "mismatchReason": "missing-in-aepsharp",
+    "expected": null,
+    "actual": null,
+    "reason": "AepSharp does not read these camera and light options yet (library gap, not a disagreement)",
+    "measurement": "library/camera-light-options: decode them; the trial confirms the values"
+  },
+  {
+    "pathPattern": "^ADBE Light Options Group/",
+    "file": null,
+    "mismatchReason": "absent",
+    "expected": null,
+    "actual": null,
+    "reason": "EffectCraft 0.26.0 lacks these light options or reports the light colour in other units",
+    "measurement": "measure/light-options: read the light options and colour in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Light Options Group/",
+    "file": null,
+    "mismatchReason": "value",
+    "expected": null,
+    "actual": null,
+    "reason": "EffectCraft 0.26.0 lacks these light options or reports the light colour in other units",
+    "measurement": "measure/light-options: read the light options and colour in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Root Vectors Group/",
+    "file": null,
+    "mismatchReason": "missing-in-aepsharp",
+    "expected": null,
+    "actual": null,
+    "reason": "AepSharp does not read these shape properties yet, or reads none where the file leaves a default out (library gap)",
+    "measurement": "library/shape-properties: decode stars, offsets, repeaters, dashes, merges, round corners and trim type"
+  },
+  {
+    "pathPattern": "^ADBE Root Vectors Group/",
+    "file": null,
+    "mismatchReason": "absent",
+    "expected": null,
+    "actual": null,
+    "reason": "EffectCraft 0.26.0 lacks these shape properties (gradients, repeater transforms, star radii) or reads the offset copy differently",
+    "measurement": "measure/shape-properties: read them in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Root Vectors Group/",
+    "file": null,
+    "mismatchReason": "value",
+    "expected": null,
+    "actual": null,
+    "reason": "EffectCraft 0.26.0 lacks these shape properties (gradients, repeater transforms, star radii) or reads the offset copy differently",
+    "measurement": "measure/shape-properties: read them in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Text Properties/",
+    "file": null,
+    "mismatchReason": "absent",
+    "expected": null,
+    "actual": null,
+    "reason": "text animator selector properties EffectCraft lacks or AepSharp does not read yet, and a soft line break (ETX) AepSharp keeps as stored where EffectCraft reports a paragraph break",
+    "measurement": "measure/text-selectors-and-etx: read the selector properties and a Shift+Return break's character in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Text Properties/",
+    "file": null,
+    "mismatchReason": "missing-in-aepsharp",
+    "expected": null,
+    "actual": null,
+    "reason": "text animator selector properties EffectCraft lacks or AepSharp does not read yet, and a soft line break (ETX) AepSharp keeps as stored where EffectCraft reports a paragraph break",
+    "measurement": "measure/text-selectors-and-etx: read the selector properties and a Shift+Return break's character in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Text Properties/",
+    "file": null,
+    "mismatchReason": "value",
+    "expected": null,
+    "actual": null,
+    "reason": "text animator selector properties EffectCraft lacks or AepSharp does not read yet, and a soft line break (ETX) AepSharp keeps as stored where EffectCraft reports a paragraph break",
+    "measurement": "measure/text-selectors-and-etx: read the selector properties and a Shift+Return break's character in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Audio Group/",
+    "file": null,
+    "mismatchReason": "missing-in-aepsharp",
+    "expected": null,
+    "actual": null,
+    "reason": "AepSharp does not read audio levels yet (library gap)",
+    "measurement": "library/audio-levels: decode Audio Levels"
+  },
+  {
+    "pathPattern": "^ADBE Transform Group/ADBE (Anchor Point|Rotate Z|Orientation)$",
+    "file": null,
+    "mismatchReason": "absent",
+    "expected": null,
+    "actual": null,
+    "reason": "camera and light layers: AepSharp reports transform properties After Effects does not show for them, and EffectCraft has none",
+    "measurement": "measure/camera-light-transform: read which transform properties a camera and a light have in After Effects"
+  },
+  {
+    "pathPattern": "^ADBE Transform Group/ADBE (Anchor Point|Rotate Z|Orientation)$",
+    "file": null,
+    "mismatchReason": "missing-in-aepsharp",
+    "expected": null,
+    "actual": null,
+    "reason": "camera and light layers: AepSharp reports transform properties After Effects does not show for them, and EffectCraft has none",
+    "measurement": "measure/camera-light-transform: read which transform properties a camera and a light have in After Effects"
+  },
+  {
+    "pathPattern": "^$",
+    "file": null,
+    "mismatchReason": "unaddressable",
+    "expected": null,
+    "actual": null,
+    "reason": "two compositions share a name, so dump paths can't address them (D13)",
+    "measurement": "none: rename one in the fixture or address compositions by id"
   }
 ]

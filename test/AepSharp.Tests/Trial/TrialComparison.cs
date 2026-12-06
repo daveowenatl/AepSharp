@@ -16,6 +16,13 @@ internal static class TrialComparison
 
     private const string NotEvaluated = "AepSharp evaluates no expressions";
 
+    /// <summary>Groups whose children dump.jsx addresses by 1-based index (D13), as AepSharp's lists are indexed.</summary>
+    private static readonly HashSet<string> Repeatable =
+    [
+        "ADBE Effect Parade", "ADBE Mask Parade", "ADBE Text Animators", "ADBE Text Selectors",
+        "ADBE Root Vectors Group", "ADBE Vectors Group",
+    ];
+
     /// <summary>
     /// Every observation of <paramref name="c"/> the dump reads differently ("absent" when it lacks the path). An
     /// observation of key times in layer time needs <paramref name="edited"/>, the edited project, whose
@@ -38,17 +45,103 @@ internal static class TrialComparison
             .Select(o => new TrialSample(o.Comp, o.Layer, o.Path, o.SampleTime ?? throw new InvalidOperationException($"{c.Id}: a sample needs a time"), o.Basis, o.Mode))
             .ToList();
 
-    /// <summary>The mismatches no known disagreement accounts for exactly.</summary>
+    /// <summary>The mismatches no exact known disagreement accounts for; a group entry (no values) never suppresses.</summary>
     public static IReadOnlyList<Mismatch> Suppress(IReadOnlyList<Mismatch> found, IReadOnlyList<KnownDisagreement> known) =>
-        found.Where(m => !known.Any(k => k.Matches(m))).ToList();
+        found.Where(m => !known.Any(k => k.IsExact && k.Matches(m))).ToList();
 
     /// <summary>
     /// What AepSharp itself reads from <paramref name="project"/>, as a dump: values through <see cref="UnitMap"/>, times
     /// in composition time, stretch in percent, a layer parameter as its target's 1-based index (0 for none). Samples
     /// are the case's; one after expressions on a property with an enabled expression carries no value.
     /// </summary>
-    public static TrialDump SelfDump(AepProject project, TrialCase c)
+    public static TrialDump SelfDump(AepProject project, TrialCase c) => SelfReading(project, SamplesOf(c)).Dump;
+
+    /// <summary>
+    /// Compares everything AepSharp reads from <paramref name="project"/> (static values, key counts, key times and
+    /// key values, and a text document's string) with what the host read, both ways: a value the host reads where
+    /// AepSharp has none is a <c>missing-in-aepsharp</c> mismatch, so a reader regression can't shrink coverage
+    /// (R11, D12). Expected is AepSharp's reading, actual the host's. Properties After Effects ignores are skipped, and
+    /// a file whose composition names repeat is reported as unaddressable rather than compared (D13).
+    /// </summary>
+    public static IReadOnlyList<Mismatch> CompareWholeFile(string file, AepProject project, TrialDump dump, IReadOnlyList<KnownDisagreement> known)
     {
+        var (self, ignored) = SelfReading(project, []);
+        var found = new List<Mismatch>();
+        void Miss(string comp, int layer, string path, string expected, string actual, string reason) =>
+            found.Add(new Mismatch(file, comp, layer, path, expected, actual, reason));
+
+        foreach (var group in self.Comps.GroupBy(x => x.Name).Where(g => g.Count() > 1))
+            Miss(group.Key, 0, "", "one composition named " + Quote(group.Key), $"{group.Count()}", "unaddressable");
+        foreach (var comp in self.Comps.GroupBy(x => x.Name).Where(g => g.Count() == 1).Select(g => g.Single()))
+        {
+            var hosts = dump.Comps.Where(x => x.Name == comp.Name).ToList();
+            if (hosts.Count != 1)
+            {
+                Miss(comp.Name, 0, "", "one composition named " + Quote(comp.Name), $"{hosts.Count}", hosts.Count == 0 ? "absent" : "unaddressable");
+                continue;
+            }
+            if (hosts[0].Layers.Count != comp.Layers.Count)
+                Miss(comp.Name, 0, "", $"{comp.Layers.Count} layers", $"{hosts[0].Layers.Count} layers", "layer-count");
+            foreach (var layer in comp.Layers)
+            {
+                var host = hosts[0].Layers.FirstOrDefault(l => l.Index == layer.Index);
+                if (host is null) continue;
+                var hostProps = host.Props.GroupBy(p => p.Path).ToDictionary(g => g.Key, g => g.First());
+                var selfProps = layer.Props.GroupBy(p => p.Path).ToDictionary(g => g.Key, g => g.First());
+                foreach (var mine in selfProps.Values.Where(p => !ignored.Contains((comp.Name, layer.Index, p.Path))))
+                {
+                    void Here(string expected, string actual, string reason) => Miss(comp.Name, layer.Index, mine.Path, expected, actual, reason);
+                    hostProps.TryGetValue(mine.Path, out var theirs);
+                    if (mine.Value is not null)
+                    {
+                        if (theirs is null) Here(Format(mine.Value), "no such path", "absent");
+                        else if (!Close(mine.Value, theirs.Value, 1e-4)) Here(Format(mine.Value), Format(theirs.Value), "value");
+                    }
+                    if (mine.Text is not null && mine.Text != theirs?.Text)
+                        Here(Quote(mine.Text), theirs is null ? "no such path" : Quote(theirs.Text), theirs is null ? "absent" : "value");
+                    if (mine.NumKeys == 0 && (theirs?.NumKeys ?? 0) == 0) continue;
+                    if (theirs is null)
+                    {
+                        Here($"{mine.NumKeys} keys", "no such path", "absent");
+                        continue;
+                    }
+                    if (mine.NumKeys != theirs.NumKeys)
+                    {
+                        Here($"{mine.NumKeys} keys", $"{theirs.NumKeys} keys", "key-count");
+                        continue;
+                    }
+                    for (var k = 0; k < mine.Keys.Count; k++)
+                    {
+                        IReadOnlyList<double>? MyTime() => mine.Keys[k].Time is { } t ? [t] : null;
+                        IReadOnlyList<double>? TheirTime() => theirs.Keys[k].Time is { } t ? [t] : null;
+                        if (!Close(MyTime(), TheirTime(), 1e-4))
+                            Here($"key {k + 1} at {Format(MyTime())}", $"key {k + 1} at {Format(TheirTime())}", "key-times");
+                        if (mine.Keys[k].Value is not null && !Close(mine.Keys[k].Value, theirs.Keys[k].Value, 1e-4))
+                            Here($"key {k + 1} {Format(mine.Keys[k].Value)}", $"key {k + 1} {Format(theirs.Keys[k].Value)}", "key-values");
+                    }
+                }
+                var aepComp = TrialCatalogue.Comp(project, comp.Name);
+                var aepLayer = aepComp.CompositionLayers[layer.Index - 1];
+                foreach (var theirs in host.Props.Where(p => p.Value is not null))
+                {
+                    if (ignored.Contains((comp.Name, layer.Index, theirs.Path))) continue;
+                    if (selfProps.TryGetValue(theirs.Path, out var mine) && (mine.Value is not null || mine.NumKeys > 0)) continue;
+                    // A default the file leaves out: the host fills it in, AepSharp reports nothing (AfterEffectsDefaults).
+                    if (mine is null && AfterEffectsDefaults.IsDefault(theirs.Path, theirs.Value!, aepLayer, project, aepComp)) continue;
+                    Miss(comp.Name, layer.Index, theirs.Path, mine is null ? "no such path" : "no value", Format(theirs.Value), "missing-in-aepsharp");
+                }
+            }
+        }
+        return Suppress(found, known);
+    }
+
+    /// <summary>The known disagreements that match none of <paramref name="found"/>: each must still occur (R10, D11).</summary>
+    public static IReadOnlyList<KnownDisagreement> UnusedKnownDisagreements(IReadOnlyList<Mismatch> found, IReadOnlyList<KnownDisagreement> known) =>
+        known.Where(k => !found.Any(k.Matches)).ToList();
+
+    private static (TrialDump Dump, HashSet<(string Comp, int Layer, string Path)> Ignored) SelfReading(AepProject project, IReadOnlyList<TrialSample> wanted)
+    {
+        var ignored = new HashSet<(string Comp, int Layer, string Path)>();
         var found = new Dictionary<(string Comp, int Layer, string Path), (AepProperty Property, AepLayer Layer, AepItem Comp)>();
         var comps = new List<DumpComp>();
         foreach (var comp in project.Items.Values.Where(i => i.ItemType == ItemType.Composition))
@@ -61,14 +154,20 @@ internal static class TrialComparison
                 void Add(string path, AepProperty p)
                 {
                     found.TryAdd((comp.Name, i + 1, path), (p, layer, comp));
+                    if (p.IsIgnored) ignored.Add((comp.Name, i + 1, path));
                     props.Add(SelfProp(path, p, layer, project, comp));
-                    foreach (var child in p.Properties) Add(path + "/" + child.MatchName, child);
+                    for (var k = 0; k < p.Properties.Count; k++)
+                        Add(path + "/" + (Repeatable.Contains(p.MatchName) ? $"#{k + 1}" : p.Properties[k].MatchName), p.Properties[k]);
                 }
                 if (layer.Transform is { } transform) Add(transform.MatchName, transform);
                 for (var e = 0; e < layer.Effects.Count; e++) Add($"ADBE Effect Parade/#{e + 1}", layer.Effects[e]);
                 for (var m = 0; m < layer.Masks.Count; m++)
                     foreach (var p in layer.Masks[m].Properties) Add($"ADBE Mask Parade/#{m + 1}/{p.MatchName}", p);
                 if (layer.Text is { } text) Add(text.MatchName, text);
+                if (layer.Contents is { } contents) Add(contents.MatchName, contents);
+                if (layer.TimeRemap is { } remap) Add(remap.MatchName, remap);
+                if (layer.CameraOptions is { } camera) Add(camera.MatchName, camera);
+                if (layer.LightOptions is { } light) Add(light.MatchName, light);
                 layers.Add(new DumpLayer(i + 1, layer.Name, layer.VideoEnabled, layer.StartTime, layer.Stretch * 100,
                     layer.Markers.Select(m => new DumpMarker(layer.ToCompositionTime(m.Time), m.Duration, m.Comment)).ToList(),
                     layer.SourceText is null ? null : SelfText(layer), props));
@@ -77,7 +176,7 @@ internal static class TrialComparison
                 comp.Markers.Select(m => new DumpMarker(m.Time, m.Duration, m.Comment)).ToList(), layers));
         }
 
-        var samples = SamplesOf(c).Select(s =>
+        var samples = wanted.Select(s =>
         {
             if (!found.TryGetValue((s.Comp, s.Layer, s.Path), out var at))
                 return new DumpSample(s.Comp, s.Layer, s.Path, s.Time, Mode(s.Mode), null, "absent");
@@ -94,7 +193,7 @@ internal static class TrialComparison
         var items = project.Items.Values
             .Select(i => new DumpItem((int)i.Id, i.Name, i.ItemType.ToString(), i.SolidColor, i.SourcePath)).ToList();
         var version = typeof(AepProject).Assembly.GetName().Version?.ToString() ?? "";
-        return new TrialDump(SelfHost, version, [], items, comps, samples);
+        return (new TrialDump(SelfHost, version, [], items, comps, samples), ignored);
     }
 
     private static DumpProp SelfProp(string path, AepProperty p, AepLayer layer, AepProject project, AepItem comp)
@@ -134,7 +233,9 @@ internal static class TrialComparison
     internal static string Format(IReadOnlyList<double>? numbers) =>
         numbers is null ? "none" : "[" + string.Join(", ", numbers.Select(n => n.ToString("R", CultureInfo.InvariantCulture))) + "]";
 
-    internal static string Quote(string? text) => text is null ? "none" : "\"" + text + "\"";
+    /// <summary>Text in quotes, control characters escaped (\u000d), so a mismatch stays on one line.</summary>
+    internal static string Quote(string? text) =>
+        text is null ? "none" : "\"" + string.Concat(text.Select(ch => char.IsControl(ch) ? $"\\u{(int)ch:x4}" : ch.ToString())) + "\"";
 
     /// <summary>The comparison of one observation against a dump.</summary>
     private sealed class Check(TrialCase c, Observation o, TrialDump dump, AepProject? edited, List<Mismatch> found)

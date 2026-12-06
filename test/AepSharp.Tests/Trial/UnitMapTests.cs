@@ -11,6 +11,13 @@ public class UnitMapTests
         { "ADBE Effect Parade/#1/ADBE Point Control-0001", PropertyType.TwoD, [0.5, 0.25], [960, 270] },
         { "ADBE Transform Group/ADBE Anchor Point", PropertyType.ThreeD, [960, 540, 0], [960, 540, 0] },
         { "ADBE Transform Group/ADBE Rotate Z", PropertyType.OneD, [45], [45] },
+        // Found by the whole-file run (Task 5): colours outside effects are stored ARGB 0-255 too
+        { "ADBE Root Vectors Group/#1/ADBE Vectors Group/#2/ADBE Vector Fill Color", PropertyType.Custom, [255, 0, 255, 0], [0, 1, 0, 1] },
+        { "ADBE Root Vectors Group/#1/ADBE Vectors Group/#2/ADBE Vector Stroke Color", PropertyType.Custom, [255, 255, 0, 0], [1, 0, 0, 1] },
+        { "ADBE Text Properties/ADBE Text Animators/#1/ADBE Text Animator Properties/ADBE Text Fill Color", PropertyType.Custom, [255, 0, 255, 0], [0, 1, 0, 1] },
+        // an effect percent stored as a fraction (Ramp's Blend With Original), and one stored 0-255 (Drop Shadow's Opacity)
+        { "ADBE Effect Parade/#1/ADBE Ramp-0007", PropertyType.OneD, [0.25], [25] },
+        { "ADBE Effect Parade/#1/ADBE Drop Shadow-0002", PropertyType.OneD, [127.5], [50] },
     };
 
     [Theory, MemberData(nameof(Rules))]

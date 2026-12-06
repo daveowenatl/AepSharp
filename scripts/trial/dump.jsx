@@ -86,7 +86,11 @@
                     expressionEnabled: false, enabled: true };
             rec.enabled = attempt(function () { return child.enabled; }, rec, 'enabled') !== false;
             if (child.numProperties === undefined || child.propertyType === 6212) {
-                rec.value = attempt(function () { return plain(child.value); }, rec, 'value');
+                // .value is after expressions; the stored value is the pre-expression one (time 0: a static value
+                // is the same at every time, and an animated one is compared through its keys).
+                rec.value = attempt(function () {
+                    return plain(typeof child.valueAtTime === 'function' ? child.valueAtTime(0, true) : child.value);
+                }, rec, 'value');
                 rec.numKeys = attempt(function () { return child.numKeys || 0; }, rec, 'numKeys') || 0;
                 for (k = 1; k <= rec.numKeys; k++) {
                     rec.keys.push({
