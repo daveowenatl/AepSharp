@@ -159,10 +159,12 @@ public class AepProperty
     /// <summary>An effect parameter's definition (<c>pard</c>): its kind, default and slider range.</summary>
     internal RifxBlock? Definition { get; set; }
 
-    /// <summary>An effect parameter's effect's value group (<c>tdgp</c>), where its value record goes.</summary>
+    /// <summary>The group (<c>tdgp</c>) whose value record this is or goes in: an effect parameter's effect's, or a
+    /// mask property's mask's.</summary>
     internal RifxList? EffectValues { get; set; }
 
-    /// <summary>The match names of the effect's parameters in order (<c>parT</c>), to place a new value record.</summary>
+    /// <summary>The match names of the group's properties in order (an effect's <c>parT</c>, or a mask's), to place a
+    /// new value record.</summary>
     internal IReadOnlyList<string>? EffectParameterOrder { get; set; }
 
     /// <summary>True when <see cref="Definition"/> is this effect's own, not borrowed from another instance.</summary>
@@ -197,13 +199,13 @@ public class AepProperty
         RefuseEdit(Edit.Value);
         ValueEncoding.CheckFinite(value, $"'{MatchName}'");
         var creates = ValueList is null && CanCreateEffectRecord();
-        var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Value?.Count;
+        var components = creates ? CreatedComponents() : Value?.Count;
         if (components is null || (!creates && ValueList?.FindByType("cdat") is null))
             throw new InvalidOperationException($"'{MatchName}' stores no static value (a group, or a parameter at its default of a kind that cannot be set yet)");
         ValueEncoding.CheckComponents(value, components, $"'{MatchName}'");
 
         if (creates)
-            CreateEffectRecord();
+            CreateEffectRecord(value);
         var cdat = ValueList!.FindByType("cdat")!;
         var bytes = cdat.GetBytes().ToArray();
         ValueEncoding.WriteAll(bytes, value, ValueScale);
@@ -311,15 +313,9 @@ public class AepProperty
         if (creates && Value is null)
             throw new InvalidOperationException($"'{MatchName}' is at a default this project does not store (its effect's definitions belong to another instance); set its value first");
 
+        // The new record holds the default, which the expression leaves in place.
         if (creates)
-        {
-            // The new record holds zeros until a value is written; an expression leaves the default in place.
             CreateEffectRecord();
-            var cdat = ValueList!.FindByType("cdat")!;
-            var record = cdat.GetBytes().ToArray();
-            ValueEncoding.WriteAll(record, Value!.ToArray(), ValueScale);
-            cdat.SetBytes(record);
-        }
         var list = MetadataList!;
         list.Blocks.Insert(ExpressionSlot(list), new RifxBlock { Type = "Utf8", Data = bytes, Size = (uint)bytes.Length });
         WriteExpressionFlags(present: true, disabled: false);
@@ -384,27 +380,42 @@ public class AepProperty
         return value < 0 ? -1 : value + 1;
     }
 
-    // An effect parameter at its default whose kind has a known record, in an effect whose other records give the
-    // layer's time scale.
+    /// <summary>True for a mask's feather, opacity or expansion left at its default, which has no record yet.</summary>
+    internal bool IsMaskDefault { get; set; }
+
+    // An effect parameter, or a mask's feather, opacity or expansion, at its default whose kind has a known record, in
+    // a group whose other records give the layer's time scale.
     private bool CanCreateEffectRecord() =>
-        Definition?.GetBytes() is { } pard && EffectValueRecord.Supports(pard)
+        (IsMaskDefault ? EffectValueRecord.MaskComponents(MatchName) > 0
+            : Definition?.GetBytes() is { } pard && EffectValueRecord.Supports(pard))
         && EffectValues is not null && EffectParameterOrder is not null && SiblingTimeScale() is not null;
 
-    // The time scale (tdb4@12) the effect's other records hold: the same for every record of a layer.
+    // The number of components of the record CreateEffectRecord would build.
+    private int CreatedComponents() =>
+        IsMaskDefault ? EffectValueRecord.MaskComponents(MatchName) : EffectValueRecord.Components(Definition!.GetBytes());
+
+    // The time scale (tdb4@12) the group's other records hold: the same for every record of a layer. A mask's path
+    // keeps its record inside its om-s list.
     private uint? SiblingTimeScale() =>
         EffectValues?.Blocks
-            .Select(b => (b.Data as RifxList) is { Identifier: "tdbs" } list ? list.FindByType("tdb4")?.GetBytes() : null)
+            .Select(b => b.Data as RifxList)
+            .Select(list => list is { Identifier: "om-s" } path ? path.SublistFind("tdbs") : list)
+            .Select(list => list is { Identifier: "tdbs" } ? list.FindByType("tdb4")?.GetBytes() : null)
             .FirstOrDefault(KeyframeDecoder.HoldsTimeScale) is { } tdb4
             ? KeyframeDecoder.TimeScale(tdb4)
             : null;
 
     // Inserts the record before the record of the next parameter (or the built-in group, or the group's end), where
-    // After Effects keeps it.
-    private void CreateEffectRecord()
+    // After Effects keeps it, holding the default when it is known. A feather is unlinked when the first value it is
+    // given (or its default) has different horizontal and vertical parts.
+    private void CreateEffectRecord(IReadOnlyList<double>? firstValue = null)
     {
         var group = EffectValues!;
         var order = EffectParameterOrder!;
-        var (name, record) = EffectValueRecord.Create(MatchName, Name, Definition!.GetBytes(), SiblingTimeScale()!.Value, LayerAspect);
+        var firstOrDefault = firstValue ?? Value;
+        var (name, record) = IsMaskDefault
+            ? EffectValueRecord.CreateMask(MatchName, SiblingTimeScale()!.Value, unlinked: firstOrDefault is [var x, var y] && x != y)
+            : EffectValueRecord.Create(MatchName, Name, Definition!.GetBytes(), SiblingTimeScale()!.Value, LayerAspect);
 
         var mine = IndexOf(order, MatchName);
         var at = group.Blocks.FindIndex(b =>
@@ -417,9 +428,18 @@ public class AepProperty
         if (at < 0)
             at = group.Blocks.Count;
         group.Blocks.InsertRange(at, [name, record]);
+        var defaultValue = Value;
         ValueList = (RifxList)record.Data;
+        IsMaskDefault = false;
         // The record's header as reading the file would decode it (components, spatial flag).
         DecodeValueMetadata(this, ValueList);
+        if (defaultValue is not null && defaultValue.Count == Dimensions)
+        {
+            var cdat = ValueList.FindByType("cdat")!;
+            var bytes = cdat.GetBytes().ToArray();
+            ValueEncoding.WriteAll(bytes, defaultValue.ToArray(), ValueScale);
+            cdat.SetBytes(bytes);
+        }
 
         static int IndexOf(IReadOnlyList<string> names, string name)
         {
@@ -454,7 +474,7 @@ public class AepProperty
         ArgumentNullException.ThrowIfNull(value);
         RefuseEdit(Edit.Keys);
         var creates = ValueList is null && Keyframes.Count == 0 && CanCreateEffectRecord();
-        var components = creates ? EffectValueRecord.Components(Definition!.GetBytes()) : Dimensions;
+        var components = creates ? CreatedComponents() : Dimensions;
         if (!creates && (ValueList is null || components <= 0))
             throw new InvalidOperationException($"'{MatchName}' stores no value that can be keyed");
         ValueEncoding.CheckComponents(value, components, $"'{MatchName}'");
@@ -485,7 +505,7 @@ public class AepProperty
             if (MatchName == "ADBE Time Remapping")
                 throw new InvalidOperationException("Enabling time remapping is not supported");
             if (creates)
-                CreateEffectRecord();
+                CreateEffectRecord(value);
             var cdat = ValueList!.FindByType("cdat");
             // A key list beside the static value would be the one written to, not a new one.
             if (cdat is null || KeyframeCount > 0 || ValueList.SublistFind("list") is not null

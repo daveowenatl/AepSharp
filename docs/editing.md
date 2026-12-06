@@ -3,7 +3,7 @@
 > The editing and saving API is a preview, published in the `-preview` versions of the package
 > (`dotnet add package AepSharp --prerelease`). It may change before it is final.
 
-Names, static property values, keyframes, expressions, a text layer's text, a layer's video switch, a solid's colour and marker comments can be changed and the project saved as a binary `.aep`.
+Names, static property values, keyframes, expressions, a text layer's text, a layer's video switch, a solid's colour, a mask's feather, opacity and expansion and marker comments can be changed and the project saved as a binary `.aep`.
 When the project was read from an `.aep`, everything you don't edit is written back byte for byte; a project read
 from an `.aepx` is converted to the binary form.
 
@@ -51,6 +51,16 @@ An effect parameter left at its default has no stored value; After Effects keeps
 effect's definition. Setting a slider, angle, checkbox, popup, colour or 2D point at its default adds the value
 record After Effects writes once a parameter is changed, built as the corpus shows it (every static value record
 of the corpus is rebuilt byte for byte by the tests). Other kinds of parameter at their default are refused.
+
+A mask's properties are in `AepMask.Properties`: Mask Path (`ADBE Mask Shape`), Mask Feather (`ADBE Mask
+Feather`, two values in pixels), Mask Opacity (`ADBE Mask Opacity`, a fraction: 0.5 is 50%) and Mask Expansion
+(`ADBE Mask Offset`, pixels), edited like any property; `AepMask.Feather`, `Opacity` and `Expansion` read them. After
+Effects stores a feather, opacity or expansion only once it differs from its default (0, 100% and 0), so a mask
+often holds only its path; the list then has the property at its default, and setting it, adding a key or an
+expression adds the record After Effects writes, with the default as its static value. Every such record of the
+corpus and of a private set of 128 projects is rebuilt byte for byte by the tests, a feather marked unlinked when its
+two values differ, as After Effects marks it; EffectCraft reads each mask of the corpus given new values with those
+values. A mask that stores no record at all, not even its path, gives no time scale and is refused.
 
 `AepProperty.SetLayerReference` sets the layer a layer parameter names: a Layer Control, or an effect's layer such
 as Set Matte's Take Matte From Layer. It takes a layer of the parameter's own composition, or null for None, and

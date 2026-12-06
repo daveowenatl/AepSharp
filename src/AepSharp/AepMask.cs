@@ -44,19 +44,69 @@ public sealed class AepMask
     public uint Id { get; internal set; }
 
     /// <summary>The mask's path; null when the shape property holds no static path.</summary>
-    public AepPath? Path { get; internal set; }
+    public AepPath? Path => Shape?.Path;
 
     /// <summary>The shape property itself (its expression and keyframe count, when any).</summary>
-    public AepProperty? Shape { get; internal set; }
+    public AepProperty? Shape => Find("ADBE Mask Shape");
 
-    /// <summary>Feather in pixels, horizontal and vertical.</summary>
-    public IReadOnlyList<double> Feather { get; internal set; } = [0, 0];
+    /// <summary>
+    /// The mask's properties, as After Effects lists them under the mask: Mask Path (<c>ADBE Mask Shape</c>), Mask
+    /// Feather (<c>ADBE Mask Feather</c>), Mask Opacity (<c>ADBE Mask Opacity</c>) and Mask Expansion
+    /// (<c>ADBE Mask Offset</c>). Their values, keys and expressions are edited like any property's
+    /// (<see cref="AepProperty.SetValue"/>, <see cref="AepProperty.AddKeyframe"/>), and <see cref="Feather"/>,
+    /// <see cref="Opacity"/> and <see cref="Expansion"/> read them.
+    /// </summary>
+    public IReadOnlyList<AepProperty> Properties { get; internal set; } = Array.Empty<AepProperty>();
 
-    /// <summary>Mask opacity as a fraction (1 = 100 %).</summary>
-    public double Opacity { get; internal set; } = 1;
+    /// <summary>Feather in pixels, horizontal and vertical; the static value of <c>ADBE Mask Feather</c>.</summary>
+    public IReadOnlyList<double> Feather => Find("ADBE Mask Feather")?.Value is { Count: >= 2 } feather ? [feather[0], feather[1]] : [0, 0];
 
-    /// <summary>Mask expansion in pixels (negative contracts).</summary>
-    public double Expansion { get; internal set; }
+    /// <summary>Mask opacity as a fraction (1 = 100 %); the static value of <c>ADBE Mask Opacity</c>.</summary>
+    public double Opacity => Find("ADBE Mask Opacity")?.Value is { Count: >= 1 } opacity ? opacity[0] : 1;
+
+    /// <summary>Mask expansion in pixels (negative contracts); the static value of <c>ADBE Mask Offset</c>.</summary>
+    public double Expansion => Find("ADBE Mask Offset")?.Value is { Count: >= 1 } expansion ? expansion[0] : 0;
+
+    private AepProperty? Find(string matchName) => Properties.FirstOrDefault(p => p.MatchName == matchName);
+
+    // The defaults of the feather, opacity and expansion a mask does not store: After Effects writes their records
+    // only once they differ from the default, and SetValue, AddKeyframe and SetExpression add one.
+    private static readonly (string MatchName, string Name, double[] Default)[] Defaults =
+    [
+        ("ADBE Mask Feather", "Mask Feather", [0, 0]),
+        ("ADBE Mask Opacity", "Mask Opacity", [1]),
+        ("ADBE Mask Offset", "Mask Expansion", [0]),
+    ];
+
+    // The stored properties, and in After Effects' order a property at its default for each one the mask lacks.
+    private static List<AepProperty> WithDefaults(RifxList atom, IReadOnlyList<AepProperty> stored)
+    {
+        var properties = stored.ToList();
+        foreach (var property in properties)
+        {
+            property.EffectValues = atom;
+            property.EffectParameterOrder = EffectValueRecord.MaskOrder;
+        }
+        foreach (var (matchName, name, value) in Defaults)
+        {
+            if (properties.Any(p => p.MatchName == matchName))
+                continue;
+            var at = properties.FindIndex(p => IndexOf(p.MatchName) > IndexOf(matchName));
+            properties.Insert(at < 0 ? properties.Count : at, new AepProperty
+            {
+                MatchName = matchName,
+                Name = name,
+                Value = value,
+                Dimensions = value.Length,
+                IsMaskDefault = true,
+                EffectValues = atom,
+                EffectParameterOrder = EffectValueRecord.MaskOrder,
+            });
+        }
+        return properties;
+
+        static int IndexOf(string matchName) => EffectValueRecord.MaskOrder.ToList().IndexOf(matchName) is var i and >= 0 ? i : int.MaxValue;
+    }
 
     // The parade's tdgp holds, per mask: tdmn "ADBE Mask Atom", an mkif block, then the atom's
     // own tdgp with the shape, feather, opacity and expansion properties.
@@ -88,26 +138,7 @@ public sealed class AepMask
             {
                 if (AepProperty.UserName(atom.FindByType("tdsn")) is { } name)
                     current.Name = name;
-                var group = AepProperty.ParseFromList(atom, "ADBE Mask Atom");
-                foreach (var property in group.Properties)
-                {
-                    switch (property.MatchName)
-                    {
-                        case "ADBE Mask Shape":
-                            current.Shape = property;
-                            current.Path = property.Path;
-                            break;
-                        case "ADBE Mask Feather" when property.Value is { Count: >= 2 } feather:
-                            current.Feather = [feather[0], feather[1]];
-                            break;
-                        case "ADBE Mask Opacity" when property.Value is { Count: >= 1 } opacity:
-                            current.Opacity = opacity[0];
-                            break;
-                        case "ADBE Mask Offset" when property.Value is { Count: >= 1 } expansion:
-                            current.Expansion = expansion[0];
-                            break;
-                    }
-                }
+                current.Properties = WithDefaults(atom, AepProperty.ParseFromList(atom, "ADBE Mask Atom").Properties);
                 current = null;
             }
         }
