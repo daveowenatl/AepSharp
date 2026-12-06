@@ -80,6 +80,9 @@ size of the project: a large file still makes a large model.
 - `AepLayer.SetVideoEnabled` turns a layer's video switch (the eye in the Timeline) on or off. Only that bit of the
   layer's header changes: every layer of the corpus and of a private set of 128 projects turned and turned back
   gives the file byte for byte, and EffectCraft reads each turned layer as turned.
+- `AepItem.SetSolidColor` sets a solid's colour (red, green and blue from 0 to 1). Only the colour's twelve bytes in the
+  solid's options change: every solid of the corpus and of a private set of 128 projects recoloured and set back
+  gives the file byte for byte, and EffectCraft reads each recoloured solid in its new colour.
 
 ### Changed
 
