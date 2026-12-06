@@ -55,6 +55,7 @@ Values read from the same file can differ, because these readings were corrected
 | 0.17.0 | `AepProperty.IsIgnored` on a 2D layer's Z Position, Orientation, X and Y Rotation | false | true: After Effects ignores them (a camera or light is always 3D) |
 | 0.18.0 | `AepLayer.SourceText` | trailing spaces, tabs and line breaks trimmed | only the closing paragraph end dropped: trailing spaces and an empty last paragraph are kept |
 | Unreleased | `AepProperty.IsIgnored` on a camera's or light's Opacity and Scale, and an ambient light's Position | false | true: After Effects stores them but does not use them |
+| Unreleased | `AepProperty.Value` and `Dimensions` of a layer's Orientation, and its keys' `Value` | null, 0, null | the X, Y and Z degrees, 3 |
 | Unreleased | `AepProperty.Value` of Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue, Saturation and Lightness | the default in the effect's definition (for an instance whose definitions are another's copy, often that instance's value) | the value After Effects shows, from the effect's data (Levels: the RGB channel's) |
 
 **`FromStream` reads its stream to the end** (0.8.1). Bytes after the project are kept, so that `Save` writes them
@@ -78,6 +79,9 @@ size of the project: a large file still makes a large model.
   another instance), and adding an expression to a path are refused. Every expression of the corpus, and of a
   private set of 128 projects, removed and added back gives After Effects' file byte for byte.
 - `AepLayer.SetSourceText` says where to find the Source Text expression that overrides it.
+- A 3D layer's Orientation is read: `Value` holds its X, Y and Z degrees (each key's `Value` when it is animated),
+  from the `otst` list After Effects keeps it in. `SetValue` sets a static Orientation; its keys, whose values are
+  kept apart from their records, cannot be edited yet.
 - `AepLayer.SetVideoEnabled` turns a layer's video switch (the eye in the Timeline) on or off. Only that bit of the
   layer's header changes: every layer of the corpus and of a private set of 128 projects turned and turned back
   gives the file byte for byte, and EffectCraft reads each turned layer as turned.
