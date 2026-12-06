@@ -47,6 +47,11 @@ those are ignored too. A camera's Anchor Point is its point of interest, in pixe
 a one-node camera does not use it. Other properties a light may not use (an ambient light's Orientation and
 Rotation, a point light's Orientation) are not yet marked ignored.
 
+A 3D layer's Orientation takes its X, Y and Z degrees. After Effects keeps it apart from other properties, in a list
+holding one value per key (or one static value) beside the key records, and repeats a static value in its value
+record; `SetValue` writes both. Its keys hold no value of their own, so they cannot be added, removed, moved or set
+yet; its expression is set as any property's.
+
 An effect parameter left at its default has no stored value; After Effects keeps only the default in the
 effect's definition. Setting a slider, angle, checkbox, popup, colour or 2D point at its default adds the value
 record After Effects writes once a parameter is changed, built as the corpus shows it (every static value record
