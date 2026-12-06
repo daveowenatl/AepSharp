@@ -78,7 +78,8 @@ public class AepItem
     /// <summary>
     /// Sets a solid's colour, red, green and blue from 0 to 1 as <see cref="SolidColor"/> reads them, to be written by
     /// <see cref="AepProject.Save(Stream)"/>. Every layer that shows the solid changes colour; the solid's name is not
-    /// changed (After Effects does not rename "Red Solid 1" either). The file holds single-precision values, so
+    /// changed (After Effects does not rename "Red Solid 1" either). A null or adjustment layer is backed by a solid
+    /// too but shows no colour. The file holds single-precision values, so
     /// <see cref="SolidColor"/> reads the nearest single after the edit.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">A component is not a number from 0 to 1.</exception>

@@ -51,19 +51,46 @@ public class SolidColorEditTests
         Assert.True(Directory.GetFiles(folder, "*.aep").Sum(RecolourEverySolid) > 0);
     }
 
-    // The new colour is what every layer of the solid shows; the solid keeps its name.
-    [SkippableFact]
-    public void ASolidKeepsItsNameAndAlpha()
+    // Only the colour's twelve bytes change: alpha before them and the name after them are kept. No corpus needed.
+    [Fact]
+    public void OnlyTheColourBytesChange()
     {
-        var project = AepProject.Open(CorpusFile("layers-comps.aep"));
-        var solid = Solids(project).First();
-        var name = solid.Name;
+        var opti = Enumerable.Range(0, 282).Select(i => (byte)(i * 7 + 3)).ToArray();
+        var solid = new AepItem
+        {
+            ItemType = ItemType.Footage,
+            FootageType = FootageType.Solid,
+            SolidOptions = new Rifx.RifxBlock { Type = "opti", Data = opti.ToArray(), Size = 282 },
+        };
 
         solid.SetSolidColor(0.25, 0.5, 0.75);
 
+        var written = solid.SolidOptions.GetBytes();
+        Assert.Equal(opti[..14], written[..14]);
+        Assert.Equal(opti[26..], written[26..]);
+        Assert.Equal(0.5f, System.Buffers.Binary.BinaryPrimitives.ReadSingleBigEndian(written.AsSpan(18)));
+        Assert.Equal([0.25, 0.5, 0.75], solid.SolidColor!);
+    }
+
+    // A rename and a recolour of the same solid, in either order, both reach the file (the name and colour share a
+    // chunk, which a rename replaces).
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARenameAndARecolourBothStay(bool renameFirst)
+    {
+        var project = AepProject.Open(CorpusFile("layers-comps.aep"));
+        var solid = Solids(project).First();
+
+        if (renameFirst)
+            solid.Rename("Backdrop");
+        solid.SetSolidColor(0.25, 0.5, 0.75);
+        if (!renameFirst)
+            solid.Rename("Backdrop");
+
         var reread = Solids(Reopen(project)).Single(s => s.Id == solid.Id);
         Assert.Equal([0.25, 0.5, 0.75], reread.SolidColor!);
-        Assert.Equal(name, reread.Name);
+        Assert.Equal("Backdrop", reread.Name);
     }
 
     [SkippableTheory]
@@ -91,5 +118,16 @@ public class SolidColorEditTests
         var composition = project.Items.Values.First(i => i.ItemType == ItemType.Composition);
 
         Assert.Throws<InvalidOperationException>(() => composition.SetSolidColor(1, 0, 0));
+    }
+
+    [SkippableFact]
+    public void FootageThatIsNotASolidIsRefused()
+    {
+        var project = AepProject.Open(CorpusFile("footage-precomp.aep"));
+        var footage = project.Items.Values.First(i => i.ItemType == ItemType.Footage && i.FootageType != FootageType.Solid);
+        var original = Saved(project);
+
+        Assert.Throws<InvalidOperationException>(() => footage.SetSolidColor(1, 0, 0));
+        Assert.Equal(original, Saved(project));
     }
 }

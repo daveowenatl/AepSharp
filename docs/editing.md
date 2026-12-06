@@ -90,7 +90,8 @@ layer that shows the solid takes it, and the solid keeps its name. The colour is
 in the solid's options, where EffectCraft also reads and writes it, and only those twelve bytes change: recolouring every solid of
 the corpus and of a private set of 128 projects, and setting the old colours back, gives the file byte for byte, and
 EffectCraft reads each recoloured solid in its new colour. A component outside 0 to 1, or not a number, is refused.
-A solid's layer whose colour is set by an effect (Fill, for one) still shows the effect's colour.
+A solid's layer whose colour is set by an effect (Fill, for one) still shows the effect's colour, and a null or
+adjustment layer, which is backed by a solid too, shows no colour at all.
 
 `AepLayer.SetSourceText` replaces a text layer's characters and keeps its font, size, colours and paragraph
 settings: a new paragraph takes the settings of the old paragraph in its place, or of the last one. The text
