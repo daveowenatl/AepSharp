@@ -173,13 +173,13 @@ seven effect percentages.
 | `valueAtTime` before expressions | works (100) |
 | `keyTime` | works (composition time) |
 | save (`app.project.save`) | works |
-| render a frame (render queue) | fails: the render reports no error but writes no file |
+| render a frame (render queue) | works: the frame is written as `<name>_00000.png`, a numbered sequence's first frame |
 | write a file | fails: blocked unless the app's preference allows scripts to write files (the CLI has no switch for it) |
 
 **Verdict: rehearse the probes' parsing only.** The rule needs open to work, and After Effects' open fails here.
 Everything else the rule needs works with the host-specific open that `dump.jsx` already uses (walk, both
 `valueAtTime` modes, `keyTime`, save). So phase 4 could still rehearse the whole run with that one call swapped, but
-not rendering or writing result files, which the runner needs. Results come back on standard output instead.
+not writing result files, which the runner needs. Results come back on standard output instead.
 
 **Library gaps found** (AepSharp work, not disagreements): camera options, light options, audio levels, and several
 shape items (stars, offset paths, repeaters, dashes, merges, round corners, trim type).
@@ -249,6 +249,15 @@ Built and rehearsed while phases 1–3 are under way, finished when they are.
     layer...) and save it. These become the fixtures that phase 3 was missing.
   - **Measure:** answer the open questions with numbers: eased Orientation, automatic spatial tangents after a key
     edit, the two points where AepSharp and EffectCraft disagree, keyed checkboxes and popups, non-ASCII names.
+    Three more come from reviewing phase 0's scripts, and only After Effects can settle them:
+    - `measure/render-template`: `fidelity.jsx`'s render probe names its file `.png` but keeps the output module's
+      default template, which in After Effects is a movie format. Find the PNG sequence template on each machine
+      (names are localised), apply it, and check that the frame written is a PNG.
+    - `measure/hidden-property-reads`: whether reading a hidden property's value (Layer Styles with none applied,
+      Geometry Options under the classic renderer) throws. If it does, `dump.jsx` records each one as a host error;
+      the dump then needs to tell hidden from failed.
+    - `measure/negative-stretch-key-order`: on a layer stretched -100%, whether `keyTime(1)` is the earliest key in
+      composition time or in layer time. The comparison keeps layer-time order, which EffectCraft matches.
 - **The runner** (D4): one driver script (`.jsx`) that runs the probes on one case, writes its results and a done
   marker, and can also loop the pack. A done marker is keyed on the generated input's hash, the probe version, the
   After Effects build and the platform, so a regenerated case after a fix runs again. The case is recorded as active

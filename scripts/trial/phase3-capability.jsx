@@ -1,18 +1,22 @@
 // AepSharp trial, phase 3 capability: can EffectCraft make one change through its object model and export it?
 // The caller prepends a header that sets TRIAL: { input, output, baseline, op, comp, layer }. The script imports the
 // input with losses allowed, exports it unedited to TRIAL.baseline, makes the change, exports to TRIAL.output, and writes
-//   TRIALCAP {"op", "ok", "error", "baselineLosses", "exportLosses"}
+//   TRIALCAP {"op", "ok", "error", "baselineLosses", "exportLosses", "addedLosses"}
 // ok is true only when the export's loss details equal the baseline's as multisets, after a removal drops the details
 // that name what it removed (R2, D3; R13, D14). EffectCraft only, so JSON is available.
 
 (function () {
-    var result = { op: TRIAL.op, ok: false, error: null, baselineLosses: [], exportLosses: [] };
+    var result = { op: TRIAL.op, ok: false, error: null, baselineLosses: [], exportLosses: [], addedLosses: [] };
 
     function details(exported) {
         var out = [], i, j, losses = exported && exported.report ? exported.report.losses : null;
         if (!losses) return out;
-        for (i = 0; i < losses.length; i++)
-            for (j = 0; j < losses[i].details.length; j++) out.push(losses[i].details[j]);
+        // A loss of another shape (another build) is kept as text, so it still counts and never throws.
+        for (i = 0; i < losses.length; i++) {
+            if (!losses[i] || !(losses[i].details instanceof Array)) { out.push('a loss with no details: ' + JSON.stringify(losses[i])); continue; }
+            for (j = 0; j < losses[i].details.length; j++)
+                out.push(typeof losses[i].details[j] === 'string' ? losses[i].details[j] : 'a loss detail of another shape: ' + JSON.stringify(losses[i].details[j]));
+        }
         return out;
     }
 
@@ -96,6 +100,7 @@
             if (k < 0) throw new Error('a loss of the unedited export is missing: ' + expected[i]);
             rest.splice(k, 1);
         }
+        result.addedLosses = rest;
         if (rest.length) throw new Error('the change added losses: ' + rest.join(' | '));
         result.ok = true;
     } catch (e) {

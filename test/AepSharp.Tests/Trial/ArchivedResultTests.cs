@@ -13,7 +13,15 @@ public class ArchivedResultTests(ITestOutputHelper output)
     {
         var a = ArchivedResult.LoadAll().Single(x => $"{x.Host}/{x.CaseId}" == key);
         Assert.Empty(TrialComparison.Suppress(TrialComparison.CompareCase(TrialCatalogue.All.Single(x => x.Id == a.CaseId), a.Dump),
-            KnownDisagreement.LoadAll()));
+            KnownDisagreement.For(a.Host)));
+    }
+
+    // The known disagreements are EffectCraft's: an After Effects reading gets none of their excuses.
+    [Fact]
+    public void KnownDisagreementsExcuseOnlyEffectCraft()
+    {
+        Assert.Equal(KnownDisagreement.LoadAll().Count, KnownDisagreement.For("effectcraft").Count);
+        Assert.Empty(KnownDisagreement.For("aftereffects"));
     }
 
     // Needs the corpus, never EffectCraft: AepSharp's current reading still agrees with the archived host's (R3, D4).

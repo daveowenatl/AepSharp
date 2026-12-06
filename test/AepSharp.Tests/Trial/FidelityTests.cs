@@ -58,7 +58,7 @@ public class FidelityTests(ITestOutputHelper output)
                 // The queue as the probe leaves it, once every probe has run.
                 var w = writeLn;
                 writeLn = function (t) {
-                    if (String(t).indexOf('TRIALFIDELITY ') === 0) w('QUEUED ' + app.project.renderQueue.item(1).render);
+                    if (String(t).indexOf('TRIALFIDELITY ') === 0) w('QUEUED ' + app.project.renderQueue.item(1).render + ' ' + app.project.renderQueue.numItems);
                     return w.apply(this, arguments);
                 };
             })(app.run);
@@ -69,7 +69,7 @@ public class FidelityTests(ITestOutputHelper output)
         {
             var stdout = EffectCraftCli.RunScript(FidelityScript("effectcraft", saved, queued), TimeSpan.FromSeconds(180));
             Assert.Contains("RENDERING 1", stdout);
-            Assert.Contains("QUEUED true", stdout);
+            Assert.Contains("QUEUED true 1", stdout);   // the job is queued again, and the probe's own item is gone
             using var report = JsonDocument.Parse(stdout.Split('\n').Single(l => l.StartsWith("TRIALFIDELITY ", StringComparison.Ordinal))["TRIALFIDELITY ".Length..]);
             Assert.True(report.RootElement.GetProperty("render-frame").GetProperty("ok").GetBoolean(), report.RootElement.GetProperty("render-frame").ToString());
         }

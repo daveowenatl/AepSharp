@@ -85,6 +85,16 @@ public class DumpTests
         Assert.Contains(dump.Losses, l => l.Contains("no details", StringComparison.Ordinal));
     }
 
+    // A detail that isn't text (another build) is listed as text, so the dump still parses.
+    [SkippableFact, Trait("Category", "EffectCraft")]
+    public void ALossDetailOfAnotherShapeStillParses()
+    {
+        const string odd = "(function (run) { app.run = function (id) { var r = run.apply(app, arguments);"
+            + " if (id === 'file.importAep' && r && r.report && r.report.losses) r.report.losses.push({ details: [{ code: 7 }] }); return r; }; })(app.run);\n";
+        var dump = TrialDumpRunner.RunInEffectCraft(Fixture("Property-01.aep"), [], prelude: odd);
+        Assert.Contains(dump.Losses, l => l.Contains("another shape", StringComparison.Ordinal) && l.Contains("7", StringComparison.Ordinal));
+    }
+
     private static string DumpScript(string host, string? output, string prelude) =>
         TrialDumpRunner.Header(host, Path.GetFullPath(Fixture("Property-01.aep")), output, []) + prelude
         + File.ReadAllText(Path.Combine("trial", "dump.jsx"));

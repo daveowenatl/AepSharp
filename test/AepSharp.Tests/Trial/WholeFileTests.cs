@@ -177,15 +177,51 @@ public class WholeFileTests
         Assert.Equal(("missing-in-aepsharp", "2 keys"), (mismatch.Reason, mismatch.Actual));
     }
 
-    // The host reports a layer's markers as a property with keys; AepSharp as the layer's markers: their counts compare.
+    // A layer's marker count compares both ways, whatever the host's ADBE Marker property holds.
     [Fact]
     public void AMarkerCountTheHostReadsDifferentlyIsReported()
     {
-        static TrialDump Markers(int keys) => WithLayerProps(WithOpacity(100), props =>
-            [.. props.Where(p => p.Path != "ADBE Marker"), new DumpProp("ADBE Marker", "ADBE Marker", null, null, keys, [.. Enumerable.Range(0, keys).Select(k => new DumpKey(k, null))], null, false, true, null)]);
+        static TrialDump Markers(int count)
+        {
+            var dump = WithOpacity(100);
+            var layer = dump.Comps[0].Layers[0];
+            var markers = Enumerable.Range(0, count).Select(k => new DumpMarker(k, 0, "m")).ToList();
+            return dump with { Comps = [dump.Comps[0] with { Layers = [layer with { Markers = markers }, .. dump.Comps[0].Layers.Skip(1)] }, .. dump.Comps.Skip(1)] };
+        }
         Assert.DoesNotContain(CompareWithSample(Markers(0)), m => m.Path == "ADBE Marker");
         var mismatch = Assert.Single(CompareWithSample(Markers(1)), m => m.Path == "ADBE Marker");
         Assert.Equal(("marker-count", "0 markers", "1 markers"), (mismatch.Reason, mismatch.Expected, mismatch.Actual));
+    }
+
+    // Markers only AepSharp reads: the host's empty marker property (no keys, no value) must not hide them.
+    [SkippableFact]
+    public void MarkersTheHostLacksAreReported()
+    {
+        var project = AepProject.Open(CorpusFile("markers.aep"));
+        var self = TrialComparison.SelfDump(project, new TrialCase("t/self", "markers.aep", "t", _ => { }, []));
+        var none = self with
+        {
+            Comps = [.. self.Comps.Select(c => c with { Layers = [.. c.Layers.Select(l => l with
+            {
+                Markers = [],
+                Props = [.. l.Props.Where(p => p.Path != "ADBE Marker"), new DumpProp("ADBE Marker", "ADBE Marker", null, null, 0, [], null, false, true, null)],
+            })] })],
+        };
+        var expected = self.Comps.Sum(c => c.Layers.Count(l => l.Markers.Count > 0));
+        Assert.True(expected > 0);
+        Assert.Equal(expected, TrialComparison.CompareWholeFile("markers.aep", project, none, []).Count(m => m.Reason == "marker-count"));
+    }
+
+    // A host text counts as read only when AepSharp reads the text, not merely the property's keys.
+    [Fact]
+    public void KeysWithoutTheTextDoNotCoverAHostText()
+    {
+        var theirs = new DumpProp("ADBE Text Properties/ADBE Text Document", "ADBE Text Document", null, "Hello", 2, [], null, false, true, null);
+        Assert.False(TrialComparison.Covers(theirs with { Text = null }, theirs));
+        Assert.True(TrialComparison.Covers(theirs, theirs));
+        var shape = new DumpProp("p", "p", null, null, 2, [], null, false, true, null);
+        Assert.True(TrialComparison.Covers(shape, shape));
+        Assert.False(TrialComparison.Covers(null, shape));
     }
 
     // An exact entry naming a file suppresses that file's mismatch only.

@@ -20,6 +20,9 @@ internal sealed record KnownDisagreement(string PathPattern, string? File, strin
         JsonSerializer.Deserialize<List<KnownDisagreement>>(
             System.IO.File.ReadAllText(Path.Combine("trial", "known-disagreements.json")), Options)!;
 
+    /// <summary>The disagreements that excuse <paramref name="host"/>'s readings: every one is EffectCraft's.</summary>
+    public static IReadOnlyList<KnownDisagreement> For(string host) => host == "effectcraft" ? LoadAll() : [];
+
     /// <summary>Whether this entry names its values; one that doesn't is a group, giving a reason only.</summary>
     public bool IsExact => Expected is not null && Actual is not null;
 

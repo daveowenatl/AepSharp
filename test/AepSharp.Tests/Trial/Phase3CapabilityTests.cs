@@ -57,6 +57,28 @@ public class Phase3CapabilityTests
 
     public static TheoryData<string> OpNames() => new(Ops.Select(o => o.Name));
 
+    // A known limitation excuses only its own losses: an unrelated loss beside it still fails.
+    [Fact]
+    public void ALimitationExcusesOnlyItsOwnLosses()
+    {
+        static CapabilityResult Added(params string[] losses) => new("op", false, "the change added losses: " + string.Join(" | ", losses), [], [], losses);
+        Assert.True(Phase3Capability.OnlyLimitation(Added("C: 'L' has keys on a popup, checkbox, angle or integer slider are not written"), NoSampledKeys));
+        Assert.False(Phase3Capability.OnlyLimitation(Added("keys on a popup, checkbox, angle or integer slider are not written", "C: 'L' was lost"), NoSampledKeys));
+        Assert.False(Phase3Capability.OnlyLimitation(new("op", false, "boom: " + NoSampledKeys, [], [], []), NoSampledKeys));
+    }
+
+    // A loss of another shape in the exports (no details) must not fail the op.
+    [SkippableFact, Trait("Category", "EffectCraft")]
+    public void ALossWithoutDetailsDoesNotFailTheOp()
+    {
+        const string odd = "(function (run) { app.run = function (id) { var r = run.apply(app, arguments);"
+            + " if (id === 'file.exportAep' && r && r.report && r.report.losses) r.report.losses.push({ kind: 'odd' }); return r; }; })(app.run);\n";
+        var output = Path.Combine(Path.GetTempPath(), $"trial-cap-{Guid.NewGuid():N}.aep");
+        var baseline = Path.Combine(Path.GetTempPath(), $"trial-cap-base-{Guid.NewGuid():N}.aep");
+        try { Assert.True(Phase3Capability.Run(CorpusFile("layers-comps.aep"), output, baseline, "add-composition", "", 0, odd).Ok); }
+        finally { File.Delete(output); File.Delete(baseline); }
+    }
+
     [SkippableTheory, MemberData(nameof(OpNames)), Trait("Category", "EffectCraft")]
     public void EffectCraftMakesAndExportsTheChange(string name)
     {
@@ -67,7 +89,7 @@ public class Phase3CapabilityTests
         try
         {
             var result = Phase3Capability.Run(input, output, baseline, op.Name, op.Comp, op.Layer);
-            Skip.If(!result.Ok && op.Limitation is not null && result.Error?.Contains(op.Limitation) == true,
+            Skip.If(op.Limitation is not null && Phase3Capability.OnlyLimitation(result, op.Limitation),
                 $"EffectCraft can't export {op.Name}: {op.Limitation}; phase 3 builds it against the corpus's own records (D2)");
             Assert.True(result.Ok, $"{op.Name}: {result.Error}");
             // Against the unedited export, so what import and export alone change can't pass for (or hide) the op's change.

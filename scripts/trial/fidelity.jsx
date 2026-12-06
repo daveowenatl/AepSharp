@@ -99,17 +99,19 @@
     probe('render-frame', function () {
         // Only the probe's own item renders: a project saved with queued jobs would write to their own outputs.
         var queue = app.project.renderQueue, c = comp('641-'), held = [], i, item, names, f;
-        for (i = 1; i <= queue.numItems; i++) {
-            if (queue.item(i).render) { held.push(queue.item(i)); queue.item(i).render = false; }
-        }
         try {
+            for (i = 1; i <= queue.numItems; i++) {
+                if (queue.item(i).render) { held.push(queue.item(i)); queue.item(i).render = false; }
+            }
             item = queue.items.add(c);
             item.timeSpanStart = 0;
             item.timeSpanDuration = c.frameDuration;
             item.outputModule(1).file = new File(TRIAL.output + '.png');
             queue.render();
         } finally {
+            // The queue as it was: the jobs held back go back on, and the probe's own item goes.
             for (i = 0; i < held.length; i++) held[i].render = true;
+            if (item) item.remove();
         }
         // One frame may be written as the named file or as the first of a numbered sequence.
         names = ['.png', '_00000.png', '00000.png', '_0.png'];

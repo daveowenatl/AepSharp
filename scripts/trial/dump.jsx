@@ -192,7 +192,10 @@
                     result.losses.push('a loss with no details: ' + json(report.report.losses[i]));
                     continue;
                 }
-                for (j = 0; j < report.report.losses[i].details.length; j++) result.losses.push(report.report.losses[i].details[j]);
+                for (j = 0; j < report.report.losses[i].details.length; j++) {
+                    k = report.report.losses[i].details[j];
+                    result.losses.push(typeof k === 'string' ? k : 'a loss detail of another shape: ' + json(k));
+                }
             }
     } else {
         // A modal dialog would stop an unattended run, and a failed open would leave another project to walk.

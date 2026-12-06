@@ -198,21 +198,18 @@ internal static class TrialComparison
                     }
                     foreach (var (expected, actual, reason) in CompareKeys(mine, theirs)) Here(expected, actual, reason);
                 }
+                // Markers: AepSharp reads them as the layer's, the host as a property whose keys they are. The counts
+                // compare here, both ways, whatever that property holds.
+                if (host.Markers.Count != layer.Markers.Count)
+                    Miss(comp.Name, layer.Index, "ADBE Marker", $"{layer.Markers.Count} markers", $"{host.Markers.Count} markers", "marker-count");
                 var aepComp = TrialCatalogue.Comp(project, comp.Name);
                 var aepLayer = aepComp.CompositionLayers[layer.Index - 1];
                 // A shape or mask path has keys but no value: it counts too.
                 foreach (var theirs in host.Props.Where(p => p.Value is not null || p.Text is not null || p.NumKeys > 0))
                 {
-                    if (ignored.Contains((comp.Name, layer.Index, theirs.Path))) continue;
-                    // The host reports a layer's markers as a property whose keys are the markers; AepSharp reads them as
-                    // the layer's markers, so the counts compare.
-                    if (theirs.Path == "ADBE Marker")
-                    {
-                        if (theirs.NumKeys != layer.Markers.Count)
-                            Miss(comp.Name, layer.Index, theirs.Path, $"{layer.Markers.Count} markers", $"{theirs.NumKeys} markers", "marker-count");
-                        continue;
-                    }
-                    if (selfProps.TryGetValue(theirs.Path, out var mine) && (mine.Value is not null || mine.Text is not null || mine.NumKeys > 0)) continue;
+                    if (ignored.Contains((comp.Name, layer.Index, theirs.Path)) || theirs.Path == "ADBE Marker") continue;
+                    selfProps.TryGetValue(theirs.Path, out var mine);
+                    if (Covers(mine, theirs)) continue;
                     // A default the file leaves out: the host fills it in, AepSharp reports nothing (AfterEffectsDefaults).
                     // Only a still one: a key or a live expression moves the value away from the default.
                     var still = theirs.NumKeys == 0 && !(theirs.Expression is not null && theirs.ExpressionEnabled);
@@ -232,6 +229,13 @@ internal static class TrialComparison
             Miss("", 0, "", "nothing lost", Quote(loss), "host-loss");
         return Suppress(found, known);
     }
+
+    /// <summary>
+    /// Whether AepSharp's reading of a path covers what the host read there: a text only by a text (a text document's
+    /// keys without its string don't), anything else by a value, a text or keys.
+    /// </summary>
+    internal static bool Covers(DumpProp? mine, DumpProp theirs) =>
+        mine is not null && (theirs.Text is not null ? mine.Text is not null : mine.Value is not null || mine.Text is not null || mine.NumKeys > 0);
 
     /// <summary>
     /// The key differences between AepSharp's reading and the host's of one property: count, then each key's time and
