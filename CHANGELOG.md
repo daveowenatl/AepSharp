@@ -55,6 +55,7 @@ Values read from the same file can differ, because these readings were corrected
 | 0.17.0 | `AepProperty.IsIgnored` on a 2D layer's Z Position, Orientation, X and Y Rotation | false | true: After Effects ignores them (a camera or light is always 3D) |
 | 0.18.0 | `AepLayer.SourceText` | trailing spaces, tabs and line breaks trimmed | only the closing paragraph end dropped: trailing spaces and an empty last paragraph are kept |
 | Unreleased | `AepProperty.IsIgnored` on a camera's or light's Opacity and Scale, and an ambient light's Position | false | true: After Effects stores them but does not use them |
+| Unreleased | `AepProperty.Value` of Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue, Saturation and Lightness | the default in the effect's definition (for an instance whose definitions are another's copy, often that instance's value) | the value After Effects shows, from the effect's data (Levels: the RGB channel's) |
 
 **`FromStream` reads its stream to the end** (0.8.1). Bytes after the project are kept, so that `Save` writes them
 back, and more than 16 MiB of them is refused with `InvalidDataException` (0.9.0). Pass a stream that ends where the
@@ -104,9 +105,12 @@ size of the project: a large file still makes a large model.
   - an integer slider's value that is not whole.
 
   Every value stored in the corpus and in a private set of 128 projects passes these checks.
-- **Breaking:** Levels' input and output values and gamma, and Hue/Saturation's master hue, saturation and
-  lightness, refuse every edit with `InvalidOperationException` while they have no record. After Effects keeps them
-  in the effect's data, so a value record written for one would change nothing.
+- Levels' input and output values and gamma (of the RGB channel), and Hue/Saturation's master hue, saturation and
+  lightness, are read from the effect's data, where After Effects keeps them, and `SetValue` writes them there (a
+  Levels value as a 32-bit float, a Hue/Saturation value as a whole number). **Breaking:** keys and an expression,
+  which would need a value record of their own that After Effects ignores, are refused with
+  `InvalidOperationException`, as is every edit when the effect's data is of a form this library does not read:
+  keyed data, data under an expression, or a Channel (Channel Control) other than RGB (Master).
 
 ### Fixed
 
