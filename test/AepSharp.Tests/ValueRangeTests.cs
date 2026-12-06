@@ -116,6 +116,51 @@ public class ValueRangeTests
         Assert.Equal([max], Parameter(Reopen(project), matchName).Value);
     }
 
+    // Exposure's Gamma Correction takes 0.1 to 10 (EffectCraft's case 389), its minimum stored as the f32 nearest 0.1,
+    // which is a little more than 0.1.
+    [SkippableFact]
+    public void AFloatSlidersBoundIsComparedAtItsOwnPrecision()
+    {
+        var project = AepProject.Open(CorpusFile("effects.aep"));
+        var gamma = Parameter(project, "ADBE Exposure2-0005");
+        Assert.Equal(((double)0.1f, 10.0), AepProperty.ValidRange(gamma.Definition!.GetBytes()));
+
+        gamma.SetValue(0.1);
+        gamma.SetValue(10);
+        var refused = Assert.Throws<ArgumentOutOfRangeException>(() => gamma.SetValue(0.0999));
+        Assert.Contains("from 0.1 to 10", refused.Message);
+        Assert.Throws<ArgumentOutOfRangeException>(() => gamma.SetValue(10.001));
+    }
+
+    // Glow's A & B Midpoint, a fixed slider of a fraction: 0.01 to 0.99, stored in 16.16 as a little less and more.
+    [SkippableFact]
+    public void AFixedSlidersFractionalRangeIsChecked()
+    {
+        var project = AepProject.Open(CorpusFile("effects.aep"));
+        var midpoint = Parameter(project, "ADBE Glo2-0011");
+        Assert.Equal((655 / 65536.0, 64881 / 65536.0), AepProperty.ValidRange(midpoint.Definition!.GetBytes()));
+
+        AssertRefused<ArgumentOutOfRangeException>(project, () => midpoint.SetValue(0.005));
+        AssertRefused<ArgumentOutOfRangeException>(project, () => midpoint.SetValue(0.995));
+        midpoint.SetValue(0.01);
+        midpoint.SetValue(0.99);
+    }
+
+    // A key's value is checked as the property's is: Tint's Amount to Tint, keyed, takes 0 to 100.
+    [SkippableFact]
+    public void AKeysValueIsCheckedAgainstTheRange()
+    {
+        var project = AepProject.Open(CorpusFile("effects.aep"));
+        AepProperty Keyed(AepProject p) => Layers(p).SelectMany(l => l.Effects).SelectMany(e => e.Properties)
+            .First(x => x.MatchName == "ADBE Tint-0003" && x.KeyframeCount > 0);
+        var amount = Keyed(project);
+
+        AssertRefused<ArgumentOutOfRangeException>(project, () => amount.Keyframes[0].SetValue(101));
+        AssertRefused<ArgumentOutOfRangeException>(project, () => amount.Keyframes[0].SetValue(-1));
+        amount.Keyframes[0].SetValue(100);
+        Assert.Equal([100.0], Keyed(Reopen(project)).Keyframes[0].Value);
+    }
+
     [SkippableFact]
     public void AnIntegerSliderTakesWholeNumbers()
     {

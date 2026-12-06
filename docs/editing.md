@@ -68,7 +68,9 @@ by `SetValue`, `AddKeyframe` and a key's `SetValue`:
   (the `(-` items of Invert's Channel);
 - an integer slider's value that is not whole;
 - a slider's value outside its valid range: the values its parameter accepts, which its definition holds (Gaussian
-  Blur's Blurriness 0 to 30,000, Fast Box Blur's Iterations 1 to 50), wider than the range its slider covers.
+  Blur's Blurriness 0 to 30,000, Fast Box Blur's Iterations 1 to 50), wider than the range its slider covers. A float
+  slider's bounds are 32-bit floats, and a value is compared at that precision, so Exposure's Gamma Correction takes
+  0.1 although its stored minimum is a little more.
 
 Every value the corpus and the private set store passes these checks.
 

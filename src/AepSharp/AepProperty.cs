@@ -826,8 +826,16 @@ public class AepProperty
             case PropertyType.OneD when pard[15] == IntegerSliderType && value.Any(v => v != Math.Floor(v)):
                 throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' is an integer slider: it takes whole numbers");
         }
-        if (ValidRange(pard) is var (min, max) && value.Any(v => v < min || v > max))
-            throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' takes values from {min} to {max}");
+        // A float slider's range is two f32s, which may not hold the decimal After Effects shows (Exposure's Gamma
+        // Correction: 0.1 is 0.10000000149011612): the value is compared at that precision, so 0.1 is in range.
+        if (ValidRange(pard) is var (min, max))
+        {
+            var asFloat = pard[15] == FloatSliderType;
+            if (value.Any(v => (asFloat ? (float)v : v) is var compared && (compared < min || compared > max)))
+                throw new ArgumentOutOfRangeException(nameof(value), asFloat
+                    ? $"'{MatchName}' takes values from {(float)min} to {(float)max}"
+                    : $"'{MatchName}' takes values from {min} to {max}");
+        }
     }
 
     private const byte IntegerSliderType = 0x01;
