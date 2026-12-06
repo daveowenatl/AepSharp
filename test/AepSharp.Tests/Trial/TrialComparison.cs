@@ -5,7 +5,8 @@ namespace AepSharp.Tests;
 /// <summary>One thing a host read differently from what was expected. <see cref="Reason"/> says which check failed.</summary>
 internal sealed record Mismatch(string CaseOrFile, string Comp, int Layer, string Path, string Expected, string Actual, string Reason)
 {
-    public override string ToString() => $"{CaseOrFile} | {Comp} layer {Layer} | {Path} | {Reason}: expected {Expected}, got {Actual}";
+    public override string ToString() =>
+        $"{TrialComparison.Escape(CaseOrFile)} | {TrialComparison.Escape(Comp)} layer {Layer} | {TrialComparison.Escape(Path)} | {Reason}: expected {Expected}, got {Actual}";
 }
 
 /// <summary>Compares what a host read (a <see cref="TrialDump"/>) with what a case expects.</summary>
@@ -51,7 +52,11 @@ internal static class TrialComparison
         var sample = 0;
         foreach (var o in c.Observations)
         {
-            var reading = Read(o, reference, o.Kind == ObservationKind.SampleAt ? sample++ : -1);
+            var index = o.Kind == ObservationKind.SampleAt ? sample++ : -1;
+            // A reference sample taken at another time or in another mode is no reading of this observation.
+            var problem = index >= 0 ? SampleProblem(c, o, reference, index, null) : null;
+            if (problem is { } p) found.Add(new Mismatch(c.Id, o.Comp, o.Layer, o.Path, p.Expected, p.Actual, "reference-" + p.Reason));
+            var reading = problem is null ? Read(o, reference, index) : null;
             if (reading is null)
             {
                 found.Add(new Mismatch(c.Id, o.Comp, o.Layer, o.Path, "a reading in the reference", "none", "absent"));
@@ -75,8 +80,9 @@ internal static class TrialComparison
             var items = dump.Items.Where(i => i.Name == o.Text).ToList();
             return items.Count != 1 ? null : o.Kind == ObservationKind.ItemName ? o : o with { Numbers = items[0].SolidColor };
         }
-        var comp = dump.Comps.SingleOrDefault(x => x.Name == o.Comp);
-        if (comp is null) return null;
+        var named = dump.Comps.Where(x => x.Name == o.Comp).ToList();
+        if (named.Count != 1) return null;
+        var comp = named[0];
         if (o.Kind == ObservationKind.MarkerComment && o.Layer == 0) return MarkerReading(comp.Markers);
         var layer = comp.Layers.FirstOrDefault(l => l.Index == o.Layer);
         if (layer is null) return null;
@@ -127,8 +133,9 @@ internal static class TrialComparison
     public static TrialDump SelfDump(AepProject project, TrialCase c) => SelfReading(project, SamplesOf(c)).Dump;
 
     /// <summary>
-    /// Compares everything AepSharp reads from <paramref name="project"/> (static values, key counts, key times and
-    /// key values, and a text document's string) with what the host read, both ways: a value the host reads where
+    /// Compares AepSharp's property readings of <paramref name="project"/> (static values, key counts, key times and
+    /// key values, and a text document's string), its compositions and layer counts with what the host read, both ways.
+    /// Items and layer fields (name, timing, markers, text runs) are left to the catalogue's cases. For properties: a value the host reads where
     /// AepSharp has none is a <c>missing-in-aepsharp</c> mismatch, so a reader regression can't shrink coverage
     /// (R11, D12). Expected is AepSharp's reading, actual the host's. Properties After Effects ignores are skipped, and
     /// a file whose composition names repeat is reported as unaddressable rather than compared (D13).
@@ -140,6 +147,19 @@ internal static class TrialComparison
         void Miss(string comp, int layer, string path, string expected, string actual, string reason) =>
             found.Add(new Mismatch(file, comp, layer, path, expected, actual, reason));
 
+        // A read the host could not make is listed, never taken for the value it fell back to.
+        foreach (var item in dump.Items.Where(i => i.Error is not null))
+            Miss("", 0, "item " + item.Name, "no error", Quote(item.Error), "host-error");
+        foreach (var hostComp in dump.Comps)
+        {
+            if (hostComp.Error is not null) Miss(hostComp.Name, 0, "", "no error", Quote(hostComp.Error), "host-error");
+            foreach (var hostLayer in hostComp.Layers)
+            {
+                if (hostLayer.Error is not null) Miss(hostComp.Name, hostLayer.Index, "", "no error", Quote(hostLayer.Error), "host-error");
+                foreach (var prop in hostLayer.Props.Where(p => p.Error is not null))
+                    Miss(hostComp.Name, hostLayer.Index, prop.Path, "no error", Quote(prop.Error), "host-error");
+            }
+        }
         foreach (var group in self.Comps.GroupBy(x => x.Name).Where(g => g.Count() > 1))
             Miss(group.Key, 0, "", "one composition named " + Quote(group.Key), $"{group.Count()}", "unaddressable");
         foreach (var comp in self.Comps.GroupBy(x => x.Name).Where(g => g.Count() == 1).Select(g => g.Single()))
@@ -175,30 +195,21 @@ internal static class TrialComparison
                         Here($"{mine.NumKeys} keys", "no such path", "absent");
                         continue;
                     }
-                    if (mine.NumKeys != theirs.NumKeys)
-                    {
-                        Here($"{mine.NumKeys} keys", $"{theirs.NumKeys} keys", "key-count");
-                        continue;
-                    }
-                    for (var k = 0; k < mine.Keys.Count; k++)
-                    {
-                        IReadOnlyList<double>? MyTime() => mine.Keys[k].Time is { } t ? [t] : null;
-                        IReadOnlyList<double>? TheirTime() => theirs.Keys[k].Time is { } t ? [t] : null;
-                        if (!Close(MyTime(), TheirTime(), 1e-4))
-                            Here($"key {k + 1} at {Format(MyTime())}", $"key {k + 1} at {Format(TheirTime())}", "key-times");
-                        if (mine.Keys[k].Value is not null && !Close(mine.Keys[k].Value, theirs.Keys[k].Value, 1e-4))
-                            Here($"key {k + 1} {Format(mine.Keys[k].Value)}", $"key {k + 1} {Format(theirs.Keys[k].Value)}", "key-values");
-                    }
+                    foreach (var (expected, actual, reason) in CompareKeys(mine, theirs)) Here(expected, actual, reason);
                 }
                 var aepComp = TrialCatalogue.Comp(project, comp.Name);
                 var aepLayer = aepComp.CompositionLayers[layer.Index - 1];
-                foreach (var theirs in host.Props.Where(p => p.Value is not null))
+                foreach (var theirs in host.Props.Where(p => p.Value is not null || p.Text is not null))
                 {
                     if (ignored.Contains((comp.Name, layer.Index, theirs.Path))) continue;
-                    if (selfProps.TryGetValue(theirs.Path, out var mine) && (mine.Value is not null || mine.NumKeys > 0)) continue;
+                    if (selfProps.TryGetValue(theirs.Path, out var mine) && (mine.Value is not null || mine.Text is not null || mine.NumKeys > 0)) continue;
                     // A default the file leaves out: the host fills it in, AepSharp reports nothing (AfterEffectsDefaults).
-                    if (mine is null && AfterEffectsDefaults.IsDefault(theirs.Path, theirs.Value!, aepLayer, project, aepComp)) continue;
-                    Miss(comp.Name, layer.Index, theirs.Path, mine is null ? "no such path" : "no value", Format(theirs.Value), "missing-in-aepsharp");
+                    // Only a still one: a key or a live expression moves the value away from the default.
+                    var still = theirs.NumKeys == 0 && !(theirs.Expression is not null && theirs.ExpressionEnabled);
+                    if (mine is null && still && theirs.Value is not null
+                        && AfterEffectsDefaults.IsDefault(theirs.Path, theirs.Value, aepLayer, project, aepComp)) continue;
+                    Miss(comp.Name, layer.Index, theirs.Path, mine is null ? "no such path" : "no value",
+                        theirs.Value is not null ? Format(theirs.Value) : Quote(theirs.Text), "missing-in-aepsharp");
                 }
             }
         }
@@ -209,6 +220,32 @@ internal static class TrialComparison
         foreach (var loss in dump.Losses)
             Miss("", 0, "", "nothing lost", Quote(loss), "host-loss");
         return Suppress(found, known);
+    }
+
+    /// <summary>
+    /// The key differences between AepSharp's reading and the host's of one property: count, then each key's time and
+    /// value. A key value the host reads where AepSharp has none is <c>missing-in-aepsharp</c>.
+    /// </summary>
+    internal static IReadOnlyList<(string Expected, string Actual, string Reason)> CompareKeys(DumpProp mine, DumpProp theirs)
+    {
+        if (mine.NumKeys != theirs.NumKeys || mine.Keys.Count != theirs.Keys.Count)
+            return [(KeyCount(mine), KeyCount(theirs), "key-count")];
+        // A key list shorter or longer than the count (a read that failed part way) shows in the count.
+        static string KeyCount(DumpProp p) => p.Keys.Count == p.NumKeys ? $"{p.NumKeys} keys" : $"{p.NumKeys} keys ({p.Keys.Count} read)";
+        var found = new List<(string, string, string)>();
+        for (var k = 0; k < mine.Keys.Count; k++)
+        {
+            IReadOnlyList<double>? myTime = mine.Keys[k].Time is { } t ? [t] : null;
+            IReadOnlyList<double>? theirTime = theirs.Keys[k].Time is { } u ? [u] : null;
+            if (!Close(myTime, theirTime, 1e-4))
+                found.Add(($"key {k + 1} at {Format(myTime)}", $"key {k + 1} at {Format(theirTime)}", "key-times"));
+            var (mine1, theirs1) = (mine.Keys[k].Value, theirs.Keys[k].Value);
+            if (mine1 is null && theirs1 is not null)
+                found.Add(($"key {k + 1} none", $"key {k + 1} {Format(theirs1)}", "missing-in-aepsharp"));
+            else if (mine1 is not null && !Close(mine1, theirs1, 1e-4))
+                found.Add(($"key {k + 1} {Format(mine1)}", $"key {k + 1} {Format(theirs1)}", "key-values"));
+        }
+        return found;
     }
 
     /// <summary>The known disagreements that match none of <paramref name="found"/>: each must still occur (R10, D11).</summary>
@@ -278,8 +315,9 @@ internal static class TrialComparison
         IReadOnlyList<double>? value;
         if (p.PropertyType == PropertyType.LayerSelect)
         {
-            var target = p.LayerReferenceId is { } id ? comp.CompositionLayers.ToList().FindIndex(l => l.Id == id) + 1 : 0;
-            value = [target];
+            // 0 is none; a stored id that names no layer of the composition is -1, so it never reads as none.
+            var target = p.LayerReferenceId is { } id ? comp.CompositionLayers.ToList().FindIndex(l => l.Id == id) : -1;
+            value = [p.LayerReferenceId is null ? 0 : target < 0 ? -1 : target + 1];
         }
         else value = p.Value is null ? null : UnitMap.ToPanel(path, p.PropertyType, p.Value, width, height);
         var keys = p.Keyframes.Select(k => new DumpKey(layer.ToCompositionTime(k.Time),
@@ -310,8 +348,48 @@ internal static class TrialComparison
         numbers is null ? "none" : "[" + string.Join(", ", numbers.Select(n => n.ToString("R", CultureInfo.InvariantCulture))) + "]";
 
     /// <summary>Text in quotes, control characters escaped (\u000d), so a mismatch stays on one line.</summary>
-    internal static string Quote(string? text) =>
-        text is null ? "none" : "\"" + string.Concat(text.Select(ch => char.IsControl(ch) ? $"\\u{(int)ch:x4}" : ch.ToString())) + "\"";
+    internal static string Quote(string? text) => text is null ? "none" : "\"" + Escape(text) + "\"";
+
+    /// <summary>Control characters escaped (\u000d), so a name or path can't break a mismatch's line.</summary>
+    internal static string Escape(string text) =>
+        string.Concat(text.Select(ch => char.IsControl(ch) ? $"\\u{(int)ch:x4}" : ch.ToString()));
+
+    /// <summary>
+    /// What is wrong with the dump's <paramref name="index"/>th sample as a reading of <paramref name="o"/>: its
+    /// composition can't be addressed, or it was taken at another time or in the other mode. Null when it is fine
+    /// (or missing, which the caller reports). Times are composition times, as dumps hold them.
+    /// </summary>
+    private static (string Reason, string Expected, string Actual)? SampleProblem(TrialCase c, Observation o, TrialDump dump, int index, AepProject? edited)
+    {
+        if (index >= dump.Samples.Count) return null;
+        var s = dump.Samples[index];
+        if (s.Path != o.Path || s.Comp != o.Comp || s.Layer != o.Layer)
+            throw new InvalidOperationException($"{c.Id}: sample {index} is {s.Comp} {s.Layer} {s.Path}, not this observation's");
+        var comps = dump.Comps.Where(x => x.Name == o.Comp).ToList();
+        if (comps.Count != 1) return ("unaddressable", $"one composition named {Quote(o.Comp)}", $"{comps.Count}");
+        // AepSharp's own dump echoes the request (a sample it can't place keeps the requested time): only a host's is checked.
+        if (dump.Host == SelfHost) return null;
+        if (s.Mode != Mode(o.Mode)) return ("sample-mode", Mode(o.Mode), s.Mode);
+        var requested = o.SampleTime ?? throw new InvalidOperationException($"{c.Id}: a sample needs a time");
+        var layer = comps[0].Layers.FirstOrDefault(l => l.Index == o.Layer);
+        if (ToCompositionTime([requested], o.Basis, layer, edited, o) is not { } expected)
+            return ("absent", "the layer's start time and stretch", "none in the dump");
+        if (!Close(expected, [s.Time], 1e-6)) return ("sample-time", Format(expected), Format([s.Time]));
+        return null;
+    }
+
+    /// <summary>
+    /// <paramref name="times"/> in composition time: as they are in that basis; on the layer's clock, through the edited
+    /// project's <see cref="AepLayer.ToCompositionTime"/> or, with no project (an archived dump), the layer's own start
+    /// and stretch as the host read them. Null when neither is available.
+    /// </summary>
+    private static IReadOnlyList<double>? ToCompositionTime(IReadOnlyList<double> times, TimeBasis basis, DumpLayer? layer, AepProject? edited, Observation o)
+    {
+        if (basis == TimeBasis.Composition) return times;
+        if (edited is not null) return times.Select(TrialDumpRunner.FindLayer(edited, o.Comp, o.Layer).ToCompositionTime).ToList();
+        if (layer is { StartTime: { } start, Stretch: { } stretch }) return times.Select(t => start + t * stretch / 100).ToList();
+        return null;
+    }
 
     /// <summary>The comparison of one observation against a dump.</summary>
     private sealed class Check(TrialCase c, Observation o, TrialDump dump, AepProject? edited, List<Mismatch> found)
@@ -364,6 +442,12 @@ internal static class TrialComparison
                 return;
             }
 
+            // A layer-level read that failed (text styles merge into one run when they all read null) fails its observation.
+            if (o.Kind == ObservationKind.TextRuns && layer.Error is { } error && error.Contains("text", StringComparison.Ordinal))
+            {
+                Miss("host-error", Format(o.Numbers), "error: " + Quote(error));
+                return;
+            }
             switch (o.Kind)
             {
                 case ObservationKind.LayerName: Text("layer-name", layer.Name); return;
@@ -376,6 +460,12 @@ internal static class TrialComparison
             if (prop is null)
             {
                 Miss("absent", o.Text is not null ? Quote(o.Text) : Format(o.Numbers), "no such path");
+                return;
+            }
+            // A read the host couldn't make left a fallback (null, false) that could pass for the expectation.
+            if (prop.Error is not null)
+            {
+                Miss("host-error", o.Text is not null ? Quote(o.Text) : Format(o.Numbers), "error: " + Quote(prop.Error));
                 return;
             }
             switch (o.Kind)
@@ -402,14 +492,8 @@ internal static class TrialComparison
                 Numbers("key-times", actual);
                 return;
             }
-            // Live runs convert with the edited project (AepLayer.ToCompositionTime); an archived dump, which has no
-            // project, with the layer's own start and stretch as the host read them.
-            List<double> expected;
-            if (edited is not null)
-                expected = o.Numbers!.Select(TrialDumpRunner.FindLayer(edited, o.Comp, o.Layer).ToCompositionTime).ToList();
-            else if (layer is { StartTime: { } start, Stretch: { } stretch })
-                expected = o.Numbers!.Select(t => start + t * stretch / 100).ToList();
-            else
+            var expected = ToCompositionTime(o.Numbers!, o.Basis, layer, edited, o);
+            if (expected is null)
             {
                 Miss("absent", "the layer's start time and stretch", "none in the dump");
                 return;
@@ -448,9 +532,12 @@ internal static class TrialComparison
                 Miss("absent", Format(o.Numbers), $"{dump.Samples.Count} samples");
                 return;
             }
+            if (SampleProblem(c, o, dump, index, edited) is { } problem)
+            {
+                Miss(problem.Reason, problem.Expected, problem.Actual);
+                return;
+            }
             var s = dump.Samples[index];
-            if (s.Path != o.Path || s.Comp != o.Comp || s.Layer != o.Layer)
-                throw new InvalidOperationException($"{c.Id}: sample {index} is {s.Comp} {s.Layer} {s.Path}, not this observation's");
             if (dump.Host == SelfHost && s.Error == NotEvaluated) return;
             if (s.Error is not null && s.Value is null)
                 Miss("sample", Format(o.Numbers), "error: " + s.Error);

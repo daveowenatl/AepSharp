@@ -18,7 +18,8 @@ internal sealed record DumpKey(double? Time, IReadOnlyList<double>? Value);
 internal sealed record DumpProp(string Path, string MatchName, IReadOnlyList<double>? Value, string? Text, int NumKeys,
     IReadOnlyList<DumpKey> Keys, string? Expression, bool ExpressionEnabled, bool Enabled, string? Error);
 
-internal sealed record DumpMarker(double Time, double Duration, string Comment);
+/// <summary>A marker; a time or duration the host leaves out is null.</summary>
+internal sealed record DumpMarker(double? Time, double? Duration, string Comment);
 
 internal sealed record DumpRun(int Start, int Length, string? Font, double? Size, IReadOnlyList<double>? Fill);
 
@@ -33,9 +34,9 @@ internal sealed record DumpLayer(int Index, string Name, bool Enabled, double? S
         Props.FirstOrDefault(p => p.Path == path) ?? throw new KeyNotFoundException($"layer {Index} ({Name}) has no {path}");
 }
 
-internal sealed record DumpComp(string Name, int Width, int Height, IReadOnlyList<DumpMarker> Markers, IReadOnlyList<DumpLayer> Layers);
+internal sealed record DumpComp(string Name, int Width, int Height, IReadOnlyList<DumpMarker> Markers, IReadOnlyList<DumpLayer> Layers, string? Error = null);
 
-internal sealed record DumpItem(int Id, string Name, string Type, IReadOnlyList<double>? SolidColor, string? SourcePath);
+internal sealed record DumpItem(int Id, string Name, string Type, IReadOnlyList<double>? SolidColor, string? SourcePath, string? Error = null);
 
 /// <summary>A sample's answer; <see cref="DumpSample.Time"/> is in composition time, as the host read it.</summary>
 internal sealed record DumpSample(string Comp, int Layer, string Path, double Time, string Mode, IReadOnlyList<double>? Value, string? Error);
@@ -50,15 +51,15 @@ internal sealed record TrialDump(string Host, string Version, IReadOnlyList<stri
         ["host"] = Host,
         ["version"] = Version,
         ["losses"] = Losses,
-        ["items"] = Items.Select(i => new Dictionary<string, object?>
+        ["items"] = Items.Select(i => WithError(new Dictionary<string, object?>
         {
             ["id"] = i.Id,
             ["name"] = i.Name,
             ["type"] = i.Type,
             ["solidColor"] = i.SolidColor,
             ["sourcePath"] = i.SourcePath,
-        }),
-        ["comps"] = Comps.Select(c => new Dictionary<string, object?>
+        }, i.Error)),
+        ["comps"] = Comps.Select(c => WithError(new Dictionary<string, object?>
         {
             ["name"] = c.Name,
             ["width"] = c.Width,
@@ -98,7 +99,7 @@ internal sealed record TrialDump(string Host, string Version, IReadOnlyList<stri
                     ["enabled"] = p.Enabled,
                 }, p.Error)),
             }),
-        }),
+        }, c.Error)),
         ["samples"] = Samples.Select(x => WithError(new Dictionary<string, object?>
         {
             ["comp"] = x.Comp,
@@ -137,15 +138,17 @@ internal sealed record TrialDump(string Host, string Version, IReadOnlyList<stri
 
     private static DumpItem ParseItem(JsonElement e) => new(
         e.GetProperty("id").GetInt32(), e.GetProperty("name").GetString()!, e.GetProperty("type").GetString() ?? "",
-        Numbers(e.GetProperty("solidColor")), NullableString(e.GetProperty("sourcePath")));
+        Numbers(e.GetProperty("solidColor")), NullableString(e.GetProperty("sourcePath")), Error(e));
 
     private static DumpComp ParseComp(JsonElement e) => new(
         e.GetProperty("name").GetString()!, e.GetProperty("width").GetInt32(), e.GetProperty("height").GetInt32(),
         e.GetProperty("markers").EnumerateArray().Select(ParseMarker).ToList(),
-        e.GetProperty("layers").EnumerateArray().Select(ParseLayer).ToList());
+        e.GetProperty("layers").EnumerateArray().Select(ParseLayer).ToList(), Error(e));
+
+    private static string? Error(JsonElement e) => e.TryGetProperty("error", out var error) ? NullableString(error) : null;
 
     private static DumpMarker ParseMarker(JsonElement e) =>
-        new(e.GetProperty("time").GetDouble(), e.GetProperty("duration").GetDouble(), e.GetProperty("comment").GetString() ?? "");
+        new(NullableDouble(e.GetProperty("time")), NullableDouble(e.GetProperty("duration")), e.GetProperty("comment").GetString() ?? "");
 
     private static DumpLayer ParseLayer(JsonElement e) => new(
         e.GetProperty("index").GetInt32(), e.GetProperty("name").GetString()!, e.GetProperty("enabled").GetBoolean(),

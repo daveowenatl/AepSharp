@@ -36,12 +36,13 @@ public class WholeFileTests
         var lines = Run.Value.Files.Select(m => m.ToString()).Order(StringComparer.Ordinal).ToList();
         if (Environment.GetEnvironmentVariable("AEPSHARP_TRIAL_REBASELINE") == "1")
         {
+            // Rewriting the baseline checks nothing, so it never passes: review the diff, then run without the variable.
             File.WriteAllLines(EffectCraftBaseline.SourcePath(), lines);
-            return;
+            Assert.Fail($"rebaselined {lines.Count} lines to {EffectCraftBaseline.SourcePath()}; review the diff, then rerun without AEPSHARP_TRIAL_REBASELINE");
         }
-        var baseline = EffectCraftBaseline.Load();
-        Assert.Empty(lines.Except(baseline, StringComparer.Ordinal));   // new mismatches
-        Assert.Empty(baseline.Except(lines, StringComparer.Ordinal));   // ones that no longer occur
+        var (added, removed) = EffectCraftBaseline.Differences(lines, EffectCraftBaseline.Load());
+        Assert.Empty(added);     // new mismatches, or ones that now occur more often
+        Assert.Empty(removed);   // ones that no longer occur as often
     }
 
     // Every whole-file mismatch is explained by a known disagreement (a group or an exact entry).
@@ -131,6 +132,92 @@ public class WholeFileTests
     {
         var found = TrialComparison.CompareWholeFile("Property-01.aep", AepProject.Open(Fixture("Property-01.aep")), WithOpacity(100), []);
         Assert.DoesNotContain(found, m => m.Path == "ADBE Transform Group/ADBE Opacity");
+    }
+
+    private static TrialDump WithLayerProps(TrialDump dump, Func<IReadOnlyList<DumpProp>, IReadOnlyList<DumpProp>> change)
+    {
+        var layer = dump.Comps[0].Layers[0];
+        return dump with { Comps = [dump.Comps[0] with { Layers = [layer with { Props = change(layer.Props) }, .. dump.Comps[0].Layers.Skip(1)] }, .. dump.Comps.Skip(1)] };
+    }
+
+    private static IReadOnlyList<Mismatch> CompareWithSample(TrialDump dump) =>
+        TrialComparison.CompareWholeFile("Property-01.aep", AepProject.Open(Fixture("Property-01.aep")), dump, []);
+
+    // A default is only a default when nothing moves it: an animated or expression-driven property AepSharp drops shows.
+    [Fact]
+    public void AnAnimatedHostPropertyIsNotTakenForAnOmittedDefault()
+    {
+        var keyed = WithLayerProps(WithOpacity(100), props => props.Select(p => p.Path == "ADBE Transform Group/ADBE Opacity"
+            ? p with { NumKeys = 2, Keys = [new DumpKey(0, [100]), new DumpKey(1, [0])] } : p).ToList());
+        Assert.Contains(CompareWithSample(keyed), m => m.Reason == "missing-in-aepsharp" && m.Path == "ADBE Transform Group/ADBE Opacity");
+        var expression = WithLayerProps(WithOpacity(100), props => props.Select(p => p.Path == "ADBE Transform Group/ADBE Opacity"
+            ? p with { Expression = "wiggle(1, 50)", ExpressionEnabled = true } : p).ToList());
+        Assert.Contains(CompareWithSample(expression), m => m.Reason == "missing-in-aepsharp" && m.Path == "ADBE Transform Group/ADBE Opacity");
+    }
+
+    // A text document carries its string in Text, not Value; one AepSharp doesn't read must still show (R11, D12).
+    [Fact]
+    public void AHostTextAepSharpLacksIsReported()
+    {
+        const string path = "ADBE Text Properties/ADBE Text Document";
+        var dump = WithLayerProps(WithOpacity(100), props =>
+            [.. props, new DumpProp(path, "ADBE Text Document", null, "Hello", 0, [], null, false, true, null)]);
+        var mismatch = Assert.Single(CompareWithSample(dump), m => m.Path == path);
+        Assert.Equal(("missing-in-aepsharp", "\"Hello\""), (mismatch.Reason, mismatch.Actual));
+    }
+
+    [Fact]
+    public void KeyListsOfDifferentLengthAreAMismatchNotACrash()
+    {
+        var mine = new DumpProp("p", "p", null, null, 1, [new DumpKey(0, [1]), new DumpKey(1, [2])], null, false, true, null);
+        var theirs = mine with { Keys = [new DumpKey(0, [1])] };
+        Assert.Equal("key-count", Assert.Single(TrialComparison.CompareKeys(mine, theirs)).Reason);
+    }
+
+    [Fact]
+    public void AHostKeyValueAepSharpLacksIsReported()
+    {
+        var mine = new DumpProp("p", "p", null, null, 1, [new DumpKey(0, null)], null, false, true, null);
+        var theirs = mine with { Keys = [new DumpKey(0, [5])] };
+        Assert.Equal("missing-in-aepsharp", Assert.Single(TrialComparison.CompareKeys(mine, theirs)).Reason);
+    }
+
+    // A read the host couldn't make is listed with its error, never taken for the default it fell back to.
+    [Fact]
+    public void HostReadErrorsAreReported()
+    {
+        var dump = WithLayerProps(WithOpacity(100), props => props.Select(p => p.Path == "ADBE Transform Group/ADBE Opacity" ? p with { Error = "enabled: boom" } : p).ToList());
+        dump = dump with
+        {
+            Items = [dump.Items[0] with { Error = "solidColor: item boom" }, .. dump.Items.Skip(1)],
+            Comps = [dump.Comps[0] with { Error = "markers: comp boom", Layers = [dump.Comps[0].Layers[0] with { Error = "text: layer boom" }, .. dump.Comps[0].Layers.Skip(1)] }, .. dump.Comps.Skip(1)],
+        };
+        var errors = CompareWithSample(dump).Where(m => m.Reason == "host-error").Select(m => m.Actual).ToList();
+        Assert.Equal(4, errors.Count);
+        Assert.All(["enabled: boom", "item boom", "comp boom", "layer boom"], e => Assert.Contains(errors, a => a.Contains(e)));
+    }
+
+    [Fact]
+    public void TheBaselineCountsRepeatedLines()
+    {
+        var (added, removed) = EffectCraftBaseline.Differences(["a", "a", "b"], ["a", "b", "b"]);
+        Assert.Equal(["a"], added);
+        Assert.Equal(["b"], removed);
+    }
+
+    [Fact]
+    public void AMismatchStaysOnOneLine() =>
+        Assert.DoesNotContain('\n', new Mismatch("f.aep", "comp\nname", 1, "path\rpart", "e", "a", "value").ToString().Replace("\r", "\n"));
+
+    // A layer parameter whose stored id names no layer is not "none".
+    [SkippableFact]
+    public void ADanglingLayerReferenceIsNotNone()
+    {
+        var project = AepProject.Open(CorpusFile("effects.aep"));
+        TrialCatalogue.Effect(project, "220-fx-layercontrol-to-layer1", 2, "ADBE Layer Control-0001").LayerReferenceId = 999_999;
+        var self = TrialComparison.SelfDump(project, new TrialCase("t/self", "effects.aep", "t", _ => { }, []));
+        var prop = self.Comps.Single(c => c.Name == "220-fx-layercontrol-to-layer1").Layers[1].Prop("ADBE Effect Parade/#1/ADBE Layer Control-0001");
+        Assert.NotEqual([0.0], prop.Value);
     }
 
     private static Mismatch MismatchAt(string path, string expected, string actual) =>

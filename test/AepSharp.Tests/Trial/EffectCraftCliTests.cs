@@ -52,7 +52,7 @@ public class EffectCraftCliTests
         Assert.IsNotType<SkipException>(e);
     }
 
-    [SkippableFact]
+    [SkippableFact, Trait("Category", "EffectCraft")]
     public void RunScriptReturnsWhatTheScriptWrites() =>
         Assert.Equal("hello", EffectCraftCli.RunScript("writeLn('hello');", TimeSpan.FromSeconds(60)).Trim());
 
@@ -74,7 +74,35 @@ public class EffectCraftCliTests
         finally { File.Delete(cli); }
     }
 
-    [SkippableFact]
+    // A CLI that exits but leaves a child holding its output must not hang the run past the timeout.
+    [SkippableFact, UnsupportedOSPlatform("windows")]
+    public void RunScriptTimesOutWhenAChildHoldsTheOutput()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "the stand-in CLI is a shell script");
+        var cli = Path.Combine(Path.GetTempPath(), $"leaky-cli-{Guid.NewGuid():N}");
+        try
+        {
+            // The child outlives the 2 s timeout and the 5 s grace, then exits on its own.
+            File.WriteAllText(cli, "#!/bin/sh\nsleep 12 &\necho started\n");
+            File.SetUnixFileMode(cli, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var started = DateTime.UtcNow;
+            var e = Assert.Throws<InvalidOperationException>(() => EffectCraftCli.RunScript(cli, "writeLn('x');", TimeSpan.FromSeconds(2)));
+            Assert.Contains("timed out", e.Message);
+            Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(15), "reading the output waited on the child");
+        }
+        finally { File.Delete(cli); }
+    }
+
+    // The file that runs is the file whose hash was checked: a relative name comes back as that full path.
+    [SkippableFact, Trait("Category", "EffectCraft")]
+    public void LocateReturnsTheVerifiedFullPath()
+    {
+        var full = Path.GetFullPath(EffectCraftCli.Locate());
+        var relative = Path.GetRelativePath(Environment.CurrentDirectory, full);
+        Assert.Equal(full, EffectCraftCli.Locate(relative));
+    }
+
+    [SkippableFact, Trait("Category", "EffectCraft")]
     public void RunScriptFailsWithTheScriptError()
     {
         var e = Assert.Throws<InvalidOperationException>(() => EffectCraftCli.RunScript("throw new Error('boom');", TimeSpan.FromSeconds(60)));

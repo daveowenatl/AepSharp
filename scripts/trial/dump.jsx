@@ -70,22 +70,28 @@
     var INDEXED_GROUP = 6213;
 
     function isRepeatable(group) {
-        if (REPEATABLE[group.matchName]) return true;
-        try { return group.propertyType === INDEXED_GROUP; } catch (e) { return false; }
+        try { return REPEATABLE[group.matchName] === true || group.propertyType === INDEXED_GROUP; } catch (e) { return false; }
     }
 
-    function walk(group, prefix, props) {
-        var n = 0, i, child, segment, path, rec, k;
-        try { n = group.numProperties; } catch (e) { n = 0; }
+    // Every host call a property can throw on is guarded: a failure is recorded on the owner (the layer for a child
+    // it can't reach, the property for a read) and the walk goes on with the next child.
+    function walk(group, prefix, props, owner) {
+        var n = 0, i, child, segment, path, rec, k, leaf;
+        n = attempt(function () { return group.numProperties || 0; }, owner, (prefix || 'layer') + ' numProperties') || 0;
         for (i = 1; i <= n; i++) {
-            child = group.property(i);
+            child = attempt(function () { return group.property(i); }, owner, (prefix || 'layer') + ' property ' + i);
             if (!child) continue;
-            segment = prefix && isRepeatable(group) ? '#' + i : child.matchName; // a layer itself reports as an indexed group
-            path = prefix ? prefix + '/' + segment : segment;
-            rec = { path: path, matchName: child.matchName, value: null, numKeys: 0, keys: [], expression: null,
+            rec = { path: null, matchName: null, value: null, numKeys: 0, keys: [], expression: null,
                     expressionEnabled: false, enabled: true };
+            rec.matchName = attempt(function () { return child.matchName; }, owner, (prefix || 'layer') + ' property ' + i + ' matchName');
+            if (rec.matchName === null) continue;
+            segment = prefix && isRepeatable(group) ? '#' + i : rec.matchName; // a layer itself reports as an indexed group
+            path = prefix ? prefix + '/' + segment : segment;
+            rec.path = path;
             rec.enabled = attempt(function () { return child.enabled; }, rec, 'enabled') !== false;
-            if (child.numProperties === undefined || child.propertyType === 6212) {
+            leaf = attempt(function () { return child.numProperties === undefined || child.propertyType === 6212; }, rec, 'propertyType');
+            if (leaf === null) { props.push(rec); continue; }
+            if (leaf) {
                 // .value is after expressions; the stored value is the pre-expression one (time 0: a static value
                 // is the same at every time, and an animated one is compared through its keys).
                 rec.value = attempt(function () {
@@ -103,7 +109,7 @@
                 props.push(rec);
             } else {
                 props.push(rec);
-                walk(child, path, props);
+                walk(child, path, props, owner);
             }
         }
     }
@@ -153,7 +159,7 @@
         rec.stretch = attempt(function () { return layer.stretch; }, rec, 'stretch');
         rec.markers = attempt(function () { return markers(layer.property('ADBE Marker')); }, rec, 'markers') || [];
         if (layer.matchName === 'ADBE Text Layer') rec.text = attempt(function () { return textOf(layer, rec); }, rec, 'text');
-        walk(layer, '', rec.props);
+        walk(layer, '', rec.props, rec);
         return rec;
     }
 
@@ -173,24 +179,34 @@
 
     // ---- open ----
     var result = { host: TRIAL.host, version: app.version, losses: [], items: [], comps: [], samples: [] };
-    var report, i, j, k, item, comp, comps = {};
+    var report, i, j, k, n, item, comp, layer, opened, comps = {};
+    function restoreDialogs() { if (typeof app.endSuppressDialogs === 'function') app.endSuppressDialogs(false); }
     if (TRIAL.host === 'effectcraft') {
         report = app.run('file.importAep', { path: TRIAL.input, allowLosses: true });
         if (report && report.report && report.report.losses)
             for (i = 0; i < report.report.losses.length; i++)
                 for (j = 0; j < report.report.losses[i].details.length; j++) result.losses.push(report.report.losses[i].details[j]);
     } else {
-        app.open(new File(TRIAL.input));
+        // A modal dialog would stop an unattended run, and a failed open would leave another project to walk.
+        if (typeof app.beginSuppressDialogs === 'function') app.beginSuppressDialogs();
+        try { opened = app.open(new File(TRIAL.input)); } finally { restoreDialogs(); }
+        if (!opened) throw new Error('the project did not open: ' + TRIAL.input);
     }
 
     // ---- walk ----
+    // A layer that throws is recorded on its composition and the walk goes on; an item's own reads (id, name, type)
+    // and a composition's (name, size) are not guarded: without them nothing can be addressed.
     for (i = 1; i <= app.project.numItems; i++) {
         item = app.project.item(i);
         result.items.push(itemOf(item));
         if (!(item instanceof CompItem)) continue;
         comp = { name: item.name, width: item.width, height: item.height, markers: [], layers: [] };
         comp.markers = attempt(function () { return markers(item.markerProperty); }, comp, 'markers') || [];
-        for (j = 1; j <= item.numLayers; j++) comp.layers.push(layerOf(item.layer(j)));
+        n = attempt(function () { return item.numLayers; }, comp, 'numLayers') || 0;
+        for (j = 1; j <= n; j++) {
+            layer = attempt(function () { return layerOf(item.layer(j)); }, comp, 'layer ' + j);
+            if (layer) comp.layers.push(layer);
+        }
         result.comps.push(comp);
         comps[item.name] = item;
     }
@@ -211,9 +227,8 @@
     if (TRIAL.output) {
         var f = new File(TRIAL.output);
         f.encoding = 'UTF-8';
-        f.open('w');
-        f.write(text);
-        f.close();
+        if (!f.open('w') || !f.write(text) || !f.close())
+            throw new Error('could not write ' + TRIAL.output + ': ' + f.error);
     } else {
         writeLn('TRIALDUMP ' + text);
     }

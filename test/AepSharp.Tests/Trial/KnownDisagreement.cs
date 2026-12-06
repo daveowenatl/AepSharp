@@ -40,6 +40,20 @@ internal static class EffectCraftBaseline
     public static IReadOnlyList<string> Load() =>
         System.IO.File.ReadAllLines(Path.Combine("trial", "effectcraft-baseline.txt")).Where(l => l.Length > 0).ToList();
 
+    /// <summary>
+    /// The lines one side holds more often than the other, each as many times as it is extra: the baseline is a
+    /// multiset, so a mismatch that now occurs twice where it occurred once is a change.
+    /// </summary>
+    public static (IReadOnlyList<string> Added, IReadOnlyList<string> Removed) Differences(IReadOnlyList<string> lines, IReadOnlyList<string> baseline)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var line in lines) counts[line] = counts.GetValueOrDefault(line) + 1;
+        foreach (var line in baseline) counts[line] = counts.GetValueOrDefault(line) - 1;
+        var ordered = counts.OrderBy(x => x.Key, StringComparer.Ordinal).ToList();
+        return (ordered.Where(x => x.Value > 0).SelectMany(x => Enumerable.Repeat(x.Key, x.Value)).ToList(),
+                ordered.Where(x => x.Value < 0).SelectMany(x => Enumerable.Repeat(x.Key, -x.Value)).ToList());
+    }
+
     /// <summary>The baseline in the source tree, found by walking up from the test output.</summary>
     public static string SourcePath()
     {

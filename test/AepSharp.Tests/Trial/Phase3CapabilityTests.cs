@@ -29,7 +29,8 @@ public class Phase3CapabilityTests
             (_, b) => L(b, "217-fx-checkbox-on", 1).Effects[0].Properties[0].Keyframes is { Count: 2 } k
                 && k[0].OutInterpolation == KeyframeInterpolation.Hold, NoSampledKeys),
         new("add-hold-key-popup", "effects.aep", "444-fx-huesat-hue-90", 1,
-            (_, b) => L(b, "444-fx-huesat-hue-90", 1).Effects[0].Properties.Single(p => p.MatchName == "ADBE HUE SATURATION-0002").KeyframeCount == 2, NoSampledKeys),
+            (_, b) => L(b, "444-fx-huesat-hue-90", 1).Effects[0].Properties.Single(p => p.MatchName == "ADBE HUE SATURATION-0002").Keyframes is { Count: 2 } k
+                && k[0].OutInterpolation == KeyframeInterpolation.Hold, NoSampledKeys),
         new("remove-key", "keyframes.aep", "641-stretch-200-keys-position-1s-2s", 1,
             (_, b) => L(b, "641-stretch-200-keys-position-1s-2s", 1).FindTransformProperty("ADBE Position")!.KeyframeCount == 1),
         new("add-mask", "masks.aep", "090-mask-rect", 1,

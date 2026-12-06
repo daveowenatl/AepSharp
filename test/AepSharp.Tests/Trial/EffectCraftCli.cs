@@ -34,13 +34,15 @@ internal static class EffectCraftCli
     {
         Skip.If(string.IsNullOrEmpty(variable), "AEPSHARP_EFFECTCRAFT not set");
         Assert.True(File.Exists(variable), $"AEPSHARP_EFFECTCRAFT names no file: {variable}");
-        var failure = Verified.GetOrAdd(Path.GetFullPath(variable!), path => new Lazy<Exception?>(() =>
+        // The file that runs is the file whose hash was checked.
+        var full = Path.GetFullPath(variable!);
+        var failure = Verified.GetOrAdd(full, path => new Lazy<Exception?>(() =>
         {
             try { Verify(path, EffectCraftPin.Load()); return null; }
             catch (Exception e) { return e; }
         })).Value;
         if (failure is not null) throw failure;
-        return variable!;
+        return full;
     }
 
     /// <summary>Throws unless the file's SHA-256 and <c>--version</c> match the pin for this platform.</summary>
@@ -69,7 +71,11 @@ internal static class EffectCraftCli
         var file = Path.Combine(Path.GetTempPath(), $"aepsharp-trial-{Guid.NewGuid():N}.jsx");
         File.WriteAllText(file, scriptText);
         try { return Run(cli, ["script", file], timeout); }
-        finally { File.Delete(file); }
+        finally
+        {
+            // A temp file that can't be removed must not hide the run's own result or error.
+            try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     private static string Run(string cli, string[] arguments, TimeSpan timeout)
@@ -77,17 +83,25 @@ internal static class EffectCraftCli
         var info = new ProcessStartInfo(cli) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
         using var process = Process.Start(info)!;
+        var deadline = DateTime.UtcNow + timeout;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
+        string Command() => $"effectcraft-cli {string.Join(' ', arguments)}";
+        // Output read after a kill or a timeout: what arrived within a few seconds, never an unbounded wait.
+        static string Partial(Task<string> read) => read.Wait(TimeSpan.FromSeconds(5)) ? read.Result : "(output still open)";
         if (!process.WaitForExit(timeout))
         {
             process.Kill(entireProcessTree: true);
-            process.WaitForExit();
-            throw new InvalidOperationException($"effectcraft-cli {string.Join(' ', arguments)} timed out after {timeout.TotalSeconds} s: {stderr.Result}");
+            throw new InvalidOperationException($"{Command()} timed out after {timeout.TotalSeconds} s: {Partial(stderr)}");
         }
-        process.WaitForExit();
+        // The process has exited, but a child it left behind can hold the output open: the reads share the deadline,
+        // with a few seconds' grace so output that is merely still draining is not taken for a held pipe.
+        var remaining = deadline - DateTime.UtcNow;
+        var grace = TimeSpan.FromSeconds(5);
+        if (!Task.WaitAll([stdout, stderr], remaining > grace ? remaining : grace))
+            throw new InvalidOperationException($"{Command()} timed out after {timeout.TotalSeconds} s: it exited, but its output stayed open (a child process still holds it)");
         if (process.ExitCode != 0)
-            throw new InvalidOperationException($"effectcraft-cli {string.Join(' ', arguments)} exited {process.ExitCode}: {stderr.Result}{stdout.Result}");
+            throw new InvalidOperationException($"{Command()} exited {process.ExitCode}: {stderr.Result}{stdout.Result}");
         return stdout.Result;
     }
 

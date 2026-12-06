@@ -179,7 +179,7 @@ internal static class TrialCatalogue
         Layer(project, comp, layer).FindTransformProperty(matchName)
         ?? throw new InvalidOperationException($"{comp} layer {layer} stores no {matchName}");
 
-    private static AepProperty Effect(AepProject project, string comp, int layer, string matchName) =>
+    internal static AepProperty Effect(AepProject project, string comp, int layer, string matchName) =>
         Layer(project, comp, layer).Effects[0].Properties.Single(p => p.MatchName == matchName);
 
     private static AepProperty Mask(AepProject project, string comp, int layer, int mask, string matchName) =>

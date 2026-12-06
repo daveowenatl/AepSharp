@@ -33,7 +33,7 @@ public class ArchivedResultTests(ITestOutputHelper output)
     [Fact]
     public void ADumpThatReadsAnotherValueIsReported()
     {
-        var a = ArchivedResult.LoadAll().Single(x => x.CaseId == "expression/add-on-opacity");
+        var a = Archived("expression/add-on-opacity");
         var c = TrialCatalogue.All.Single(x => x.Id == a.CaseId);
         var sample = a.Dump.Samples[0];
         var changed = a.Dump with { Samples = [sample with { Value = [26] }, .. a.Dump.Samples.Skip(1)] };
@@ -45,7 +45,7 @@ public class ArchivedResultTests(ITestOutputHelper output)
     [Fact]
     public void AnArchivedKeyTimeIsConvertedWithTheDumpsOwnLayerTiming()
     {
-        var a = ArchivedResult.LoadAll().Single(x => x.CaseId == "expression/add-on-opacity");
+        var a = Archived("expression/add-on-opacity");
         var comp = a.Dump.Comps[0];
         var layer = comp.Layers[0];
         const string path = "ADBE Transform Group/ADBE Opacity";
@@ -57,6 +57,62 @@ public class ArchivedResultTests(ITestOutputHelper output)
         Assert.Empty(TrialComparison.CompareCase(c, dump));
         var moved = new TrialCase("t/keys", "none.aep", "t", _ => { }, [new(comp.Name, layer.Index, path, ObservationKind.KeyTimes, [0.5, 1.25])]);
         Assert.Equal("key-times", Assert.Single(TrialComparison.CompareCase(moved, dump)).Reason);
+    }
+
+    // Fixtures are chosen by host and case: an After Effects archive of the same case must not make them ambiguous.
+    private static ArchivedResult Archived(string caseId) =>
+        ArchivedResult.LoadAll().Single(x => x.Host == "effectcraft" && x.CaseId == caseId);
+
+    private static (TrialCase Case, TrialDump Dump) OpacityArchive()
+    {
+        var a = Archived("expression/add-on-opacity");
+        return (TrialCatalogue.All.Single(x => x.Id == a.CaseId), a.Dump);
+    }
+
+    // A sample read at another time, or in the other expression mode, is not the observation's sample.
+    [Fact]
+    public void ASampleTakenAtAnotherTimeOrModeIsReported()
+    {
+        var (c, dump) = OpacityArchive();
+        var s = dump.Samples[0];
+        var late = dump with { Samples = [s with { Time = s.Time + 1 }, .. dump.Samples.Skip(1)] };
+        Assert.Contains(TrialComparison.CompareCase(c, late), m => m.Reason == "sample-time");
+        var other = dump with { Samples = [s with { Mode = s.Mode == "pre" ? "post" : "pre" }, .. dump.Samples.Skip(1)] };
+        Assert.Contains(TrialComparison.CompareCase(c, other), m => m.Reason == "sample-mode");
+    }
+
+    // A read the host couldn't make is never taken for the fallback value it recorded in its place.
+    [Fact]
+    public void AHostReadErrorFailsTheObservation()
+    {
+        var (c, dump) = OpacityArchive();
+        var at = c.Observations.First(o => o.Kind == ObservationKind.Expression);
+        var comp = dump.Comps.Single(x => x.Name == at.Comp);
+        var layer = comp.Layers.Single(l => l.Index == at.Layer);
+        var broken = dump with
+        {
+            Comps = [.. dump.Comps.Select(x => x != comp ? x : x with { Layers = [.. x.Layers.Select(l => l != layer ? l
+                : l with { Props = [.. l.Props.Select(p => p.Path == at.Path ? p with { Error = "expression: boom" } : p)] })] })],
+        };
+        Assert.Contains(TrialComparison.CompareCase(c, broken), m => m.Reason == "host-error" && m.Actual.Contains("boom"));
+    }
+
+    [Fact]
+    public void AMarkerWithoutADurationStillParses()
+    {
+        var json = """{"host":"h","version":"1","losses":[],"items":[],"samples":[],"comps":[{"name":"c","width":1,"height":1,"layers":[],"markers":[{"time":1,"duration":null,"comment":"x"}]}]}""";
+        Assert.Equal("x", Assert.Single(Assert.Single(TrialDump.Parse(json).Comps).Markers).Comment);
+    }
+
+    // Two compositions with the sample's name: the sample can't be addressed, on either side of a comparison.
+    [Fact]
+    public void ASampleInARepeatedCompositionNameIsUnaddressable()
+    {
+        var (c, dump) = OpacityArchive();
+        var twice = dump with { Comps = [.. dump.Comps, dump.Comps[0]] };
+        // Every observation is on that composition, the samples included: each one is unaddressable.
+        Assert.Equal(c.Observations.Count, TrialComparison.CompareCase(c, twice).Count(m => m.Reason == "unaddressable"));
+        Assert.Contains(TrialComparison.CompareDumps(c, reference: twice, actual: dump), m => m.Reason == "reference-unaddressable");
     }
 
     [Fact]

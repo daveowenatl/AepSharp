@@ -35,8 +35,13 @@
         return '{' + parts.join(',') + '}';
     }
 
-    var report = {};
+    var report = {}, openFailed = null;
     function probe(call, f) {
+        // After a failed open another project may be open: nothing may run on it (least of all save).
+        if (openFailed !== null) {
+            report[call] = { ok: false, error: 'open failed: ' + openFailed, value: null };
+            return;
+        }
         try {
             var value = f();
             report[call] = { ok: true, error: null, value: value === undefined ? null : value };
@@ -57,9 +62,18 @@
     function opacity() { return comp('060-').layer(1).property('ADBE Transform Group').property('ADBE Opacity'); }
 
     // After Effects' way first; if the host can't open a project that way, EffectCraft's import keeps the rest testable.
-    probe('open', function () { app.open(new File(TRIAL.input)); return app.project.numItems; });
-    if (!report.open.ok && TRIAL.host === 'effectcraft')
-        app.run('file.importAep', { path: TRIAL.input, allowLosses: true });
+    // A modal dialog would stop an unattended run: After Effects is asked to suppress them.
+    if (typeof app.beginSuppressDialogs === 'function') app.beginSuppressDialogs();
+    probe('open', function () {
+        if (!app.open(new File(TRIAL.input))) throw new Error('did not open ' + TRIAL.input);
+        return app.project.numItems;
+    });
+    if (!report.open.ok) {
+        if (TRIAL.host === 'effectcraft') {
+            try { app.run('file.importAep', { path: TRIAL.input, allowLosses: true }); }
+            catch (e) { openFailed = 'import: ' + e; }
+        } else openFailed = report.open.error;
+    }
 
     probe('walk', function () {
         var comps = 0, layers = 0, i, it;
@@ -93,11 +107,12 @@
     probe('write-file', function () {
         var f = new File(TRIAL.output + '.txt');
         f.encoding = 'UTF-8';
-        if (!f.open('w')) throw new Error('open for writing failed');
-        f.write('fidelity');
-        f.close();
+        if (!f.open('w')) throw new Error('open for writing failed: ' + f.error);
+        if (!f.write('fidelity')) throw new Error('write failed: ' + f.error);
+        if (!f.close()) throw new Error('close failed: ' + f.error);
         return f.exists;
     });
 
+    if (typeof app.endSuppressDialogs === 'function') app.endSuppressDialogs(false);
     writeLn('TRIALFIDELITY ' + json(report));
 })();

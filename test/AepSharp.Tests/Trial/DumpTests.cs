@@ -12,7 +12,7 @@ public class DumpTests
         Assert.Equal(new[] { 0.0 }, layer.Prop("ADBE Effect Parade/#1/ADBE Checkbox Control-0001").Value);
     }
 
-    [SkippableFact]
+    [SkippableFact, Trait("Category", "EffectCraft")]
     public void EffectCraftDumpsAFixtureWithItsLosses()
     {
         var dump = TrialDumpRunner.RunInEffectCraft(Fixture("Property-01.aep"), []);
@@ -20,7 +20,7 @@ public class DumpTests
         Assert.Equal(7, dump.Comps[0].Layers[0].Props.Count(p => p.Path.StartsWith("ADBE Effect Parade/#") && p.Path.Count(c => c == '/') == 1));
     }
 
-    [SkippableFact]
+    [SkippableFact, Trait("Category", "EffectCraft")]
     public void HeaderCarriesAWindowsPathIntact() =>
         Assert.Equal(@"C:\new\file.aep", EffectCraftCli.RunScript(
             TrialDumpRunner.Header("effectcraft", @"C:\new\file.aep", null, []) + "writeLn(TRIAL.input);", TimeSpan.FromSeconds(60)).Trim());
@@ -34,7 +34,7 @@ public class DumpTests
     }
 
     // After Effects throws reading a text document's fill when it has none; one text layer must not stop the dump.
-    [SkippableFact]
+    [SkippableFact, Trait("Category", "EffectCraft")]
     public void ATextReadThatThrowsIsRecordedOnItsLayer()
     {
         const string fillThrows = "Object.defineProperty(TextDocument.prototype, 'fillColor', "
@@ -46,7 +46,46 @@ public class DumpTests
         Assert.NotEmpty(layer.Props);
     }
 
-    [SkippableFact]
+    // One property that throws on access (After Effects can) is recorded on its layer; the rest of the project is dumped.
+    [SkippableFact, Trait("Category", "EffectCraft")]
+    public void APropertyThatThrowsIsRecordedOnItsLayer()
+    {
+        const string throwing = "(function (orig) { PropertyGroup.prototype.property = function (i) {"
+            + " if (this.matchName === 'ADBE Transform Group' && i === 2) throw new Error('property boom');"
+            + " return orig.apply(this, arguments); }; })(PropertyGroup.prototype.property);\n";
+        var dump = TrialDumpRunner.RunInEffectCraft(Fixture("Property-01.aep"), [], prelude: throwing);
+        var layer = dump.Comps[0].Layers[0];
+        Assert.Contains("property boom", layer.Error);
+        Assert.Contains(layer.Props, p => p.Path.StartsWith("ADBE Effect Parade/#", StringComparison.Ordinal));
+        Assert.All(dump.Comps, c => Assert.NotEmpty(c.Layers));
+    }
+
+    private static string DumpScript(string host, string? output, string prelude) =>
+        TrialDumpRunner.Header(host, Path.GetFullPath(Fixture("Property-01.aep")), output, []) + prelude
+        + File.ReadAllText(Path.Combine("trial", "dump.jsx"));
+
+    // In After Effects a failed open must stop the dump, not walk whichever project was already open.
+    [SkippableFact, Trait("Category", "EffectCraft")]
+    public void AFailedOpenStopsTheDump()
+    {
+        var e = Assert.Throws<InvalidOperationException>(() =>
+            EffectCraftCli.RunScript(DumpScript("aftereffects", null, "app.open = function () { return null; };\n"), TimeSpan.FromSeconds(60)));
+        Assert.Contains("did not open", e.Message);
+    }
+
+    // After Effects reports a failed write by returning false (EffectCraft throws instead, so a prelude plays After
+    // Effects): the dump must fail, naming the path, not end as if it had written.
+    [SkippableFact, Trait("Category", "EffectCraft")]
+    public void AFailedOutputWriteFails()
+    {
+        var output = Path.Combine(Path.GetTempPath(), $"trial-dump-{Guid.NewGuid():N}.json");
+        const string refusing = "File.prototype.open = function () { return false; };\n";
+        var e = Assert.Throws<InvalidOperationException>(() => EffectCraftCli.RunScript(DumpScript("effectcraft", output, refusing), TimeSpan.FromSeconds(60)));
+        Assert.Contains("could not write", e.Message);
+        Assert.Contains(Path.GetFileName(output), e.Message);
+    }
+
+    [SkippableFact, Trait("Category", "EffectCraft")]
     public void DumpNeedsNoBuiltInJson()
     {
         var dump = TrialDumpRunner.RunInEffectCraft(Fixture("Property-01.aep"), [], hideJson: true);
@@ -54,7 +93,7 @@ public class DumpTests
     }
 
     // A property's dumped value is the stored one, before expressions: wiggle must not move it.
-    [SkippableFact]
+    [SkippableFact, Trait("Category", "EffectCraft")]
     public void TheDumpedValueIsBeforeExpressions()
     {
         var dump = TrialDumpRunner.RunInEffectCraft(CorpusFile("keyframes.aep"), []);
@@ -62,7 +101,7 @@ public class DumpTests
         Assert.Equal(new[] { 100.0 }, layer.Prop("ADBE Transform Group/ADBE Opacity").Value);
     }
 
-    [SkippableFact]
+    [SkippableFact, Trait("Category", "EffectCraft")]
     public void EffectCraftSeparatesPreAndPostExpression()
     {
         // The first layer that stores an Opacity (a file keeps only non-default transform values; the fixtures have none).

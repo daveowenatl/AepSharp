@@ -33,6 +33,66 @@ public class RifxStructureTests(ITestOutputHelper output)
         finally { File.Delete(copy); }
     }
 
+    private static RifxList ReadFixture(string name)
+    {
+        using var stream = File.OpenRead(Fixture(name));
+        return RifxReader.FromStream(stream);
+    }
+
+    private static IReadOnlyList<StructureDifference> DiffWithChanged(string name, Action<RifxList> change)
+    {
+        var root = ReadFixture(name);
+        change(root);
+        var copy = Temp(RifxWriter.ToBytes(root));
+        try { return RifxStructure.Diff(Fixture(name), copy); }
+        finally { File.Delete(copy); }
+    }
+
+    // A writer that keeps every chunk but moves one past a sibling of another type changes what pairs with what
+    // (a match name and its group): that is a difference.
+    [Fact]
+    public void SwappedSiblingsOfDifferentTypesAreAnOrderDifference()
+    {
+        var found = DiffWithChanged("Property-01.aep", root =>
+        {
+            var list = FirstListWithAdjacentTypes(root);
+            var i = Enumerable.Range(0, list.Blocks.Count - 1).First(j => Key(list.Blocks[j]) != Key(list.Blocks[j + 1]));
+            (list.Blocks[i], list.Blocks[i + 1]) = (list.Blocks[i + 1], list.Blocks[i]);
+        });
+        Assert.Equal("order", Assert.Single(found).Kind);
+    }
+
+    private static string Key(RifxBlock b) => b.Data is RifxList l ? "LIST:" + l.Identifier : b.Type;
+
+    private static RifxList FirstListWithAdjacentTypes(RifxList list)
+    {
+        if (list.RawPayload is null && list.Blocks.Count > 1 && list.Blocks.Zip(list.Blocks.Skip(1)).Any(x => Key(x.First) != Key(x.Second)))
+            return list;
+        foreach (var child in list.Blocks.Select(b => b.Data).OfType<RifxList>())
+            if (child.RawPayload is null && FirstListWithAdjacentTypesOrNull(child) is { } found) return found;
+        throw new InvalidOperationException("no list with siblings of different types");
+    }
+
+    private static RifxList? FirstListWithAdjacentTypesOrNull(RifxList list)
+    {
+        try { return FirstListWithAdjacentTypes(list); } catch (InvalidOperationException) { return null; }
+    }
+
+    [Fact]
+    public void ALostTrailerIsADifference()
+    {
+        var root = ReadFixture("Property-01.aep");
+        var trailer = Temp(RifxWriter.ToBytes(root));
+        root.TrailingBytes = [1, 2, 3];
+        var withTrailer = Temp(RifxWriter.ToBytes(root));
+        try { Assert.Equal("trailer", Assert.Single(RifxStructure.Diff(withTrailer, trailer)).Kind); }
+        finally { File.Delete(trailer); File.Delete(withTrailer); }
+    }
+
+    [Fact]
+    public void AChangedRootFormIsADifference() =>
+        Assert.Equal("root", Assert.Single(DiffWithChanged("Property-01.aep", root => root.Identifier = "Egg?")).Kind);
+
     // A text edit rewrites the layer's text document (btdk, an opaque list; O10) and nothing else.
     [SkippableFact]
     public void ASourceTextEditChangesOnlyTheTextDocument()

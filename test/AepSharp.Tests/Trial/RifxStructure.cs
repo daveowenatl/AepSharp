@@ -9,7 +9,8 @@ internal sealed record StructureDifference(string ChunkPath, string Kind, string
 /// Compares two files' RIFX trees chunk by chunk (R5, D6): the safety net for phase 3's writers, which must change only
 /// what they mean to. Chunks are matched by path, FourCC (a list by its identifier) and occurrence among their
 /// siblings, so offsets and sizes don't count; leaf payloads compare byte for byte, and so does an opaque list's raw
-/// payload (a <c>btdk</c> text document; O10).
+/// payload (a <c>btdk</c> text document; O10). The order of the chunks both files hold is compared too (a match name
+/// pairs with the group after it), and so are the root's form and any bytes after the root chunk.
 /// </summary>
 internal static class RifxStructure
 {
@@ -21,7 +22,12 @@ internal static class RifxStructure
             return RifxReader.FromStream(stream);
         }
         var found = new List<StructureDifference>();
-        Compare(Read(a), Read(b), "", found);
+        var (left, right) = (Read(a), Read(b));
+        if (left.Identifier != right.Identifier)
+            found.Add(new StructureDifference("", "root", $"RIFX form {left.Identifier} became {right.Identifier}"));
+        Compare(left, right, "", found);
+        if (!(left.TrailingBytes ?? []).AsSpan().SequenceEqual(right.TrailingBytes ?? []))
+            found.Add(new StructureDifference("", "trailer", $"{left.TrailingBytes?.Length ?? 0} → {right.TrailingBytes?.Length ?? 0} bytes after the root chunk"));
         return found;
     }
 
@@ -59,6 +65,14 @@ internal static class RifxStructure
         }
         foreach (var (key, block) in right.Where(r => !left.ContainsKey(r.Key)))
             found.Add(new StructureDifference(path.Length == 0 ? key : path + "/" + key, "only-in-b", Describe(block)));
+        // Keys hold their file order (Keyed adds them in it); compare the order of the chunks both lists hold.
+        var leftOrder = left.Keys.Where(right.ContainsKey).ToList();
+        var rightOrder = right.Keys.Where(left.ContainsKey).ToList();
+        if (!leftOrder.SequenceEqual(rightOrder))
+        {
+            var at = Enumerable.Range(0, leftOrder.Count).First(i => leftOrder[i] != rightOrder[i]);
+            found.Add(new StructureDifference(path, "order", $"chunk {at + 1}: {leftOrder[at]} became {rightOrder[at]}"));
+        }
     }
 
     private static void Payload(byte[]? a, byte[]? b, string path, List<StructureDifference> found)
@@ -75,10 +89,10 @@ internal static class RifxStructure
     }
 
     /// <summary>The list's blocks keyed by FourCC (<c>LIST:id</c> for a list) and occurrence: <c>tdsn[0]</c>, <c>LIST:Layr[2]</c>.</summary>
-    private static Dictionary<string, RifxBlock> Keyed(RifxList list)
+    private static OrderedDictionary<string, RifxBlock> Keyed(RifxList list)
     {
         var counts = new Dictionary<string, int>();
-        var keyed = new Dictionary<string, RifxBlock>();
+        var keyed = new OrderedDictionary<string, RifxBlock>();
         foreach (var block in list.Blocks)
         {
             var name = block.Data is RifxList sub ? $"{block.Type}:{sub.Identifier}" : block.Type;
