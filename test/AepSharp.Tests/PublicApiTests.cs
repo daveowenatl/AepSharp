@@ -14,6 +14,8 @@ public class PublicApiTests
     [InlineData(typeof(AepLayer), nameof(AepLayer.SetSourceText))]
     [InlineData(typeof(AepProperty), nameof(AepProperty.SetValue))]
     [InlineData(typeof(AepProperty), nameof(AepProperty.SetLayerReference))]
+    [InlineData(typeof(AepProperty), nameof(AepProperty.SetExpression))]
+    [InlineData(typeof(AepProperty), nameof(AepProperty.SetExpressionEnabled))]
     [InlineData(typeof(AepProperty), nameof(AepProperty.AddKeyframe))]
     [InlineData(typeof(AepProperty), nameof(AepProperty.RemoveKeyframe))]
     [InlineData(typeof(AepKeyframe), nameof(AepKeyframe.SetValue))]

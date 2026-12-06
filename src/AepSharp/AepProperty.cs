@@ -67,11 +67,11 @@ public class AepProperty
     /// <summary>
     /// The property's expression source, or null if it has none. An enabled
     /// expression overrides the keyframed or static value at render time; this
-    /// library does not evaluate expressions.
+    /// library does not evaluate expressions. Set it with <see cref="SetExpression"/>.
     /// </summary>
     public string? Expression { get; internal set; }
 
-    /// <summary>True when <see cref="Expression"/> is present and not disabled.</summary>
+    /// <summary>True when <see cref="Expression"/> is present and not disabled; set it with <see cref="SetExpressionEnabled"/>.</summary>
     public bool ExpressionEnabled { get; internal set; }
 
     /// <summary>
@@ -132,6 +132,15 @@ public class AepProperty
 
     /// <summary>The <c>tdbs</c> list the static value was read from; the chunk <see cref="SetValue"/> writes.</summary>
     internal RifxList? ValueList { get; set; }
+
+    /// <summary>
+    /// The <c>tdbs</c> list the metadata and any expression were read from: <see cref="ValueList"/> for a value, the
+    /// one inside <c>btds</c> for Source Text and inside <c>om-s</c> for a path.
+    /// </summary>
+    internal RifxList? MetadataList { get; set; }
+
+    /// <summary>True for a path (a mask's shape, a shape layer's Path): its value is a shape, not numbers.</summary>
+    internal bool IsPathValue { get; set; }
 
     /// <summary>What a <c>tdsn</c> holds for a group, effect or mask left at its default name.</summary>
     internal const string DefaultNameMarker = "-_0_/-";
@@ -235,6 +244,123 @@ public class AepProperty
         BinaryPrimitives.WriteUInt32BigEndian(bytes, layer?.Id ?? 0);
         tdpi.SetBytes(bytes);
         LayerReferenceId = layer?.Id is { } id and not 0 ? id : null;
+    }
+
+    /// <summary>
+    /// Sets the property's expression, to be written by <see cref="AepProject.Save(Stream)"/>: replaces the text of the
+    /// expression it has, keeping it enabled or disabled, or adds one, enabled. Null removes the expression, and the
+    /// stored value or keys decide the property again. An enabled expression decides the rendered value: on a text
+    /// layer's Source Text (the <c>ADBE Text Document</c> property under <see cref="AepLayer.Text"/>) it overrides
+    /// <see cref="AepLayer.SetSourceText"/>. An effect parameter left at its default gets the value record After
+    /// Effects writes for it, holding its default, as it does when an expression is added. After Effects compiles the
+    /// expression when it opens the project; this library does not check it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The property holds no value an expression could drive (a group, an
+    /// effect's group start or end marker, or a parameter at its default of a kind that cannot be set yet), After
+    /// Effects ignores it (<see cref="IsIgnored"/>), or it is a path without an expression (adding one to a path is
+    /// not supported yet).</exception>
+    /// <exception cref="ArgumentException">The expression is empty or only white space (pass null to remove it), or
+    /// holds a NUL character or half of a surrogate pair.</exception>
+    public void SetExpression(string? expression)
+    {
+        RefuseEdit(Edit.Expression);
+        if (expression is null)
+        {
+            RemoveExpression();
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(expression))
+            throw new ArgumentException("An expression cannot be empty or only white space; pass null to remove it", nameof(expression));
+        var bytes = StoredText.Encode(expression, nameof(expression), "An expression");
+
+        if (MetadataList?.FindByType("Utf8") is { } stored)
+        {
+            stored.SetBytes(bytes);
+            Expression = expression;
+            return;
+        }
+
+        // Adding: the text goes straight after the value (cdat) or the key list, before the slider range (tdum), and
+        // tdb4@120 marks it, as every expression of the corpus and of a private set of 128 projects is stored.
+        if (IsPathValue)
+            throw new InvalidOperationException($"'{MatchName}' is a path; an expression cannot be added to it yet");
+        var creates = MetadataList is null && CanCreateEffectRecord();
+        if (!creates && (MetadataList is null || ExpressionSlot(MetadataList) < 0 || Tdb4ForExpression() is null))
+            throw new InvalidOperationException($"'{MatchName}' holds no value an expression could drive (a group, or a parameter at its default of a kind that cannot be set yet)");
+
+        if (creates)
+        {
+            // The new record holds zeros until a value is written; an expression leaves the default in place.
+            CreateEffectRecord();
+            if (Value is { } current && ValueList!.FindByType("cdat") is { } cdat)
+            {
+                var record = cdat.GetBytes().ToArray();
+                ValueEncoding.WriteAll(record, current.ToArray(), ValueScale);
+                cdat.SetBytes(record);
+            }
+        }
+        var list = MetadataList!;
+        list.Blocks.Insert(ExpressionSlot(list), new RifxBlock { Type = "Utf8", Data = bytes, Size = (uint)bytes.Length });
+        WriteExpressionFlags(present: true, disabled: false);
+        Expression = expression;
+        ExpressionEnabled = true;
+    }
+
+    /// <summary>
+    /// Enables or disables the property's expression, as its switch in After Effects does, to be written by
+    /// <see cref="AepProject.Save(Stream)"/>. A disabled expression is kept but does not decide the rendered value: the
+    /// stored value or keys do.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The property has no expression, or After Effects ignores it
+    /// (<see cref="IsIgnored"/>).</exception>
+    public void SetExpressionEnabled(bool enabled)
+    {
+        RefuseEdit(Edit.Expression);
+        if (Expression is null || MetadataList?.FindByType("Utf8") is null || Tdb4ForExpression() is null)
+            throw new InvalidOperationException($"'{MatchName}' has no expression to switch");
+        WriteExpressionFlags(present: true, disabled: !enabled);
+        ExpressionEnabled = enabled;
+    }
+
+    private void RemoveExpression()
+    {
+        if (MetadataList?.FindByType("Utf8") is not { } stored)
+            return;
+        if (Tdb4ForExpression() is null)
+            throw new InvalidOperationException($"The expression of '{MatchName}' is stored in a form this library cannot remove");
+        MetadataList.Blocks.Remove(stored);
+        WriteExpressionFlags(present: false, disabled: false);
+        Expression = null;
+        ExpressionEnabled = false;
+    }
+
+    // tdb4@120 is 1 exactly when the property has an expression, and bit 0 of tdb4@119 is set when it is disabled
+    // (EffectCraft's R15, and every expression of the corpus and of a private set of 128 projects: 8,919, 49
+    // disabled). Bytes 76 and 77, which EffectCraft also sets, take 0, 1 or 2 with and without an expression alike,
+    // so they are left as they are.
+    private const int ExpressionDisabledOffset = 119;
+    private const int ExpressionPresentOffset = 120;
+
+    private RifxBlock? Tdb4ForExpression() =>
+        MetadataList?.FindByType("tdb4") is { Data: byte[] { Length: > ExpressionPresentOffset } } tdb4 ? tdb4 : null;
+
+    // A removed expression leaves the switch clear, as on every property without one.
+    private void WriteExpressionFlags(bool present, bool disabled)
+    {
+        var tdb4 = Tdb4ForExpression()!;
+        var bytes = tdb4.GetBytes().ToArray();
+        bytes[ExpressionPresentOffset] = present ? (byte)1 : (byte)0;
+        bytes[ExpressionDisabledOffset] = disabled
+            ? (byte)(bytes[ExpressionDisabledOffset] | 1)
+            : (byte)(bytes[ExpressionDisabledOffset] & ~1);
+        tdb4.SetBytes(bytes);
+    }
+
+    // Where an expression's Utf8 goes: after the value (cdat) or the key list; -1 when the list has neither.
+    private static int ExpressionSlot(RifxList list)
+    {
+        var value = list.Blocks.FindLastIndex(b => b.Type == "cdat" || b.Data is RifxList { Identifier: "list" });
+        return value < 0 ? -1 : value + 1;
     }
 
     // An effect parameter at its default whose kind has a known record, in an effect whose other records give the
@@ -428,6 +554,9 @@ public class AepProperty
         Key,
         /// <summary><see cref="SetLayerReference"/>, on a layer parameter.</summary>
         LayerReference,
+        /// <summary><see cref="SetExpression"/> and <see cref="SetExpressionEnabled"/>: an expression is not a value, so
+        /// it is open to references, keyed properties and paths alike.</summary>
+        Expression,
     }
 
     // Every refusal that depends on what kind of property this is, for every edit, in one place: a new rule is added
@@ -441,6 +570,12 @@ public class AepProperty
             // A layer parameter holds its choice in its value record; keys would hold it instead.
             if (animated)
                 throw new InvalidOperationException($"'{MatchName}' is animated; its layer cannot be set");
+            return;
+        }
+        if (edit == Edit.Expression)
+        {
+            RefuseIfGroupMarker();
+            RefuseIfIgnored();
             return;
         }
         if (PropertyType is PropertyType.Mask or PropertyType.LayerSelect)
@@ -667,6 +802,7 @@ public class AepProperty
         // keyed shaps are paired in order with the tdbs keys.
         if (propHead.Identifier == "om-s")
         {
+            prop.IsPathValue = true;
             var shapes = propHead.SublistFind("omks")?.SublistFilter("shap").Select(AepPath.Decode).ToList() ?? [];
             prop.Path = shapes.FirstOrDefault();
             if (propHead.SublistFind("tdbs") is { } pathTdbs)
@@ -826,6 +962,7 @@ public class AepProperty
     // tdbs list's Utf8 block. Offsets per py-aep's Tdb4Chunk.
     private static void DecodeValueMetadata(AepProperty prop, RifxList tdbs)
     {
+        prop.MetadataList = tdbs;
         var tdb4 = tdbs.FindByType("tdb4")?.GetBytes();
         if (tdb4 is { Length: >= 6 })
         {

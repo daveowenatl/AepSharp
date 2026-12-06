@@ -67,6 +67,15 @@ size of the project: a large file still makes a large model.
 
 ## [Unreleased]
 
+### Added
+
+- `AepProperty.SetExpression` replaces, adds or (with null) removes a property's expression, Source Text's
+  included, and `AepProperty.SetExpressionEnabled` switches one on or off. An effect parameter at its default
+  first gets its value record, holding the default. Groups, an effect's group markers, properties After Effects
+  ignores (`IsIgnored`), and adding an expression to a path are refused. Every expression of the corpus, and of a
+  private set of 128 projects, removed and added back gives After Effects' file byte for byte.
+- `AepLayer.SetSourceText` says where to find the Source Text expression that overrides it.
+
 ## [0.21.0-preview.1] - 2026-12-05
 
 A preview: it publishes the editing and saving API for integration testing. It may change before it is final.
