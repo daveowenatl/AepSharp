@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace AepSharp.Tests;
@@ -80,7 +81,15 @@ internal static class EffectCraftCli
 
     private static string Run(string cli, string[] arguments, TimeSpan timeout)
     {
-        var info = new ProcessStartInfo(cli) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        // The CLI writes UTF-8; without this Windows decodes it with the console code page and garbles non-ASCII names.
+        var info = new ProcessStartInfo(cli)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+        };
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
         using var process = Process.Start(info)!;
         var deadline = DateTime.UtcNow + timeout;

@@ -9,6 +9,10 @@ public class FidelityTests(ITestOutputHelper output)
     private static readonly string[] Calls =
         ["open", "walk", "valueAtTime-post", "valueAtTime-pre", "keyTime", "save", "render-frame", "write-file"];
 
+    // After Effects writes the report to <output>.json; EffectCraft refuses file writes, so a run playing After Effects
+    // stubs them out.
+    private const string NoFileWrites = "File.prototype.open = File.prototype.write = File.prototype.close = function () { return true; };\n";
+
     // Which calls work is the finding, so it isn't asserted; that each is reported, with its error when it fails, is.
     // In After Effects a failed open leaves another project open: no later probe may run on it, least of all save.
     [SkippableFact, Trait("Category", "EffectCraft")]
@@ -16,7 +20,7 @@ public class FidelityTests(ITestOutputHelper output)
     {
         var saved = Path.Combine(Path.GetTempPath(), $"trial-fidelity-{Guid.NewGuid():N}");
         var script = TrialDumpRunner.Header("aftereffects", Path.GetFullPath(CorpusFile("keyframes.aep")), saved, [])
-            + "app.open = function () { return null; };\n" + File.ReadAllText(Path.Combine("trial", "fidelity.jsx"));
+            + "app.open = function () { return null; };\n" + NoFileWrites + File.ReadAllText(Path.Combine("trial", "fidelity.jsx"));
         var line = EffectCraftCli.RunScript(script, TimeSpan.FromSeconds(60)).Split('\n').Single(l => l.StartsWith("TRIALFIDELITY ", StringComparison.Ordinal));
         using var report = JsonDocument.Parse(line["TRIALFIDELITY ".Length..]);
         Assert.False(report.RootElement.GetProperty("open").GetProperty("ok").GetBoolean());
@@ -27,6 +31,67 @@ public class FidelityTests(ITestOutputHelper output)
             Assert.Contains("open failed", entry.GetProperty("error").GetString());
         }
         Assert.False(File.Exists(saved + ".aep"));
+    }
+
+    private static string FidelityScript(string host, string saved, string prelude) =>
+        TrialDumpRunner.Header(host, Path.GetFullPath(CorpusFile("keyframes.aep")), saved, []) + prelude
+        + File.ReadAllText(Path.Combine("trial", "fidelity.jsx"));
+
+    // A project saved with queued jobs: the render probe renders its own frame only, and leaves the others as they were.
+    [SkippableFact, Trait("Category", "EffectCraft")]
+    public void TheRenderProbeRendersOnlyItsOwnItem()
+    {
+        const string queued = """
+            (function (run) {
+                app.run = function (id) {
+                    var r = run.apply(app, arguments), i, p = app.project;
+                    if (id === 'file.importAep') for (i = 1; i <= p.numItems; i++)
+                        if (p.item(i) instanceof CompItem) { p.renderQueue.items.add(p.item(i)); break; }
+                    return r;
+                };
+                var render = RenderQueue.prototype.render;
+                RenderQueue.prototype.render = function () {
+                    var n = 0, i; for (i = 1; i <= this.numItems; i++) if (this.item(i).render) n++;
+                    writeLn('RENDERING ' + n);
+                    return render.apply(this, arguments);
+                };
+                // The queue as the probe leaves it, once every probe has run.
+                var w = writeLn;
+                writeLn = function (t) {
+                    if (String(t).indexOf('TRIALFIDELITY ') === 0) w('QUEUED ' + app.project.renderQueue.item(1).render);
+                    return w.apply(this, arguments);
+                };
+            })(app.run);
+
+            """;
+        var saved = Path.Combine(Path.GetTempPath(), $"trial-fidelity-{Guid.NewGuid():N}");
+        try
+        {
+            var stdout = EffectCraftCli.RunScript(FidelityScript("effectcraft", saved, queued), TimeSpan.FromSeconds(180));
+            Assert.Contains("RENDERING 1", stdout);
+            Assert.Contains("QUEUED true", stdout);
+            using var report = JsonDocument.Parse(stdout.Split('\n').Single(l => l.StartsWith("TRIALFIDELITY ", StringComparison.Ordinal))["TRIALFIDELITY ".Length..]);
+            Assert.True(report.RootElement.GetProperty("render-frame").GetProperty("ok").GetBoolean(), report.RootElement.GetProperty("render-frame").ToString());
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(saved) + "*")) File.Delete(file);
+        }
+    }
+
+    // After Effects has no standard output: the report also goes to <output>.json, written and checked.
+    [SkippableFact, Trait("Category", "EffectCraft")]
+    public void AfterEffectsWritesTheReportToAFile()
+    {
+        const string capture = "app.open = function () { return null; };\n"
+            + "File.prototype.open = function () { return true; };\n"
+            + "File.prototype.write = function (t) { writeLn('WROTE ' + this.fsName + ' ' + t); return true; };\n"
+            + "File.prototype.close = function () { return true; };\n";
+        var saved = Path.Combine(Path.GetTempPath(), $"trial-fidelity-{Guid.NewGuid():N}");
+        var stdout = EffectCraftCli.RunScript(FidelityScript("aftereffects", saved, capture), TimeSpan.FromSeconds(60));
+        var wrote = stdout.Split('\n').Single(l => l.StartsWith("WROTE ", StringComparison.Ordinal));
+        Assert.Contains(Path.GetFileName(saved) + ".json {", wrote);
+        Assert.Contains("\"open\":", wrote);
     }
 
     [SkippableFact, Trait("Category", "EffectCraft")]

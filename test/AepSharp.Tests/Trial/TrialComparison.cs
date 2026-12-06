@@ -134,8 +134,9 @@ internal static class TrialComparison
 
     /// <summary>
     /// Compares AepSharp's property readings of <paramref name="project"/> (static values, key counts, key times and
-    /// key values, and a text document's string), its compositions and layer counts with what the host read, both ways.
-    /// Items and layer fields (name, timing, markers, text runs) are left to the catalogue's cases. For properties: a value the host reads where
+    /// key values, and a text document's string), its compositions, layer counts and layer marker counts with what the host
+    /// read, both ways.
+    /// Items and layer fields (name, timing, marker contents, text runs) are left to the catalogue's cases. For properties: a value the host reads where
     /// AepSharp has none is a <c>missing-in-aepsharp</c> mismatch, so a reader regression can't shrink coverage
     /// (R11, D12). Expected is AepSharp's reading, actual the host's. Properties After Effects ignores are skipped, and
     /// a file whose composition names repeat is reported as unaddressable rather than compared (D13).
@@ -199,9 +200,18 @@ internal static class TrialComparison
                 }
                 var aepComp = TrialCatalogue.Comp(project, comp.Name);
                 var aepLayer = aepComp.CompositionLayers[layer.Index - 1];
-                foreach (var theirs in host.Props.Where(p => p.Value is not null || p.Text is not null))
+                // A shape or mask path has keys but no value: it counts too.
+                foreach (var theirs in host.Props.Where(p => p.Value is not null || p.Text is not null || p.NumKeys > 0))
                 {
                     if (ignored.Contains((comp.Name, layer.Index, theirs.Path))) continue;
+                    // The host reports a layer's markers as a property whose keys are the markers; AepSharp reads them as
+                    // the layer's markers, so the counts compare.
+                    if (theirs.Path == "ADBE Marker")
+                    {
+                        if (theirs.NumKeys != layer.Markers.Count)
+                            Miss(comp.Name, layer.Index, theirs.Path, $"{layer.Markers.Count} markers", $"{theirs.NumKeys} markers", "marker-count");
+                        continue;
+                    }
                     if (selfProps.TryGetValue(theirs.Path, out var mine) && (mine.Value is not null || mine.Text is not null || mine.NumKeys > 0)) continue;
                     // A default the file leaves out: the host fills it in, AepSharp reports nothing (AfterEffectsDefaults).
                     // Only a still one: a key or a live expression moves the value away from the default.
@@ -209,7 +219,8 @@ internal static class TrialComparison
                     if (mine is null && still && theirs.Value is not null
                         && AfterEffectsDefaults.IsDefault(theirs.Path, theirs.Value, aepLayer, project, aepComp)) continue;
                     Miss(comp.Name, layer.Index, theirs.Path, mine is null ? "no such path" : "no value",
-                        theirs.Value is not null ? Format(theirs.Value) : Quote(theirs.Text), "missing-in-aepsharp");
+                        theirs.Value is not null ? Format(theirs.Value) : theirs.Text is not null ? Quote(theirs.Text) : $"{theirs.NumKeys} keys",
+                        "missing-in-aepsharp");
                 }
             }
         }

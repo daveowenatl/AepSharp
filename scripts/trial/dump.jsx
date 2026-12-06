@@ -67,7 +67,9 @@
         'ADBE Effect Parade': true, 'ADBE Mask Parade': true, 'ADBE Text Animators': true,
         'ADBE Root Vectors Group': true, 'ADBE Vectors Group': true
     };
-    var INDEXED_GROUP = 6213;
+    // The host's own numbers: After Effects' PropertyType is 6812-6814, EffectCraft's 6212-6214.
+    var HAS_TYPES = typeof PropertyType !== 'undefined';
+    var PROPERTY = HAS_TYPES ? PropertyType.PROPERTY : 6812, INDEXED_GROUP = HAS_TYPES ? PropertyType.INDEXED_GROUP : 6813;
 
     function isRepeatable(group) {
         try { return REPEATABLE[group.matchName] === true || group.propertyType === INDEXED_GROUP; } catch (e) { return false; }
@@ -89,7 +91,7 @@
             path = prefix ? prefix + '/' + segment : segment;
             rec.path = path;
             rec.enabled = attempt(function () { return child.enabled; }, rec, 'enabled') !== false;
-            leaf = attempt(function () { return child.numProperties === undefined || child.propertyType === 6212; }, rec, 'propertyType');
+            leaf = attempt(function () { return child.numProperties === undefined || child.propertyType === PROPERTY; }, rec, 'propertyType');
             if (leaf === null) { props.push(rec); continue; }
             if (leaf) {
                 // .value is after expressions; the stored value is the pre-expression one (time 0: a static value
@@ -184,8 +186,14 @@
     if (TRIAL.host === 'effectcraft') {
         report = app.run('file.importAep', { path: TRIAL.input, allowLosses: true });
         if (report && report.report && report.report.losses)
-            for (i = 0; i < report.report.losses.length; i++)
+            for (i = 0; i < report.report.losses.length; i++) {
+                // A loss of another shape (another build) is still listed, so the comparison sees it.
+                if (!report.report.losses[i] || !(report.report.losses[i].details instanceof Array)) {
+                    result.losses.push('a loss with no details: ' + json(report.report.losses[i]));
+                    continue;
+                }
                 for (j = 0; j < report.report.losses[i].details.length; j++) result.losses.push(report.report.losses[i].details[j]);
+            }
     } else {
         // A modal dialog would stop an unattended run, and a failed open would leave another project to walk.
         if (typeof app.beginSuppressDialogs === 'function') app.beginSuppressDialogs();

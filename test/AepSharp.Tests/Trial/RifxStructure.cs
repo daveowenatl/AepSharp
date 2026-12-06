@@ -10,7 +10,8 @@ internal sealed record StructureDifference(string ChunkPath, string Kind, string
 /// what they mean to. Chunks are matched by path, FourCC (a list by its identifier) and occurrence among their
 /// siblings, so offsets and sizes don't count; leaf payloads compare byte for byte, and so does an opaque list's raw
 /// payload (a <c>btdk</c> text document; O10). The order of the chunks both files hold is compared too (a match name
-/// pairs with the group after it), and so are the root's form and any bytes after the root chunk.
+/// pairs with the group after it), and so are the root's form, any bytes after the root chunk, and what the writer keeps
+/// besides a payload: an anonymous tail (<see cref="RifxBlock.IsAnomalous"/>) and an odd body's pad byte or its absence.
 /// </summary>
 internal static class RifxStructure
 {
@@ -62,6 +63,11 @@ internal static class RifxStructure
                 case (byte[] x, byte[] y): Payload(x, y, at, found); break;
                 default: found.Add(new StructureDifference(at, "payload", $"{Describe(block)} became {Describe(other)}")); break;
             }
+            // What the writer keeps besides the payload: an anonymous tail, and the pad an odd body had (or lacked).
+            if (block.IsAnomalous != other.IsAnomalous)
+                found.Add(new StructureDifference(at, "anomalous", block.IsAnomalous ? "an anonymous tail became a chunk" : "a chunk became an anonymous tail"));
+            if (block.Size % 2 == other.Size % 2 && (block.PadByte != other.PadByte || block.MissingPad != other.MissingPad))
+                found.Add(new StructureDifference(at, "pad", $"{Pad(block)} became {Pad(other)}"));
         }
         foreach (var (key, block) in right.Where(r => !left.ContainsKey(r.Key)))
             found.Add(new StructureDifference(path.Length == 0 ? key : path + "/" + key, "only-in-b", Describe(block)));
@@ -102,6 +108,9 @@ internal static class RifxStructure
         }
         return keyed;
     }
+
+    private static string Pad(RifxBlock block) =>
+        block.MissingPad ? "no pad" : block.PadByte is { } pad ? $"pad 0x{pad:x2}" : "pad 0x00 (written)";
 
     private static string Describe(RifxBlock block) =>
         block.Data is RifxList list ? $"list {list.Identifier} of {list.Blocks.Count} chunks" : $"{block.GetBytes().Length} bytes";

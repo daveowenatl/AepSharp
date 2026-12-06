@@ -73,13 +73,14 @@ internal static class AfterEffectsDefaults
 
     /// <summary>
     /// Whether <paramref name="value"/> is After Effects' default at <paramref name="path"/>. Anchor Point defaults to the
-    /// centre of a layer's source (the origin for a layer without one, such as text); Position to the composition's centre.
+    /// centre of a layer's source (the origin for a layer without one, such as text, and for a null, whose anchor After
+    /// Effects puts at its upper-left corner); Position to the composition's centre.
     /// </summary>
     public static bool IsDefault(string path, IReadOnlyList<double> value, AepLayer layer, AepProject project, AepItem comp)
     {
         double[]? expected = path switch
         {
-            "ADBE Transform Group/ADBE Anchor Point" => project.Items.TryGetValue(layer.SourceId, out var source) && source.Width > 0
+            "ADBE Transform Group/ADBE Anchor Point" => !layer.NullLayer && project.Items.TryGetValue(layer.SourceId, out var source) && source.Width > 0
                 ? [source.Width / 2.0, source.Height / 2.0, 0]
                 : [0, 0, 0],
             "ADBE Transform Group/ADBE Position" => [comp.Width / 2.0, comp.Height / 2.0, 0],

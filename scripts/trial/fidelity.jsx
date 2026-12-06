@@ -1,5 +1,6 @@
 // AepSharp trial fidelity: which of the calls the trial probes make does this host's script model support?
-// The caller prepends a header that sets TRIAL: { host, input, output }. Writes one line,
+// The caller prepends a header that sets TRIAL: { host, input, output }. Writes one line (in After Effects also
+// <output>.json, and the report is the script's value),
 //   TRIALFIDELITY {"open": {ok, error, value}, "walk": ..., "valueAtTime-post", "valueAtTime-pre", "keyTime", "save",
 //                  "render-frame", "write-file"}
 // ES3 only and no JSON (After Effects' ExtendScript), like dump.jsx.
@@ -96,13 +97,27 @@
         return f.fsName.length > 0;
     });
     probe('render-frame', function () {
-        var c = comp('641-'), item = app.project.renderQueue.items.add(c), f = new File(TRIAL.output + '.png');
-        item.timeSpanStart = 0;
-        item.timeSpanDuration = c.frameDuration;
-        item.outputModule(1).file = f;
-        app.project.renderQueue.render();
-        if (!f.exists) throw new Error('render reported no error but wrote no file');
-        return true;
+        // Only the probe's own item renders: a project saved with queued jobs would write to their own outputs.
+        var queue = app.project.renderQueue, c = comp('641-'), held = [], i, item, names, f;
+        for (i = 1; i <= queue.numItems; i++) {
+            if (queue.item(i).render) { held.push(queue.item(i)); queue.item(i).render = false; }
+        }
+        try {
+            item = queue.items.add(c);
+            item.timeSpanStart = 0;
+            item.timeSpanDuration = c.frameDuration;
+            item.outputModule(1).file = new File(TRIAL.output + '.png');
+            queue.render();
+        } finally {
+            for (i = 0; i < held.length; i++) held[i].render = true;
+        }
+        // One frame may be written as the named file or as the first of a numbered sequence.
+        names = ['.png', '_00000.png', '00000.png', '_0.png'];
+        for (i = 0; i < names.length; i++) {
+            f = new File(TRIAL.output + names[i]);
+            if (f.exists) return true;
+        }
+        throw new Error('render reported no error but wrote no file named ' + TRIAL.output + '[_00000].png');
     });
     probe('write-file', function () {
         var f = new File(TRIAL.output + '.txt');
@@ -114,5 +129,14 @@
     });
 
     if (typeof app.endSuppressDialogs === 'function') app.endSuppressDialogs(false);
-    writeLn('TRIALFIDELITY ' + json(report));
+    var text = json(report), out;
+    writeLn('TRIALFIDELITY ' + text);
+    // After Effects has no standard output: the report also goes to <output>.json (EffectCraft can't write files).
+    if (TRIAL.host === 'aftereffects') {
+        out = new File(TRIAL.output + '.json');
+        out.encoding = 'UTF-8';
+        if (!out.open('w') || !out.write(text) || !out.close())
+            throw new Error('could not write ' + out.fsName + ': ' + out.error);
+    }
+    return text;
 })();

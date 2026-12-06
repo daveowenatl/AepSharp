@@ -89,6 +89,21 @@ public class RifxStructureTests(ITestOutputHelper output)
         finally { File.Delete(trailer); File.Delete(withTrailer); }
     }
 
+    // The writer keeps a pad byte as read; one that changes is a difference even though no payload did.
+    [Fact]
+    public void AChangedPadByteIsADifference()
+    {
+        static RifxBlock? Odd(RifxList list) =>
+            list.Blocks.FirstOrDefault(b => b.Data is byte[] { Length: var n } && n % 2 == 1 && !b.MissingPad)
+            ?? list.Blocks.Select(b => b.Data).OfType<RifxList>().Where(l => l.RawPayload is null).Select(Odd).FirstOrDefault(b => b is not null);
+        var found = DiffWithChanged("Property-01.aep", root =>
+        {
+            var block = Odd(root) ?? throw new InvalidOperationException("no odd-sized chunk");
+            block.PadByte = (byte)((block.PadByte ?? 0) ^ 0x55);
+        });
+        Assert.Equal("pad", Assert.Single(found).Kind);
+    }
+
     [Fact]
     public void AChangedRootFormIsADifference() =>
         Assert.Equal("root", Assert.Single(DiffWithChanged("Property-01.aep", root => root.Identifier = "Egg?")).Kind);

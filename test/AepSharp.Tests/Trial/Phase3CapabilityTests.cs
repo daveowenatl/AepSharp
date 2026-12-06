@@ -70,7 +70,8 @@ public class Phase3CapabilityTests
             Skip.If(!result.Ok && op.Limitation is not null && result.Error?.Contains(op.Limitation) == true,
                 $"EffectCraft can't export {op.Name}: {op.Limitation}; phase 3 builds it against the corpus's own records (D2)");
             Assert.True(result.Ok, $"{op.Name}: {result.Error}");
-            Assert.True(op.Changed(AepProject.Open(input), AepProject.Open(output)), $"{op.Name}: AepSharp does not see the change in the export");
+            // Against the unedited export, so what import and export alone change can't pass for (or hide) the op's change.
+            Assert.True(op.Changed(AepProject.Open(baseline), AepProject.Open(output)), $"{op.Name}: AepSharp does not see the change in the export");
         }
         finally
         {

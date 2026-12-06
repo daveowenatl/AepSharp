@@ -60,6 +60,31 @@ public class DumpTests
         Assert.All(dump.Comps, c => Assert.NotEmpty(c.Layers));
     }
 
+    // After Effects numbers PropertyType 6812-6814, EffectCraft 6212-6214: the dump reads the host's own enum, so a
+    // selector (an indexed group REPEATABLE doesn't list) is addressed by index on either host.
+    [SkippableFact, Trait("Category", "EffectCraft")]
+    public void IndexedGroupsAreFoundByTheHostsOwnPropertyTypes()
+    {
+        const string afterEffectsNumbers = "PropertyType = { PROPERTY: 6812, INDEXED_GROUP: 6813, NAMED_GROUP: 6814 };\n"
+            + "(function (d) { Object.defineProperty(PropertyBase.prototype, 'propertyType', { configurable: true,"
+            + " get: function () { var t = d.get.call(this); return t >= 6212 && t <= 6214 ? t + 600 : t; } }); })"
+            + "(Object.getOwnPropertyDescriptor(PropertyBase.prototype, 'propertyType'));\n";
+        var dump = TrialDumpRunner.RunInEffectCraft(CorpusFile("text.aep"), [], prelude: afterEffectsNumbers);
+        var layer = dump.Comps.Single(c => c.Name == "114-text-animator-opacity").Layers[0];
+        Assert.Contains(layer.Props, p => p.Path.Contains("/ADBE Text Selectors/#1/", StringComparison.Ordinal));
+    }
+
+    // An import report whose loss has no details (another EffectCraft build) is recorded, not fatal.
+    [SkippableFact, Trait("Category", "EffectCraft")]
+    public void ALossWithoutDetailsStillDumps()
+    {
+        const string odd = "(function (run) { app.run = function (id) { var r = run.apply(app, arguments);"
+            + " if (id === 'file.importAep' && r && r.report && r.report.losses) r.report.losses.push({ kind: 'odd' }); return r; }; })(app.run);\n";
+        var dump = TrialDumpRunner.RunInEffectCraft(Fixture("Property-01.aep"), [], prelude: odd);
+        Assert.NotEmpty(dump.Comps);
+        Assert.Contains(dump.Losses, l => l.Contains("no details", StringComparison.Ordinal));
+    }
+
     private static string DumpScript(string host, string? output, string prelude) =>
         TrialDumpRunner.Header(host, Path.GetFullPath(Fixture("Property-01.aep")), output, []) + prelude
         + File.ReadAllText(Path.Combine("trial", "dump.jsx"));

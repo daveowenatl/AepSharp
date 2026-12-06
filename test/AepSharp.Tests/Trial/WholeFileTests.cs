@@ -166,6 +166,37 @@ public class WholeFileTests
         Assert.Equal(("missing-in-aepsharp", "\"Hello\""), (mismatch.Reason, mismatch.Actual));
     }
 
+    // A shape or mask path carries keys but no value: one AepSharp drops must still show (R11, D12).
+    [Fact]
+    public void AnAnimatedHostPropertyWithoutAValueAepSharpLacksIsReported()
+    {
+        const string path = "ADBE Mask Parade/#9/ADBE Mask Shape";
+        var dump = WithLayerProps(WithOpacity(100), props =>
+            [.. props, new DumpProp(path, "ADBE Mask Shape", null, null, 2, [new DumpKey(0, null), new DumpKey(1, null)], null, false, true, null)]);
+        var mismatch = Assert.Single(CompareWithSample(dump), m => m.Path == path);
+        Assert.Equal(("missing-in-aepsharp", "2 keys"), (mismatch.Reason, mismatch.Actual));
+    }
+
+    // The host reports a layer's markers as a property with keys; AepSharp as the layer's markers: their counts compare.
+    [Fact]
+    public void AMarkerCountTheHostReadsDifferentlyIsReported()
+    {
+        static TrialDump Markers(int keys) => WithLayerProps(WithOpacity(100), props =>
+            [.. props.Where(p => p.Path != "ADBE Marker"), new DumpProp("ADBE Marker", "ADBE Marker", null, null, keys, [.. Enumerable.Range(0, keys).Select(k => new DumpKey(k, null))], null, false, true, null)]);
+        Assert.DoesNotContain(CompareWithSample(Markers(0)), m => m.Path == "ADBE Marker");
+        var mismatch = Assert.Single(CompareWithSample(Markers(1)), m => m.Path == "ADBE Marker");
+        Assert.Equal(("marker-count", "0 markers", "1 markers"), (mismatch.Reason, mismatch.Expected, mismatch.Actual));
+    }
+
+    // An exact entry naming a file suppresses that file's mismatch only.
+    [Fact]
+    public void AFileScopedEntrySuppressesOnlyItsFile()
+    {
+        var known = new KnownDisagreement("Mask", "a.aep", "value", "1", "2", "r", "m");
+        Assert.Empty(TrialComparison.Suppress([new Mismatch("a.aep", "Comp", 1, "Mask", "1", "2", "value")], [known]));
+        Assert.Single(TrialComparison.Suppress([new Mismatch("b.aep", "Comp", 1, "Mask", "1", "2", "value")], [known]));
+    }
+
     [Fact]
     public void KeyListsOfDifferentLengthAreAMismatchNotACrash()
     {

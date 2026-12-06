@@ -383,7 +383,6 @@ effects.aep | 219-fx-angle-90 layer 1 | ADBE Material Options Group/ADBE Casts S
 effects.aep | 219-fx-angle-90 layer 1 | ADBE Time Remapping | value: expected [0], got none
 effects.aep | 219-fx-angle-90 layer 1 | ADBE Transform Group/ADBE Envir Appear in Reflect | absent: expected [1], got no such path
 effects.aep | 220-fx-layercontrol-to-layer1 layer 1 | ADBE Time Remapping | value: expected [0], got none
-effects.aep | 220-fx-layercontrol-to-layer1 layer 1 | ADBE Transform Group/ADBE Anchor Point | missing-in-aepsharp: expected no such path, got [0, 0, 0]
 effects.aep | 220-fx-layercontrol-to-layer1 layer 1 | ADBE Transform Group/ADBE Envir Appear in Reflect | absent: expected [1], got no such path
 effects.aep | 220-fx-layercontrol-to-layer1 layer 2 | ADBE Effect Parade/#1/ADBE Layer Control-0002 | missing-in-aepsharp: expected no such path, got [1]
 effects.aep | 220-fx-layercontrol-to-layer1 layer 2 | ADBE Material Options Group/ADBE Accepts Shadows | missing-in-aepsharp: expected no such path, got [2]
@@ -2245,7 +2244,6 @@ layers-comps.aep | 021-layer-starttime0.5 layer 1 | ADBE Material Options Group/
 layers-comps.aep | 021-layer-starttime0.5 layer 1 | ADBE Time Remapping | value: expected [0], got none
 layers-comps.aep | 021-layer-starttime0.5 layer 1 | ADBE Transform Group/ADBE Envir Appear in Reflect | absent: expected [1], got no such path
 layers-comps.aep | 022-layer-parent-null layer 1 | ADBE Time Remapping | value: expected [0], got none
-layers-comps.aep | 022-layer-parent-null layer 1 | ADBE Transform Group/ADBE Anchor Point | missing-in-aepsharp: expected no such path, got [0, 0, 0]
 layers-comps.aep | 022-layer-parent-null layer 1 | ADBE Transform Group/ADBE Envir Appear in Reflect | absent: expected [1], got no such path
 layers-comps.aep | 022-layer-parent-null layer 2 | ADBE Material Options Group/ADBE Accepts Shadows | missing-in-aepsharp: expected no such path, got [2]
 layers-comps.aep | 022-layer-parent-null layer 2 | ADBE Material Options Group/ADBE Casts Shadows | missing-in-aepsharp: expected no such path, got [1]
