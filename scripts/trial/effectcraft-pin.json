@@ -1,0 +1,11 @@
+{
+  "version": "0.26.0",
+  "sha256": {
+    "macos-universal": "294e2c1807fe523c801d0e56bc8e7b230f8ba2df2fa2ff734194ff9cc5edf75b",
+    "windows-x64": "1d65bc19c3a477963f2ece5fa7ef439280b17e9e96e8c49e9afae9261282d511"
+  },
+  "source": {
+    "macos-universal": "storytold/effectcraft v0.26.0, effectcraft-cli-0.26.0-macos-universal.zip, effectcraft-cli",
+    "windows-x64": "storytold/effectcraft v0.26.0, effectcraft-0.26.0-windows-x64-portable.zip, effectcraft-cli.exe"
+  }
+}
