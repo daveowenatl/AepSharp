@@ -14,8 +14,8 @@ Copyright (c) 2020 Boltframe
 
 Record layouts and resolution rules ported from <https://github.com/forticheprod/py-aep>: keyframe
 decoding and interpolation, effect definitions, mask atoms, text documents and styles (including
-font caps), property flags (enabled, dimensions separated), anchor point normalisation, and
-layer timing.
+font caps), property flags (enabled, dimensions separated), anchor point normalisation, layer
+timing, and media header probing for footage replacement (`resolvers/media_probe.py`).
 
 Copyright (c) 2023 Fortiche production
 
