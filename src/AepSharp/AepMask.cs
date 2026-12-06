@@ -52,19 +52,23 @@ public sealed class AepMask
     /// <summary>
     /// The mask's properties, as After Effects lists them under the mask: Mask Path (<c>ADBE Mask Shape</c>), Mask
     /// Feather (<c>ADBE Mask Feather</c>), Mask Opacity (<c>ADBE Mask Opacity</c>) and Mask Expansion
-    /// (<c>ADBE Mask Offset</c>). Their values, keys and expressions are edited like any property's
-    /// (<see cref="AepProperty.SetValue"/>, <see cref="AepProperty.AddKeyframe"/>), and <see cref="Feather"/>,
-    /// <see cref="Opacity"/> and <see cref="Expansion"/> read them.
+    /// (<c>ADBE Mask Offset</c>). The feather's, opacity's and expansion's values, keys and expressions are edited like
+    /// any property's (<see cref="AepProperty.SetValue"/>, <see cref="AepProperty.AddKeyframe"/>); the path has no
+    /// numeric value and takes no expression, and its keys can be moved but not added. <see cref="Feather"/>,
+    /// <see cref="Opacity"/> and <see cref="Expansion"/> read their static values.
     /// </summary>
     public IReadOnlyList<AepProperty> Properties { get; internal set; } = Array.Empty<AepProperty>();
 
-    /// <summary>Feather in pixels, horizontal and vertical; the static value of <c>ADBE Mask Feather</c>.</summary>
+    /// <summary>Feather in pixels, horizontal and vertical; the static value of <c>ADBE Mask Feather</c>, or the default
+    /// while it is keyed (read its keys from the property).</summary>
     public IReadOnlyList<double> Feather => Find("ADBE Mask Feather")?.Value is { Count: >= 2 } feather ? [feather[0], feather[1]] : [0, 0];
 
-    /// <summary>Mask opacity as a fraction (1 = 100 %); the static value of <c>ADBE Mask Opacity</c>.</summary>
+    /// <summary>Mask opacity as a fraction (1 = 100 %); the static value of <c>ADBE Mask Opacity</c>, or the default while
+    /// it is keyed (read its keys from the property).</summary>
     public double Opacity => Find("ADBE Mask Opacity")?.Value is { Count: >= 1 } opacity ? opacity[0] : 1;
 
-    /// <summary>Mask expansion in pixels (negative contracts); the static value of <c>ADBE Mask Offset</c>.</summary>
+    /// <summary>Mask expansion in pixels (negative contracts); the static value of <c>ADBE Mask Offset</c>, or the default
+    /// while it is keyed (read its keys from the property).</summary>
     public double Expansion => Find("ADBE Mask Offset")?.Value is { Count: >= 1 } expansion ? expansion[0] : 0;
 
     private AepProperty? Find(string matchName) => Properties.FirstOrDefault(p => p.MatchName == matchName);

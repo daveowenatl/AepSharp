@@ -54,14 +54,22 @@ of the corpus is rebuilt byte for byte by the tests). Other kinds of parameter a
 
 A mask's properties are in `AepMask.Properties`: Mask Path (`ADBE Mask Shape`), Mask Feather (`ADBE Mask
 Feather`, two values in pixels), Mask Opacity (`ADBE Mask Opacity`, a fraction: 0.5 is 50%) and Mask Expansion
-(`ADBE Mask Offset`, pixels), edited like any property; `AepMask.Feather`, `Opacity` and `Expansion` read them. After
-Effects stores a feather, opacity or expansion only once it differs from its default (0, 100% and 0), so a mask
-often holds only its path; the list then has the property at its default, and setting it, adding a key or an
-expression adds the record After Effects writes, with the default as its static value. Every such record of the
-corpus and of a private set of 128 projects is rebuilt byte for byte by the tests. A feather given two different
-values, by a value or a key, is marked unlinked, as After Effects marks every such feather (one made equal keeps the
-mark, which may be the user's choice); EffectCraft reads each mask of the corpus given new values with those
-values. A mask that stores no record at all, not even its path, gives no time scale and is refused.
+(`ADBE Mask Offset`, pixels). Feather, opacity and expansion take values, keys and expressions like any property; the
+path is a path key's or static path's shape, so it has no numeric value to set, its keys can be moved but not
+added, and it takes no expression. `AepMask.Feather`, `Opacity` and `Expansion` read the static values, and the
+default while a property is keyed: read a keyed one from its property's `Keyframes` or `ValueAtTime`.
+
+After Effects stores a feather, opacity or expansion only once it differs from its default (0, 100% and 0), so a
+mask often holds only its path; the list then has the property at its default. Its first edit adds the record After
+Effects writes, which starts with the default as its static value: `SetValue` then replaces that value with the one
+given, `AddKeyframe` replaces it with a key list holding the new key, and `SetExpression` leaves the default under
+the expression. The tests take every stored static feather, opacity and expansion without an expression, of the
+masks that have a path in the corpus and in a private set of 128 projects, out of the file and set it again, and get
+After Effects' file byte for byte. A feather given two different values, by a value or a key, is marked unlinked, as
+After Effects marks every such feather (one made equal keeps the mark, which may be the user's choice). EffectCraft
+reads the new values of every static feather, opacity and expansion set on the corpus's masks, stored or added; the
+keyed ones and a mask with no record were left out. A mask that stores no record at all, not even its path, gives no
+time scale and is refused.
 
 `AepProperty.SetLayerReference` sets the layer a layer parameter names: a Layer Control, or an effect's layer such
 as Set Matte's Take Matte From Layer. It takes a layer of the parameter's own composition, or null for None, and
