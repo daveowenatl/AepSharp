@@ -378,8 +378,10 @@ public class AepLayer
     /// <c>$250</c> set to <c>$1,250</c> keeps a superscript <c>$</c> alone. Manual kerning, which belongs
     /// to the old characters, is removed, and the line layout After Effects caches is cleared for it to lay
     /// the text out again. <see cref="SourceText"/>, <see cref="TextRuns"/> and the other text properties are
-    /// read again from the new document. An enabled Source Text expression still decides the rendered text,
-    /// and a Source Text exposed in the Essential Graphics panel keeps the panel's own stored value
+    /// read again from the new document. An enabled Source Text expression still decides the rendered text
+    /// (replace or disable it with <see cref="AepProperty.SetExpression"/> or
+    /// <see cref="AepProperty.SetExpressionEnabled"/> on the <c>ADBE Text Document</c> property under
+    /// <see cref="Text"/>), and a Source Text exposed in the Essential Graphics panel keeps the panel's own stored value
     /// (<see cref="AepEssentialProperty"/>). The layer's name is not changed.
     /// </summary>
     /// <exception cref="ArgumentException">The text holds a control character other than a line break (a tab

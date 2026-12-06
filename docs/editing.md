@@ -84,5 +84,20 @@ style before it (between two styles: the right one after a paragraph end, or aft
 side is of its kind), so `$250/mo` set to `$1,250/mo` keeps a superscript `$` and digits in the digits' style. Animated Source Text (a key list, or
 more than one text document on the layer), a control character other than a line break (a tab included), and
 half of a surrogate pair are refused. An enabled Source Text expression still
-decides what renders, and the Essential Graphics panel keeps its own stored value. A file written this way has
-been checked by reading it back, not yet by opening it in After Effects.
+decides what renders (replace or disable it with `SetExpression` or `SetExpressionEnabled`, below), and the
+Essential Graphics panel keeps its own stored value. A file written this way has been checked by reading it back,
+not yet by opening it in After Effects.
+
+`AepProperty.SetExpression` replaces a property's expression, keeping it enabled or disabled, or adds one, enabled;
+null removes it, and the stored value or keys decide the property again. `SetExpressionEnabled` switches an
+expression on or off, as its switch in After Effects does. An enabled expression decides what renders, which
+matters most on Source Text: on a text layer whose Source Text has an enabled expression, `SetSourceText` changes
+the stored text but not the rendered one. The text is stored as After Effects stores it (a `Utf8` chunk after the
+value or the key list, with a flag in the property's header), and the tests remove every expression of the corpus
+and add it back to get After Effects' file byte for byte; the same holds for the 8,914 expressions of a private set
+of 128 projects, Source Text, keyed properties and disabled expressions included, and EffectCraft's importer reads
+the edits back. An effect parameter at its default first gets its value record, holding the default; a popup at a
+default the project does not store (its effect borrows its definitions from another instance) is refused until its
+value is set. A group, an effect's group start or end marker, and a property After Effects ignores (`IsIgnored`) are refused, and so is
+adding an expression to a path (no file has one to compare with). After Effects compiles the expression when it
+opens the project; this library does not check it.

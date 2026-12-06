@@ -35,8 +35,8 @@ foreach (var comp in project.Items.Values.Where(i => i.ItemType == ItemType.Comp
 
 ## Editing a template (preview)
 
-Names, static values, effect parameters (including which layer a layer parameter names), keyframes, a text layer's
-text and marker comments can be changed, and the project saved as a binary `.aep`. When the project was read from
+Names, static values, effect parameters (including which layer a layer parameter names), keyframes, expressions, a
+text layer's text and marker comments can be changed, and the project saved as a binary `.aep`. When the project was read from
 an `.aep`, everything you don't edit is written back byte for byte; a project read from an `.aepx` is converted to
 the binary form.
 
