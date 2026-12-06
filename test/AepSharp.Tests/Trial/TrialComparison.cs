@@ -53,6 +53,12 @@ internal static class TrialComparison
         foreach (var o in c.Observations)
         {
             var index = o.Kind == ObservationKind.SampleAt ? sample++ : -1;
+            // A read the reference failed recorded a fallback in its place (false, null): that is no expectation.
+            if (ReferenceError(o, reference) is { } error)
+            {
+                found.Add(new Mismatch(c.Id, o.Comp, o.Layer, o.Path, "a reading in the reference", Quote(error), "reference-host-error"));
+                continue;
+            }
             // A reference sample taken at another time or in another mode is no reading of this observation.
             var problem = index >= 0 ? SampleProblem(c, o, reference, index, null) : null;
             if (problem is { } p) found.Add(new Mismatch(c.Id, o.Comp, o.Layer, o.Path, p.Expected, p.Actual, "reference-" + p.Reason));
@@ -68,6 +74,19 @@ internal static class TrialComparison
         }
         var kept = c with { Observations = expected };
         return [.. found, .. CompareCase(kept, actual)];
+    }
+
+    /// <summary>The error <paramref name="dump"/> recorded reading what <paramref name="o"/> observes, if any.</summary>
+    private static string? ReferenceError(Observation o, TrialDump dump)
+    {
+        if (o.Kind is ObservationKind.SampleAt or ObservationKind.LayerName or ObservationKind.LayerEnabled or ObservationKind.MarkerComment)
+            return null;
+        if (o.Kind is ObservationKind.ItemName or ObservationKind.ItemColor)
+            return dump.Items.Where(i => i.Name == o.Text).ToList() is [var item] ? item.Error : null;
+        var layer = dump.Comps.Where(x => x.Name == o.Comp).ToList() is [var comp] ? comp.Layers.FirstOrDefault(l => l.Index == o.Layer) : null;
+        if (layer is null) return null;
+        if (o.Kind == ObservationKind.TextRuns) return TextReadFailed(layer.Error) ? layer.Error : null;
+        return layer.Props.FirstOrDefault(p => p.Path == o.Path)?.Error;
     }
 
     /// <summary>The observation with what <paramref name="dump"/> reads for it as its expectation, or null when it reads nothing.</summary>

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AepSharp.Tests;
 
@@ -111,8 +112,21 @@ internal sealed record TrialDump(string Host, string Version, IReadOnlyList<stri
         }, x.Error)),
     }, indented ? Indented : Compact);
 
-    private static readonly JsonSerializerOptions Compact = new();
-    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Compact = new() { Converters = { new NonFiniteAsNull() } };
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Converters = { new NonFiniteAsNull() } };
+
+    /// <summary>Writes NaN and infinity as null, as dump.jsx does (JSON has neither); <see cref="Parse"/> reads null back as NaN.</summary>
+    private sealed class NonFiniteAsNull : JsonConverter<double>
+    {
+        public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.Null ? double.NaN : reader.GetDouble();
+
+        public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options)
+        {
+            if (double.IsFinite(value)) writer.WriteNumberValue(value);
+            else writer.WriteNullValue();
+        }
+    }
 
     private static Dictionary<string, object?> MarkerJson(DumpMarker m) =>
         new() { ["time"] = m.Time, ["duration"] = m.Duration, ["comment"] = m.Comment };

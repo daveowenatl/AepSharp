@@ -24,6 +24,17 @@ public class DumpTests
         Assert.Equal("Expression Controls", dump.Comps[0].Layers[0].Name);
     }
 
+    // A NaN is written back as null, the form dump.jsx uses, so an archive with one is written and read again.
+    [Fact]
+    public void ANonFiniteNumberRoundTrips()
+    {
+        var json = File.ReadAllText(Fixture("trial/sample-dump.json"));
+        var i = json.IndexOf("\"value\":[100]", StringComparison.Ordinal);
+        var dump = TrialDump.Parse(json[..i] + "\"value\":[null]" + json[(i + "\"value\":[100]".Length)..]);
+        var again = TrialDump.Parse(dump.ToJson());
+        Assert.Contains(again.Comps.SelectMany(c => c.Layers).SelectMany(l => l.Props), p => p.Value is [var v] && double.IsNaN(v));
+    }
+
     [SkippableFact, Trait("Category", "EffectCraft")]
     public void EffectCraftDumpsAFixtureWithItsLosses()
     {

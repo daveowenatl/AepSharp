@@ -77,6 +77,25 @@ public class ArchivedResultTests(ITestOutputHelper output)
         return (TrialCatalogue.All.Single(x => x.Id == a.CaseId), a.Dump);
     }
 
+    // A reference that failed to read a property gives no expectation: the fallback it recorded is not a reading.
+    [Fact]
+    public void AReferenceReadErrorIsNoExpectation()
+    {
+        var (c, dump) = OpacityArchive();
+        var at = c.Observations.First(o => o.Kind == ObservationKind.Expression);
+        var comp = dump.Comps.Single(x => x.Name == at.Comp);
+        var layer = comp.Layers.Single(l => l.Index == at.Layer);
+        var broken = dump with
+        {
+            Comps = [.. dump.Comps.Select(x => x != comp ? x : x with { Layers = [.. x.Layers.Select(l => l != layer ? l
+                : l with { Props = [.. l.Props.Select(p => p.Path == at.Path ? p with { Error = "expression: boom" } : p)] })] })],
+        };
+        // Every reading of that property (its expression and whether it's on) loses its expectation; samples carry their own errors.
+        var onPath = TrialComparison.CompareDumps(c, reference: broken, actual: dump).Where(m => m.Path == at.Path).ToList();
+        Assert.Equal(c.Observations.Count(o => o.Path == at.Path && o.Comp == at.Comp && o.Layer == at.Layer && o.Kind != ObservationKind.SampleAt), onPath.Count);
+        Assert.All(onPath, m => Assert.Equal(("reference-host-error", true), (m.Reason, m.Actual.Contains("boom"))));
+    }
+
     // A sample read at another time, or in the other expression mode, is not the observation's sample.
     [Fact]
     public void ASampleTakenAtAnotherTimeOrModeIsReported()
