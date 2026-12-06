@@ -52,6 +52,32 @@ effect's definition. Setting a slider, angle, checkbox, popup, colour or 2D poin
 record After Effects writes once a parameter is changed, built as the corpus shows it (every static value record
 of the corpus is rebuilt byte for byte by the tests). Other kinds of parameter at their default are refused.
 
+A value After Effects would not accept is refused with `ArgumentOutOfRangeException` before anything is written,
+by `SetValue`, `AddKeyframe` and a key's `SetValue`:
+- a mask's feather below 0 or above 32,000, an opacity outside 0 to 1, or an expansion beyond 32,000 either way, as
+  the mask's panel allows them;
+- an effect colour's channel outside 0 to 255, or below 0 in a project of 32 bits per channel, whose colour picker
+  allows colours beyond white;
+- a checkbox other than 0 or 1;
+- a popup choice that is not a whole number from 1 to its number of items, or that names one of its separators
+  (the `(-` items of Invert's Channel);
+- an integer slider's value that is not whole.
+
+A slider's own range is not checked yet. Every value the corpus and the private set store passes these checks.
+
+Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue, Master
+Saturation and Master Lightness, refuse every edit while they have no record. After Effects keeps their values in the
+effect's data (its Histogram or Channel Range parameter), never in a value record of their own, so a record written
+for one would change nothing. A record After Effects did write for one (keys or an expression, which no file has) stays
+editable. Their `Value` is the default from the effect's definition, not the value After Effects shows.
+
+A record still at its default carries a mark saying so (the `tdsb` chunk). A changed value, the first key or an
+added expression clears it, because After Effects saves every record it changed that way. That holds for all 8,914
+expressions of the private set, and for every static effect value that differs from its default. A value passed back
+as read changes nothing, and removing an expression that was a record's only change puts the mark back. Replacing an
+expression, choosing another layer for a layer parameter, and changing a key's value or time or removing a key clear
+the mark too.
+
 A mask's properties are in `AepMask.Properties`: Mask Path (`ADBE Mask Shape`), Mask Feather (`ADBE Mask
 Feather`, two values in pixels), Mask Opacity (`ADBE Mask Opacity`, a fraction: 0.5 is 50%) and Mask Expansion
 (`ADBE Mask Offset`, pixels). Feather, opacity and expansion take values, keys and expressions like any property; the
@@ -80,7 +106,10 @@ the default. A layer parameter with keys is refused (no file has one; its keys w
 A property exposed in
 the Essential Graphics panel keeps the panel's own stored value unchanged. Renaming a placeholder is not
 supported, a solid's new name must be ASCII (the encoding of its name field is not yet verified), and
-expressions that refer to a renamed comp or layer are not updated.
+expressions that refer to a renamed comp or layer are not updated. A layer's header keeps a copy of its name: the
+first 31 bytes, padded with NULs, as every layer of the corpus and of the private set holds it. A rename writes the
+copy too, cut before any character it cannot hold whole. No file has a name outside ASCII, so where After Effects
+cuts such a name is not verified.
 
 An existing keyframe's value and time can be changed (`AepKeyframe.SetValue`, `SetTime`). The key keeps its
 ease, interpolation and spatial tangents as stored, and a new time must lie strictly between the neighbouring

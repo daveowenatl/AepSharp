@@ -219,9 +219,12 @@ public class AepProject
                     var (width, height) = project.Items.TryGetValue(layer.SourceId, out var sized) && layer.SourceId != 0 && sized.Width > 0 && sized.Height > 0
                         ? (sized.Width, sized.Height)
                         : (item.Width, item.Height);
-                    if (width > 0 && height > 0)
-                        foreach (var parameter in layer.Effects.SelectMany(e => e.Properties))
+                    foreach (var parameter in layer.Effects.SelectMany(e => e.Properties))
+                    {
+                        if (width > 0 && height > 0)
                             parameter.LayerAspect = (double)width / height;
+                        parameter.OverbrightColors = project.Depth == BitsPerChannel.Bpc32;
+                    }
 
                     if (!project.Items.TryGetValue(layer.SourceId, out var source) || layer.SourceId == 0)
                         continue;

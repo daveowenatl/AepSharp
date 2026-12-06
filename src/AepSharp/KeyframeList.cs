@@ -187,13 +187,32 @@ internal static class KeyframeList
         header[79] = (byte)(!animated && layout != KeyRecordLayout.Plain ? 1 : 0);
         tdb4.SetBytes(header);
 
-        // An animated record of the corpus has tdsb 1 (bit 1, the Timeline's hidden flag, clear), as After Effects
-        // writes a property it animates; After Effects recomputes the flag on load, so a record made static keeps it.
-        if (animated && tdbs.FindByType("tdsb") is { } tdsb && tdsb.GetBytes() is { Length: >= 4 } flags)
-        {
-            var written = flags.ToArray();
-            written[3] = (byte)(written[3] & ~2);
-            tdsb.SetBytes(written);
-        }
+        // An animated record of the corpus has tdsb 1, as After Effects writes a property it animates; After Effects
+        // recomputes the flag on load, so a record made static keeps it.
+        if (animated)
+            MarkWritten(tdbs);
+    }
+
+    /// <summary>
+    /// Clears bit 1 of <c>tdsb</c> byte 3, which marks a record still at its default (tdsb 3) as written (tdsb 1), as
+    /// After Effects saves a property it animates, gives an expression or changes from its default: every record with
+    /// an expression of a private set of 128 projects has it clear (8,914), and so does every static effect value that
+    /// differs from its definition's default (5,485).
+    /// </summary>
+    /// <returns>True when the record was marked as at its default.</returns>
+    internal static bool MarkWritten(RifxList tdbs) => SetDefaultMark(tdbs, atDefault: false);
+
+    /// <summary>Marks a record as at its default again: the inverse of <see cref="MarkWritten"/>.</summary>
+    internal static void MarkDefault(RifxList tdbs) => SetDefaultMark(tdbs, atDefault: true);
+
+    private static bool SetDefaultMark(RifxList tdbs, bool atDefault)
+    {
+        if (tdbs.FindByType("tdsb") is not { } tdsb || tdsb.GetBytes() is not { Length: >= 4 } flags
+            || ((flags[3] & 2) != 0) == atDefault)
+            return false;
+        var marked = flags.ToArray();
+        marked[3] = (byte)(atDefault ? marked[3] | 2 : marked[3] & ~2);
+        tdsb.SetBytes(marked);
+        return true;
     }
 }

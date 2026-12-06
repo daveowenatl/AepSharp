@@ -68,11 +68,13 @@ internal static class EffectValueRecord
     // Effects stores one only once it differs from its default: a record like a slider's, with the panel's range, as
     // EffectCraft's exporter (crates/aep/src/export/masks.rs) writes them. Bytes 59 and 60 are After Effects' own:
     // constant over every one of these records of the corpus and of a private set of 128 projects.
-    private static readonly (string MatchName, double[] Default, Spec Spec, double Low, double High)[] MaskProperties =
+    // Low and High are the panel's range; PanelUnits is how many of its units one unit of the value is (opacity is
+    // stored as a fraction and shown as a percent).
+    private static readonly (string MatchName, double[] Default, Spec Spec, double Low, double High, double PanelUnits)[] MaskProperties =
     [
-        ("ADBE Mask Feather", [0, 0], new Spec(2, 0, NumberClass, Limits: true, 4, 6), 0, 32000),
-        ("ADBE Mask Opacity", [1], new Spec(1, 0, NumberClass, Limits: true, 4, 6), 0, 100),   // a fraction; the range is the panel's percent
-        ("ADBE Mask Offset", [0], new Spec(1, 0, NumberClass, Limits: true, 8, 9), -32000, 32000),
+        ("ADBE Mask Feather", [0, 0], new Spec(2, 0, NumberClass, Limits: true, 4, 6), 0, 32000, 1),
+        ("ADBE Mask Opacity", [1], new Spec(1, 0, NumberClass, Limits: true, 4, 6), 0, 100, 100),
+        ("ADBE Mask Offset", [0], new Spec(1, 0, NumberClass, Limits: true, 8, 9), -32000, 32000, 1),
     ];
 
     /// <summary>A mask's properties in the order After Effects keeps them: its path, then those a record is built for.</summary>
@@ -84,6 +86,15 @@ internal static class EffectValueRecord
 
     /// <summary>The number of components a mask property of this match name stores, or 0 when no record is built for it.</summary>
     internal static int MaskComponents(string matchName) => MaskSpec(matchName)?.Spec.Dims ?? 0;
+
+    /// <summary>
+    /// The range After Effects' panel allows a mask property of this match name, in the units of its value (opacity
+    /// from 0 to 1), or null when no record is built for it.
+    /// </summary>
+    internal static (double Low, double High)? MaskValueRange(string matchName) =>
+        MaskProperties.FirstOrDefault(m => m.MatchName == matchName) is { MatchName: not null } m
+            ? (m.Low / m.PanelUnits, m.High / m.PanelUnits)
+            : null;
 
     private static (Spec Spec, double Low, double High)? MaskSpec(string matchName) =>
         MaskProperties.FirstOrDefault(m => m.MatchName == matchName) is { MatchName: not null } m ? (m.Spec, m.Low, m.High) : null;
