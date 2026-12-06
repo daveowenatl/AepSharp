@@ -54,6 +54,7 @@ Values read from the same file can differ, because these readings were corrected
 | 0.16.1 | `AepLayer.SeparatedPosition` | the stored X/Y/Z values, which most layers carry while not separated | `(null, null, null)` unless `PositionDimensionsSeparated` |
 | 0.17.0 | `AepProperty.IsIgnored` on a 2D layer's Z Position, Orientation, X and Y Rotation | false | true: After Effects ignores them (a camera or light is always 3D) |
 | 0.18.0 | `AepLayer.SourceText` | trailing spaces, tabs and line breaks trimmed | only the closing paragraph end dropped: trailing spaces and an empty last paragraph are kept |
+| Unreleased | `AepProperty.IsIgnored` on a camera's or light's Opacity and Scale, and an ambient light's Position | false | true: After Effects stores them but does not use them |
 
 **`FromStream` reads its stream to the end** (0.8.1). Bytes after the project are kept, so that `Save` writes them
 back, and more than 16 MiB of them is refused with `InvalidDataException` (0.9.0). Pass a stream that ends where the
@@ -76,6 +77,12 @@ size of the project: a large file still makes a large model.
   another instance), and adding an expression to a path are refused. Every expression of the corpus, and of a
   private set of 128 projects, removed and added back gives After Effects' file byte for byte.
 - `AepLayer.SetSourceText` says where to find the Source Text expression that overrides it.
+
+### Changed
+
+- `AepProperty.IsIgnored` is true for the Opacity and Scale of a camera or light, and the Position of an ambient
+  light, which After Effects stores but does not use, so the edit methods refuse them instead of saving an edit
+  that changes nothing.
 
 ## [0.21.0-preview.1] - 2026-12-05
 

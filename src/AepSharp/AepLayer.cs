@@ -419,21 +419,42 @@ public class AepLayer
     internal static readonly IReadOnlySet<string> ThreeDOnlyTransform =
         new HashSet<string> { "ADBE Position_2", "ADBE Orientation", "ADBE Rotate X", "ADBE Rotate Y" };
 
+    /// <summary>
+    /// Transform properties a camera or light stores but does not use: it has no opacity or scale. Every camera and
+    /// light of the corpus and of a private set of 128 projects holds 1 and [1, 1, 1], never keyed or driven by an
+    /// expression, and EffectCraft's survey of 839 files finds them with no effect (aep-format.md, tdsb). An ambient
+    /// light also stores a Position it does not use: it lights every layer alike.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> UnusedByCameraOrLight = new HashSet<string> { "ADBE Opacity", "ADBE Scale" };
+
+    // An ambient light's Position, and its X/Y/Z Position should its dimensions be separated (a point light separated
+    // and then made ambient keeps them).
+    private static readonly IReadOnlySet<string> UnusedByAmbientLight =
+        new HashSet<string> { "ADBE Position", "ADBE Position_0", "ADBE Position_1", "ADBE Position_2" };
+
+    // Known by its type or, where the ldta block is too short to hold the type, by its camera or light options.
+    private bool IsCameraOrLight =>
+        LayerType is AepSharp.LayerType.Camera or AepSharp.LayerType.Light || CameraOptions is not null || LightOptions is not null;
+
     // Whether the layer is 3D. A camera or light is 3D whatever its 3D switch says (every one in the corpus has it
     // set, but its keys must not hang on that), known by its type or, where the ldta block is too short to hold the
     // type, by its camera or light options.
-    private bool IsThreeD =>
-        ThreeDEnabled || LayerType is AepSharp.LayerType.Camera or AepSharp.LayerType.Light
-        || CameraOptions is not null || LightOptions is not null;
+    private bool IsThreeD => ThreeDEnabled || IsCameraOrLight;
 
-    // Marks the Transform group's 3D-only properties of a 2D layer as ignored. Called once the layer's 3D switch,
-    // type and Transform group are read.
-    internal void MarkThreeDOnlyTransform()
+    // Marks the Transform properties After Effects ignores on this kind of layer: the 3D-only ones of a 2D layer, and
+    // those a camera or light does not use. Called once the layer's 3D switch, type, options and Transform group
+    // are read.
+    internal void MarkUnusedTransform()
     {
         if (Transform is null)
             return;
         foreach (var property in Transform.Properties)
+        {
             property.UnusedOnTwoDLayer = !IsThreeD && ThreeDOnlyTransform.Contains(property.MatchName);
+            property.UnusedByCameraOrLight = IsCameraOrLight
+                && (UnusedByCameraOrLight.Contains(property.MatchName)
+                    || (LightType == AepSharp.LightType.Ambient && UnusedByAmbientLight.Contains(property.MatchName)));
+        }
     }
 
     /// <param name="timeBase">
@@ -538,7 +559,7 @@ public class AepLayer
         // Transform
         if (rootTDGP.TryGetValue("ADBE Transform Group", out var transformTDGP))
             layer.Transform = AepProperty.ParseFromList(transformTDGP, "ADBE Transform Group");
-        layer.MarkThreeDOnlyTransform();
+        layer.MarkUnusedTransform();
 
         // Text
         if (rootTDGP.TryGetValue("ADBE Text Properties", out var textTDGP))

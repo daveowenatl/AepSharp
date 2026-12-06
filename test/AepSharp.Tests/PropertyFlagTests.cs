@@ -321,12 +321,99 @@ public class PropertyFlagTests
             layer.CameraOptions = new AepProperty { MatchName = options };
         if (options == "ADBE Light Options Group")
             layer.LightOptions = new AepProperty { MatchName = options };
-        layer.MarkThreeDOnlyTransform();
+        layer.MarkUnusedTransform();
         var rotateX = layer.FindTransformProperty("ADBE Rotate X")!;
 
         Assert.All(layer.Transform!.Properties.Where(p => ThreeDOnly.Contains(p.MatchName)), p => Assert.False(p.IsIgnored));
         rotateX.SetValue(30);
         Assert.Equal([30], rotateX.Value);
+    }
+
+    // A camera or light stores Opacity and Scale but has no opacity or scale: they are ignored and refused, while
+    // its Position and Anchor Point (a camera's point of interest) stay editable. Known by type or by options.
+    [SkippableTheory]
+    [InlineData("ADBE Opacity", LayerType.Camera, null)]
+    [InlineData("ADBE Opacity", LayerType.Light, null)]
+    [InlineData("ADBE Opacity", null, "ADBE Camera Options Group")]
+    [InlineData("ADBE Opacity", null, "ADBE Light Options Group")]
+    [InlineData("ADBE Scale", LayerType.Camera, null)]
+    [InlineData("ADBE Scale", LayerType.Light, null)]
+    [InlineData("ADBE Scale", null, "ADBE Camera Options Group")]
+    [InlineData("ADBE Scale", null, "ADBE Light Options Group")]
+    public void ACameraOrLightIgnoresItsOpacityAndScale(string name, LayerType? type, string? options)
+    {
+        // The corpus was written by EffectCraft, which stores a Transform property only when it differs from the
+        // default: take the first ordinary layer that stores this one.
+        bool Stores(AepLayer l) => l.LayerType is not (LayerType.Camera or LayerType.Light)
+            && l.FindTransformProperty(name) is { IsAnimated: false, Value: not null };
+        var project = Directory.GetFiles(CorpusFolder(), "*.aep").Select(AepProject.Open).First(p => Layers(p).Any(Stores));
+        var layer = Layers(project).First(Stores);
+        var property = layer.FindTransformProperty(name)!;
+        Assert.False(property.IsIgnored);
+
+        layer.LayerType = type;
+        if (options == "ADBE Camera Options Group")
+            layer.CameraOptions = new AepProperty { MatchName = options };
+        if (options == "ADBE Light Options Group")
+            layer.LightOptions = new AepProperty { MatchName = options };
+        layer.MarkUnusedTransform();
+        var before = Saved(project);
+
+        Assert.True(property.IsIgnored);
+        Assert.Contains("camera or light", Assert.Throws<InvalidOperationException>(() => property.SetValue([.. property.Value!])).Message);
+        Assert.Throws<InvalidOperationException>(() => property.SetExpression("value"));
+        Assert.Equal(before, Saved(project));
+        Assert.False(layer.FindTransformProperty("ADBE Position")?.IsIgnored ?? false);
+        Assert.False(layer.FindTransformProperty("ADBE Anchor Point")?.IsIgnored ?? false);
+    }
+
+    // An ambient light lights every layer alike, so its Position is ignored too; a spot light's is used.
+    [SkippableTheory]
+    [InlineData(LightType.Ambient, true)]
+    [InlineData(LightType.Spot, false)]
+    [InlineData(LightType.Point, false)]
+    [InlineData(LightType.Parallel, false)]
+    public void OnlyAnAmbientLightIgnoresItsPosition(LightType light, bool ignored)
+    {
+        var layer = Layers(AepProject.Open(CorpusFile("3d.aep")))
+            .First(l => l.LayerType == LayerType.Light && l.FindTransformProperty("ADBE Position") is not null);
+        layer.LightType = light;
+        layer.MarkUnusedTransform();
+        Assert.Equal(ignored, layer.FindTransformProperty("ADBE Position")!.IsIgnored);
+    }
+
+    // The corpus's cameras and lights, as read: Opacity and Scale ignored on every one, Position only on ambient lights.
+    [SkippableFact]
+    public void TheCorpusCamerasAndLightsIgnoreWhatTheyDoNotUse()
+    {
+        var layers = Layers(AepProject.Open(CorpusFile("3d.aep")))
+            .Where(l => l.LayerType is LayerType.Camera or LayerType.Light).ToList();
+        Assert.Contains(layers, l => l.LightType == LightType.Ambient);
+        foreach (var layer in layers)
+        {
+            Assert.True(layer.FindTransformProperty("ADBE Opacity")!.IsIgnored);
+            Assert.True(layer.FindTransformProperty("ADBE Scale")!.IsIgnored);
+            Assert.Equal(layer.LightType == LightType.Ambient, layer.FindTransformProperty("ADBE Position")!.IsIgnored);
+        }
+    }
+
+    // An ambient light whose Position is separated (a point light separated, then made ambient) does not use X/Y/Z
+    // Position either; another light does.
+    [Theory]
+    [InlineData(LightType.Ambient, true)]
+    [InlineData(LightType.Point, false)]
+    public void AnAmbientLightIgnoresItsSeparatedXYZPosition(LightType light, bool ignored)
+    {
+        var layer = new AepLayer { LayerType = LayerType.Light, LightType = light, Transform = Transform([0, 0, 8, 3]) };
+        layer.MarkUnusedTransform();
+
+        foreach (var name in new[] { "ADBE Position_0", "ADBE Position_1" })
+        {
+            var follower = layer.FindTransformProperty(name)!;
+            Assert.Equal(ignored, follower.IsIgnored);
+            if (ignored)
+                Assert.Contains("camera or light", Assert.Throws<InvalidOperationException>(() => follower.SetValue(5)).Message);
+        }
     }
 
     [Fact]
