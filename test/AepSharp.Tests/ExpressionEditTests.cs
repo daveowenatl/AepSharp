@@ -132,6 +132,70 @@ public class ExpressionEditTests
         Assert.Equal(layer.SourceText, Layers(Reopen(project)).First(l => l.Id == layer.Id).SourceText);
     }
 
+    // Every effect parameter at its default in the corpus: adding an expression adds the record After Effects writes,
+    // holding the default, or is refused before anything changes. A popup whose effect borrows its definitions from
+    // another instance has no default here (Value is null) and is refused, rather than written as 0.
+    [SkippableFact]
+    public void EveryParameterAtItsDefaultKeepsItsDefaultOrIsRefused()
+    {
+        int kept = 0, unknown = 0;
+        foreach (var file in Directory.GetFiles(CorpusFolder(), "*.aep"))
+        {
+            var project = AepProject.Open(file);
+            var atDefault = Layers(project).SelectMany(l => l.Effects.SelectMany(e => Descendants(e)).Select(p => (Layer: l, P: p)))
+                .Where(x => x.P.Definition is not null && x.P.MetadataList is null).ToList();
+
+            // First every parameter whose default is unknown: each is refused, and together they change nothing.
+            var before = Saved(project);
+            foreach (var (_, p) in atDefault.Where(x => x.P.Value is null && x.P.PropertyType == PropertyType.Select))
+            {
+                Assert.Contains("does not store", Assert.Throws<InvalidOperationException>(() => p.SetExpression("value")).Message);
+                unknown++;
+            }
+            Assert.Equal(before, Saved(project));
+
+            var defaults = new List<(string Layer, string MatchName, string Value)>();
+            foreach (var (layer, p) in atDefault.Where(x => x.P.Value is not null))
+            {
+                try
+                {
+                    p.SetExpression("value");
+                }
+                catch (InvalidOperationException)
+                {
+                    continue;   // a kind of parameter no record can be built for yet
+                }
+                Assert.Equal("value", p.Expression);
+                Assert.True(p.ExpressionEnabled);
+                defaults.Add(($"{layer.Id}", p.MatchName, string.Join(",", p.Value!)));
+            }
+
+            var reread = Layers(Reopen(project)).SelectMany(l => l.Effects.SelectMany(e => Descendants(e))
+                .Where(p => p.Expression == "value").Select(p => ($"{l.Id}", p.MatchName, string.Join(",", p.Value ?? [])))).ToList();
+            Assert.Equal(defaults.OrderBy(d => d).ToList(), reread.OrderBy(d => d).ToList());
+            kept += defaults.Count;
+        }
+        Assert.True(kept > 400 && unknown > 50, $"kept {kept}, unknown {unknown}");
+    }
+
+    // A removed expression leaves no trace: one added, disabled and removed gives the file read, and the model says so
+    // at each step.
+    [SkippableFact]
+    public void RemovingADisabledExpressionLeavesNoTrace()
+    {
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
+        var before = Saved(project);
+        var opacity = Properties(project).First(p => p.MatchName == "ADBE Opacity" && p.Expression is null && !p.IsIgnored);
+
+        opacity.SetExpression("50");
+        Assert.Equal(("50", true), (opacity.Expression, opacity.ExpressionEnabled));
+        opacity.SetExpressionEnabled(false);
+        Assert.Equal(("50", false), (opacity.Expression, opacity.ExpressionEnabled));
+        opacity.SetExpression(null);
+        Assert.Equal(((string?)null, false), (opacity.Expression, opacity.ExpressionEnabled));
+        Assert.Equal(before, Saved(project));
+    }
+
     // An effect parameter at its default has no value record: adding an expression adds the record After Effects
     // writes, holding the default.
     [SkippableFact]

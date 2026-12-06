@@ -256,9 +256,10 @@ public class AepProperty
     /// expression when it opens the project; this library does not check it.
     /// </summary>
     /// <exception cref="InvalidOperationException">The property holds no value an expression could drive (a group, an
-    /// effect's group start or end marker, or a parameter at its default of a kind that cannot be set yet), After
-    /// Effects ignores it (<see cref="IsIgnored"/>), or it is a path without an expression (adding one to a path is
-    /// not supported yet).</exception>
+    /// effect's group start or end marker, or a parameter at its default of a kind that cannot be set yet), it is a
+    /// popup at a default the project does not store (its effect borrows its definitions from another instance of the
+    /// effect: set its value first), After Effects ignores it (<see cref="IsIgnored"/>), or it is a path without an
+    /// expression (adding one to a path is not supported yet).</exception>
     /// <exception cref="ArgumentException">The expression is empty or only white space (pass null to remove it), or
     /// holds a NUL character or half of a surrogate pair.</exception>
     public void SetExpression(string? expression)
@@ -276,6 +277,12 @@ public class AepProperty
         if (MetadataList?.FindByType("Utf8") is { } stored)
         {
             stored.SetBytes(bytes);
+            // A stored text of only white space reads as no expression; replaced, it is one, and its header says so.
+            if (Expression is null && Tdb4ForExpression() is not null)
+            {
+                WriteExpressionFlags(present: true, disabled: false);
+                ExpressionEnabled = true;
+            }
             Expression = expression;
             return;
         }
@@ -287,17 +294,19 @@ public class AepProperty
         var creates = MetadataList is null && CanCreateEffectRecord();
         if (!creates && (MetadataList is null || ExpressionSlot(MetadataList) < 0 || Tdb4ForExpression() is null))
             throw new InvalidOperationException($"'{MatchName}' holds no value an expression could drive (a group, or a parameter at its default of a kind that cannot be set yet)");
+        // The new record must hold the default, so it must be known: a popup whose effect borrows its definitions
+        // from another instance has only that instance's choice there (Value is null).
+        if (creates && Value is null)
+            throw new InvalidOperationException($"'{MatchName}' is at a default this project does not store (its effect's definitions belong to another instance); set its value first");
 
         if (creates)
         {
             // The new record holds zeros until a value is written; an expression leaves the default in place.
             CreateEffectRecord();
-            if (Value is { } current && ValueList!.FindByType("cdat") is { } cdat)
-            {
-                var record = cdat.GetBytes().ToArray();
-                ValueEncoding.WriteAll(record, current.ToArray(), ValueScale);
-                cdat.SetBytes(record);
-            }
+            var cdat = ValueList!.FindByType("cdat")!;
+            var record = cdat.GetBytes().ToArray();
+            ValueEncoding.WriteAll(record, Value!.ToArray(), ValueScale);
+            cdat.SetBytes(record);
         }
         var list = MetadataList!;
         list.Blocks.Insert(ExpressionSlot(list), new RifxBlock { Type = "Utf8", Data = bytes, Size = (uint)bytes.Length });

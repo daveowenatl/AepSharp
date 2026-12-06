@@ -96,7 +96,8 @@ the stored text but not the rendered one. The text is stored as After Effects st
 value or the key list, with a flag in the property's header), and the tests remove every expression of the corpus
 and add it back to get After Effects' file byte for byte; the same holds for the 8,914 expressions of a private set
 of 128 projects, Source Text, keyed properties and disabled expressions included, and EffectCraft's importer reads
-the edits back. An effect parameter at its default first gets its value record, holding the default. A group, an
-effect's group start or end marker, and a property After Effects ignores (`IsIgnored`) are refused, and so is
+the edits back. An effect parameter at its default first gets its value record, holding the default; a popup at a
+default the project does not store (its effect borrows its definitions from another instance) is refused until its
+value is set. A group, an effect's group start or end marker, and a property After Effects ignores (`IsIgnored`) are refused, and so is
 adding an expression to a path (no file has one to compare with). After Effects compiles the expression when it
 opens the project; this library does not check it.
