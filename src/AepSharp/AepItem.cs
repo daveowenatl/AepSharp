@@ -403,7 +403,13 @@ public class AepItem
     // The alas payload is a UTF-8 JSON record in current After Effects versions, e.g.
     // {"ascendcount_base":2,"ascendcount_target":3,"fullpath":"/Users/x/CTA.png",
     //  "platform":2,"target_is_folder":false}. Layout per py-aep (MIT).
-    private static string? ReadSourcePath(RifxList pinList)
+    private static string? ReadSourcePath(RifxList pinList) =>
+        Alias(pinList) is { } alias && alias.TryGetProperty("fullpath", out var fullPath) && fullPath.ValueKind == JsonValueKind.String
+            ? fullPath.GetString()
+            : null;
+
+    // The alias JSON object of a footage item (Pin / LIST Als2 / alas), NUL-terminated; null when there is none.
+    private static JsonElement? Alias(RifxList pinList)
     {
         var alas = pinList.SublistFind("Als2")?.FindByType("alas");
         if (alas?.Data is not byte[] bytes || bytes.Length == 0)
@@ -419,11 +425,7 @@ public class AepItem
         try
         {
             using var json = JsonDocument.Parse(span.ToArray());
-            return json.RootElement.ValueKind == JsonValueKind.Object
-                && json.RootElement.TryGetProperty("fullpath", out var fullPath)
-                && fullPath.ValueKind == JsonValueKind.String
-                ? fullPath.GetString()
-                : null;
+            return json.RootElement.ValueKind == JsonValueKind.Object ? json.RootElement.Clone() : null;
         }
         catch (JsonException)
         {
@@ -456,54 +458,71 @@ public class AepItem
     /// <summary>
     /// The name After Effects shows for an image sequence without one of its own: <c>prefix[first-last]suffix</c>, the
     /// numbers padded to the sequence's digits (<c>shot_[0101-0103].exr</c>); a sequence imported with Force alphabetical
-    /// order, which lists its files instead of numbering them, takes its first file's. Null for anything else.
+    /// order, which lists its files instead of numbering them, takes its first file's. Null for anything else, or when
+    /// the naming cannot be read.
     /// </summary>
     /// <remarks>
-    /// EffectCraft's aep-format.md §3.3: the prefix and suffix are the <c>Utf8</c> chunks between <c>Als2</c> and
-    /// <c>opti</c> in <c>Pin</c>, an empty prefix not written, so a lone one is the prefix when the first file's name
-    /// starts with it and the suffix when it ends with it; the list is a <c>LIST StVc</c> of a count and one
-    /// <c>Utf8</c> per file.
+    /// A port of EffectCraft's <c>Item::sequence_info</c> (craft-libs, crates/aep/src/footage.rs; aep-format.md §3.3): a
+    /// sequence is footage whose alias is a folder (<c>target_is_folder</c>); its naming is what lies between
+    /// <c>LIST Als2</c> and <c>opti</c> in <c>Pin</c>: a <c>LIST StVc</c> of files, or the prefix and suffix
+    /// <c>Utf8</c>s, an empty prefix not written.
     /// </remarks>
     internal static string? SequenceName(RifxList pin, byte[] sspc, byte[] opti)
     {
-        if (pin.SublistFind("StVc") is { } list)
-            return list.Blocks.FirstOrDefault(b => b.Type == "Utf8") is { } first
-                && Encoding.UTF8.GetString(first.GetBytes()).TrimEnd('\0') is { Length: > 0 } name
-                && name is not ("." or "..") && !name.Any(c => c is '/' or '\\' or ':' || char.IsControl(c))
-                ? name
-                : null;
-        if (sspc.Length < SequenceDigits + 4 || BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(SequenceDigits)) is not (> 0 and var digits)
-            || BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(SequenceFirst)) is var firstFrame && firstFrame == uint.MaxValue)
+        if (Alias(pin) is not { } alias || !alias.TryGetProperty("target_is_folder", out var folder) || folder.ValueKind != JsonValueKind.True
+            || sspc.Length < SequenceDigits + 4)
             return null;
-        var lastFrame = BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(SequenceLast));
+        var after = pin.Blocks.FindIndex(b => b.Data is RifxList { Identifier: "Als2" });
+        if (after < 0)
+            return null;
+        var naming = pin.Blocks.Skip(after + 1).TakeWhile(b => b.Type != "opti").ToList();
+        if (naming.FirstOrDefault(b => b.Data is RifxList { Identifier: "StVc" })?.Data is RifxList list)
+            return ListedFiles(list) is [var firstListed, ..] ? firstListed : null;
 
-        var alias = pin.Blocks.FindIndex(b => b.Data is RifxList { Identifier: "Als2" });
-        var options = pin.Blocks.FindIndex(b => b.Type == "opti");
-        if (alias < 0 || options < alias)
-            return null;
-        var parts = pin.Blocks.Skip(alias + 1).Take(options - alias - 1).Where(b => b.Type == "Utf8")
-            .Select(b => Encoding.UTF8.GetString(b.GetBytes()).TrimEnd('\0')).ToList();
-        string prefix, suffix;
-        switch (parts.Count)
+        var parts = naming.Where(b => b.Type == "Utf8" && b.Data is byte[]).Take(2).Select(b => Text(b.GetBytes())).ToList();
+        var firstFile = opti.Length > FirstFileName ? NullTerminatedUtf8(opti.AsSpan(FirstFileName, Math.Min(256, opti.Length - FirstFileName))) : "";
+        if ((parts switch
         {
-            case 2:
-                (prefix, suffix) = (parts[0], parts[1]);
-                break;
-            case 1:
-                var firstFile = opti.Length > FirstFileName ? NullTerminatedUtf8(opti.AsSpan(FirstFileName)) : "";
-                if (firstFile.Length > 0 && firstFile.StartsWith(parts[0], StringComparison.Ordinal))
-                    (prefix, suffix) = (parts[0], "");
-                else if ((firstFile.Length > 0 && firstFile.EndsWith(parts[0], StringComparison.Ordinal)) || parts[0].StartsWith('.'))
-                    (prefix, suffix) = ("", parts[0]);
-                else
-                    return null;
-                break;
-            default:
-                return null;
-        }
-        var width = (int)Math.Min(digits, 16);
-        return $"{prefix}[{firstFrame.ToString().PadLeft(width, '0')}-{lastFrame.ToString().PadLeft(width, '0')}]{suffix}";
+            [var prefix, var suffix] => (prefix, suffix),
+            [var one] => SingleNamePart(one, firstFile),
+            _ => null,
+        }) is not var (start, end))
+            return null;
+        var width = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(SequenceDigits)), 16);
+        var first = BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(SequenceFirst)).ToString().PadLeft(width, '0');
+        var last = BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(SequenceLast)).ToString().PadLeft(width, '0');
+        return $"{start}[{first}-{last}]{end}";
     }
+
+    // A lone naming Utf8: the first file's name (opti 58) decides, a name starting with it making it the prefix and one
+    // ending with it the suffix; without that evidence a part starting with '.' is the suffix (an extension), and
+    // anything else is not read.
+    private static (string Prefix, string Suffix)? SingleNamePart(string part, string firstFile)
+    {
+        if (part.Length > 0 && firstFile.Length > 0)
+            switch (firstFile.StartsWith(part, StringComparison.Ordinal), firstFile.EndsWith(part, StringComparison.Ordinal))
+            {
+                case (true, false):
+                    return (part, "");
+                case (false, true):
+                    return ("", part);
+            }
+        return part.StartsWith('.') ? ("", part) : null;
+    }
+
+    // The files of a LIST StVc: at most as many Utf8s as its StVS count (a little-endian u32) says, empty ones skipped.
+    // Without a readable count, or with a name that is not a plain file name, the list is not read (empty).
+    private static List<string> ListedFiles(RifxList list)
+    {
+        if (list.FindByType("StVS")?.Data is not byte[] { Length: >= 4 } count)
+            return [];
+        var names = list.Blocks.Where(b => b.Type == "Utf8" && b.Data is byte[])
+            .Take((int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(count), int.MaxValue))
+            .Select(b => Text(b.GetBytes())).Where(n => n.Length > 0).ToList();
+        return names.Any(n => n is "." or ".." || n.Any(c => c is '/' or '\\' or ':' || char.IsControl(c))) ? [] : names;
+    }
+
+    private static string Text(byte[] bytes) => Encoding.UTF8.GetString(bytes).TrimEnd('\0');
 
     private static string NullTerminatedUtf8(ReadOnlySpan<byte> bytes)
     {

@@ -45,8 +45,30 @@ public class FootageNameTests
         return opti;
     }
 
-    private static RifxList Pin(params RifxBlock[] betweenAliasAndOptions) =>
-        new() { Identifier = "Pin ", Blocks = [Utf8(""), List("Als2"), .. betweenAliasAndOptions, Chunk("opti", [])] };
+    // A Pin whose alias is a folder, as a sequence's is.
+    private static RifxList Pin(params RifxBlock[] betweenAliasAndOptions) => Pin(true, betweenAliasAndOptions);
+
+    private static RifxList Pin(bool folder, params RifxBlock[] betweenAliasAndOptions) => new()
+    {
+        Identifier = "Pin ",
+        Blocks =
+        [
+            Utf8(""),
+            List("Als2", Chunk("alas", Encoding.UTF8.GetBytes($"{{\"fullpath\":\"/footage/shot\",\"target_is_folder\":{(folder ? "true" : "false")}}}"))),
+            .. betweenAliasAndOptions,
+            Chunk("opti", []),
+        ],
+    };
+
+    private static RifxBlock Count(uint count)
+    {
+        var bytes = new byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, count);
+        return Chunk("StVS", bytes);
+    }
+
+    private static string? Listed(params RifxBlock[] list) =>
+        AepItem.SequenceName(Pin(List("StVc", list)), Sspc(uint.MaxValue, uint.MaxValue, 0), Opti("x.png"));
 
     // An empty prefix is not written: the lone Utf8 is the suffix when the first file's name ends with it, the prefix
     // when it starts with it.
@@ -55,6 +77,36 @@ public class FootageNameTests
     [InlineData("frame_", "frame_0001", "frame_[0001-0005]")]
     public void ALoneNamePartIsPlacedByTheFirstFilesName(string part, string firstFile, string expected) =>
         Assert.Equal(expected, AepItem.SequenceName(Pin(Utf8(part)), Sspc(1, 5, 4), Opti(firstFile)));
+
+    // Without that evidence (an empty part, a first file both starting and ending with it, or none stored), a part
+    // starting with '.' is the suffix and anything else is not read (EffectCraft's single_name_part).
+    [Theory]
+    [InlineData("", "0001.png", null)]
+    [InlineData(".png", ".png0001.png", "[0001-0005].png")]
+    [InlineData("ab", "ab01ab", null)]
+    [InlineData(".exr", "", "[0001-0005].exr")]
+    [InlineData("frame_", "", null)]
+    public void ALoneNamePartWithoutEvidenceIsAnExtensionOrNothing(string part, string firstFile, string? expected) =>
+        Assert.Equal(expected, AepItem.SequenceName(Pin(Utf8(part)), Sspc(1, 5, 4), Opti(firstFile)));
+
+    // More than two parts: the first two are the prefix and suffix.
+    [Fact]
+    public void TheFirstTwoNamePartsAreThePrefixAndSuffix() =>
+        Assert.Equal("a_[01-02].png", AepItem.SequenceName(Pin(Utf8("a_"), Utf8(".png"), Utf8("x")), Sspc(1, 2, 2), Opti("a_01.png")));
+
+    // Footage whose alias is a file is no sequence, whatever its numbering.
+    [Fact]
+    public void FootageWhoseAliasIsAFileIsNotASequence() =>
+        Assert.Null(AepItem.SequenceName(Pin(false, Utf8("seq_"), Utf8(".png")), Sspc(1, 3, 3), Opti("seq_001.png")));
+
+    // Only what lies between Als2 and opti names it: a Utf8 after opti does not.
+    [Fact]
+    public void NamePartsAfterTheOptionsAreNotRead()
+    {
+        var pin = Pin(Utf8(".png"));
+        pin.Blocks.Add(Utf8("other"));
+        Assert.Equal("[0001-0005].png", AepItem.SequenceName(pin, Sspc(1, 5, 4), Opti("0001.png")));
+    }
 
     [Fact]
     public void AListedSequenceTakesItsFirstFilesName()
@@ -67,11 +119,18 @@ public class FootageNameTests
     }
 
     [Fact]
-    public void AListedSequenceWithAPathForAFileNameIsNotNamedAfterIt()
-    {
-        var pin = Pin(List("StVc", Chunk("StVS", new byte[4]), Utf8("../x.png")));
+    public void AListedSequenceWithAPathForAFileNameIsNotNamedAfterIt() =>
+        Assert.Null(Listed(Count(2), Utf8("b.png"), Utf8("../x.png")));
 
-        Assert.Null(AepItem.SequenceName(pin, Sspc(uint.MaxValue, uint.MaxValue, 0), Opti("x.png")));
+    // The count in StVS is required and bounds the list: names past it are not the list's; empty names are skipped.
+    [Fact]
+    public void AListIsReadUpToItsCount()
+    {
+        Assert.Null(Listed(Utf8("b.png")));
+        Assert.Null(Listed(Chunk("StVS", [1, 0]), Utf8("b.png")));
+        Assert.Null(Listed(Count(0), Utf8("b.png")));
+        Assert.Equal("b.png", Listed(Count(1), Utf8("b.png"), Utf8("../x.png")));
+        Assert.Equal("c.png", Listed(Count(2), Utf8(""), Utf8("c.png")));
     }
 
     [Fact]
@@ -81,7 +140,7 @@ public class FootageNameTests
     // One layer of a Photoshop file: the layer's index at opti 14 (-1 for the merged image) and its name at 344.
     [Theory]
     [InlineData(2, "Headline", "Headline")]
-    [InlineData(-1, "", "")]
+    [InlineData(-1, "Headline", "")]
     public void APhotoshopLayersNameIsReadForALayerOnly(int index, string layerName, string expected)
     {
         var opti = new byte[602];
