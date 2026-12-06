@@ -25,6 +25,34 @@ public class AepLayer
         Name = name;
     }
 
+    /// <summary>The layer's <c>ldta</c> header, which holds its switches.</summary>
+    internal RifxBlock? HeaderBlock { get; set; }
+
+    // The video switch (the eye in the Timeline): bit 0 of ldta byte 39 (EffectCraft's aep-format.md, section 3.1,
+    // verified by a file saved with the switch off, which changes this byte alone).
+    private const int VideoSwitchOffset = 39;
+    private const byte VideoSwitchBit = 0x01;
+
+    /// <summary>
+    /// Turns the layer's video switch (the eye in the Timeline) on or off, to be written by
+    /// <see cref="AepProject.Save(Stream)"/>. A layer whose switch is off is not rendered, but it can still serve as
+    /// a track matte or be read by expressions and effects. Only the switch changes: an enabled expression or a solo
+    /// layer elsewhere in the composition still decides what is seen, and turning on a track matte's source shows it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The layer has no header that holds its switches (it was not read
+    /// from a project).</exception>
+    public void SetVideoEnabled(bool enabled)
+    {
+        if (HeaderBlock?.GetBytes() is not { Length: > VideoSwitchOffset } header)
+            throw new InvalidOperationException($"'{Name}' has no header that holds its switches");
+        // In place: the header keeps its length, so its pad byte (and a missing pad) must be kept too, which
+        // RifxBlock.SetBytes would reset.
+        header[VideoSwitchOffset] = (byte)(enabled
+            ? header[VideoSwitchOffset] | VideoSwitchBit
+            : header[VideoSwitchOffset] & ~VideoSwitchBit);
+        VideoEnabled = enabled;
+    }
+
     public uint SourceId { get; internal set; }
     public LayerQuality Quality { get; internal set; }
     public LayerSamplingMode SamplingMode { get; internal set; }
@@ -470,6 +498,7 @@ public class AepLayer
         if (ldtaBlock == null)
             throw new InvalidDataException("Missing ldta block in layer");
         var ldta = ldtaBlock.GetBytes();
+        layer.HeaderBlock = ldtaBlock;
 
         layer.Id = BinaryPrimitives.ReadUInt32BigEndian(ldta);
         layer.Quality = (LayerQuality)BinaryPrimitives.ReadUInt16BigEndian(ldta.AsSpan(4));

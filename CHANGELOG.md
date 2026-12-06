@@ -77,6 +77,9 @@ size of the project: a large file still makes a large model.
   another instance), and adding an expression to a path are refused. Every expression of the corpus, and of a
   private set of 128 projects, removed and added back gives After Effects' file byte for byte.
 - `AepLayer.SetSourceText` says where to find the Source Text expression that overrides it.
+- `AepLayer.SetVideoEnabled` turns a layer's video switch (the eye in the Timeline) on or off. Only that bit of the
+  layer's header changes: every layer of the corpus and of a private set of 128 projects turned and turned back
+  gives the file byte for byte, and EffectCraft reads each turned layer as turned.
 
 ### Changed
 

@@ -12,6 +12,7 @@ public class PublicApiTests
     [InlineData(typeof(AepItem), nameof(AepItem.Rename))]
     [InlineData(typeof(AepLayer), nameof(AepLayer.Rename))]
     [InlineData(typeof(AepLayer), nameof(AepLayer.SetSourceText))]
+    [InlineData(typeof(AepLayer), nameof(AepLayer.SetVideoEnabled))]
     [InlineData(typeof(AepProperty), nameof(AepProperty.SetValue))]
     [InlineData(typeof(AepProperty), nameof(AepProperty.SetLayerReference))]
     [InlineData(typeof(AepProperty), nameof(AepProperty.SetExpression))]

@@ -3,7 +3,7 @@
 > The editing and saving API is a preview, published in the `-preview` versions of the package
 > (`dotnet add package AepSharp --prerelease`). It may change before it is final.
 
-Names, static property values, keyframes, a text layer's text and marker comments can be changed and the project saved as a binary `.aep`.
+Names, static property values, keyframes, expressions, a text layer's text, a layer's video switch and marker comments can be changed and the project saved as a binary `.aep`.
 When the project was read from an `.aep`, everything you don't edit is written back byte for byte; a project read
 from an `.aepx` is converted to the binary form.
 
@@ -13,6 +13,7 @@ var comp = project.Items.Values.First(i => i.Name == "Main");
 
 comp.Rename("Main - Spring Sale");
 comp.CompositionLayers[0].Rename("Headline");
+comp.CompositionLayers[2].SetVideoEnabled(false);   // the eye in the Timeline
 comp.CompositionLayers[0].SetSourceText("Spring Sale\nUp to 50% off");   // a line break starts a paragraph
 comp.CompositionLayers[0].FindTransformProperty("ADBE Opacity")?.SetValue(0.8);   // as stored: 80% is 0.8
 comp.CompositionLayers[0].Effects[0].Properties.First(p => p.Name == "Slider").SetValue(42);
@@ -76,6 +77,12 @@ tests take every corpus property whose keys are stored as `AddKeyframe` writes t
 them back, and get After Effects' file byte for byte but for the cached length of spatial segments, which After
 Effects fills in. Path keys, a property After Effects ignores (`IsIgnored`), and enabling or disabling time
 remapping are refused.
+
+`AepLayer.SetVideoEnabled` turns a layer's video switch (the eye in the Timeline) on or off. It changes one bit of
+the layer's header and nothing else, as a file After Effects saved with the switch off shows: turning every layer of the corpus, and of a private set
+of 128 projects, off and on again gives the file byte for byte, and EffectCraft reads each one turned. A layer
+whose switch is off is not rendered but can still be a track matte or be read by expressions and effects; turning
+on a matte's source shows it.
 
 `AepLayer.SetSourceText` replaces a text layer's characters and keeps its font, size, colours and paragraph
 settings: a new paragraph takes the settings of the old paragraph in its place, or of the last one. The text
