@@ -1,3 +1,6 @@
+using System.Text;
+using AepSharp.Rifx;
+
 namespace AepSharp.Tests;
 
 /// <summary>
@@ -118,6 +121,93 @@ public class EffectDataTests
         parameter.DataSlot = null;
 
         AssertRefused<InvalidOperationException>(project, () => parameter.SetValue(0.5));
+    }
+
+    // Binds the first Levels of effects.aep again after a change to its data; its kept parameters unbound first.
+    private static AepProperty Rebind(AepProject project, Action<RifxList, RifxList, RifxBlock> change)
+    {
+        var effect = Effects(project, "ADBE Easy Levels2")[0];
+        var values = effect.Properties[0].EffectValues!;
+        var i = values.Blocks.FindIndex(b => b.Type == "tdmn" && Encoding.ASCII.GetString((byte[])b.Data!).TrimEnd('\0') == "ADBE Easy Levels2-0002");
+        var record = (RifxList)values.Blocks[i + 1].Data!;
+        var aRbs = (RifxList)values.Blocks[i + 2].Data!;
+        change(record, aRbs, aRbs.FindByType("aRbp")!);
+        foreach (var parameter in effect.Properties.Where(p => Levels.Contains(p.MatchName)))
+            parameter.DataSlot = null;
+        EffectData.Bind(effect, values);
+        return effect;
+    }
+
+    private static RifxBlock Chunk(string type, byte[] data) => new() { Type = type, Data = data, Size = (uint)data.Length };
+
+    [SkippableFact]
+    public void TheUnchangedDataBindsAgain()
+    {
+        var effect = Rebind(AepProject.Open(CorpusFile("effects.aep")), (_, _, _) => { });
+        Assert.All(effect.Properties.Where(p => Levels.Contains(p.MatchName)), p => Assert.NotNull(p.DataSlot));
+    }
+
+    // Data of another length or without the Levels tag, keyed data (a key list or an aRbp per key) and data under an
+    // expression bind nothing, and the parameters refuse a value rather than write into it.
+    [SkippableTheory]
+    [InlineData("short")]
+    [InlineData("tag")]
+    [InlineData("second aRbp")]
+    [InlineData("key list")]
+    [InlineData("expression")]
+    public void DataOfAnotherShapeBindsNothing(string shape)
+    {
+        var project = AepProject.Open(CorpusFile("effects.aep"));
+        var effect = Rebind(project, (record, aRbs, aRbp) =>
+        {
+            var bytes = aRbp.GetBytes();
+            switch (shape)
+            {
+                case "short": aRbp.SetBytes(bytes[..100]); break;
+                case "tag": bytes[3] ^= 1; break;
+                case "second aRbp": aRbs.Blocks.Add(Chunk("aRbp", bytes.ToArray())); break;
+                case "key list": record.Blocks.Add(new() { Type = "LIST", Data = new RifxList { Identifier = "list", Blocks = [] } }); break;
+                case "expression": record.Blocks.Add(Chunk("Utf8", Encoding.UTF8.GetBytes("value"))); break;
+            }
+        });
+
+        Assert.All(effect.Properties.Where(p => Levels.Contains(p.MatchName)), p => Assert.Null(p.DataSlot));
+        Assert.Throws<InvalidOperationException>(() => effect.Properties.Single(p => p.MatchName == Levels[0]).SetValue(0.5));
+    }
+
+    // The values are the RGB channel's: with the Channel set to another one, After Effects may show that channel's.
+    [SkippableTheory]
+    [InlineData(1.0, true)]
+    [InlineData(2.0, false)]
+    public void TheDataIsBoundOnlyWhileTheChannelIsRgb(double channel, bool bound)
+    {
+        var project = AepProject.Open(CorpusFile("effects.aep"));
+        var popup = Effects(project, "ADBE Easy Levels2")[0].Properties.Single(p => p.MatchName == "ADBE Easy Levels2-0001");
+        var recorded = Layers(project).SelectMany(l => l.Effects).SelectMany(e => e.Properties).First(p => p.ValueList is not null && p.KeyframeCount == 0 && p.Expression is null);
+        popup.MetadataList = recorded.MetadataList;
+        popup.Value = [channel];
+
+        var effect = Rebind(project, (_, _, _) => { });
+
+        Assert.All(effect.Properties.Where(p => Levels.Contains(p.MatchName)), p => Assert.Equal(bound, p.DataSlot is not null));
+    }
+
+    // A record of its own is its value: the data does not replace it.
+    [SkippableFact]
+    public void AParameterWithARecordOfItsOwnIsNotBound()
+    {
+        var project = AepProject.Open(CorpusFile("effects.aep"));
+        var parameter = Effects(project, "ADBE Easy Levels2")[0].Properties.Single(p => p.MatchName == Levels[0]);
+        var recorded = Layers(project).SelectMany(l => l.Effects).SelectMany(e => e.Properties).First(p => p.ValueList is not null && p.KeyframeCount == 0);
+        parameter.ValueList = recorded.ValueList;
+        parameter.MetadataList = recorded.MetadataList;
+        parameter.Value = [0.25];
+
+        var effect = Rebind(project, (_, _, _) => { });
+
+        Assert.Null(parameter.DataSlot);
+        Assert.Equal([0.25], parameter.Value);
+        Assert.All(effect.Properties.Where(p => Levels.Skip(1).Contains(p.MatchName)), p => Assert.NotNull(p.DataSlot));
     }
 
     // The parameters beside them are ordinary: Hue/Saturation's Colorize and Levels' Clip To Output Black.

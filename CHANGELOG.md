@@ -116,7 +116,8 @@ size of the project: a large file still makes a large model.
   lightness, are read from the effect's data, where After Effects keeps them, and `SetValue` writes them there (a
   Levels value as a 32-bit float, a Hue/Saturation value as a whole number). **Breaking:** keys and an expression,
   which would need a value record of their own that After Effects ignores, are refused with
-  `InvalidOperationException`, as is every edit when the effect's data is of a form this library does not read.
+  `InvalidOperationException`, as is every edit when the effect's data is of a form this library does not read:
+  keyed data, data under an expression, or a Channel (Channel Control) other than RGB (Master).
 
 ### Fixed
 

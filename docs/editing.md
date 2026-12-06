@@ -77,8 +77,10 @@ Saturation and Master Lightness, are kept in the effect's data (its Histogram or
 value record of their own. `Value` reads them from the data (Levels: the RGB channel's, which the visible parameters
 show; the other channels are not exposed), and `SetValue` writes there: a Levels value as a 32-bit float, read back
 widened, and a Hue/Saturation value as a whole number. Keys and an expression would need a record After Effects
-ignores, so they are refused, as is every edit when the data is of a form this library does not read. A record After
-Effects did write for one (which no file has) stays editable.
+ignores, so they are refused, as is every edit when the data is of a form this library does not read: keyed data (a
+key list on the data parameter's record, or an `aRbp` per key), data under an expression, or a Channel (Channel
+Control) set to anything but RGB (Master), whose visible values may be another channel's. A record After Effects did
+write for one (which no file has) is that parameter's value, and stays editable.
 
 A record still at its default carries a mark saying so (the `tdsb` chunk). A changed value, the first key or an
 added expression clears it, because After Effects saves every record it changed that way. That holds for all 8,914

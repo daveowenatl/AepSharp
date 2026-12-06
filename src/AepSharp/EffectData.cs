@@ -18,19 +18,25 @@ namespace AepSharp;
 /// Blue, Alpha) of five <c>f32</c>: input black, input white, gamma, output black, output white; the RGB values are
 /// verified against After Effects, the other channels only read from their defaults, so they are not exposed.
 /// Hue/Saturation (180 bytes): <c>i32</c> master hue, saturation and lightness at 0, 4 and 8, then six colour ranges.
+/// <para>
+/// Only the layout every sample holds is bound: one <c>aRbp</c>, a data record without keys or an expression, the
+/// visible parameter without a record of its own, and the effect's Channel (Channel Control) at RGB (Master), as in
+/// every sample and in EffectCraft's verified cases. Anything else binds nothing, so the parameters stay refused rather
+/// than edit one key of animated data, or a channel After Effects may not show.
+/// </para>
 /// </remarks>
 internal static class EffectData
 {
-    private sealed record Layout(string DataParameter, int Length, bool Whole, (string Parameter, int Offset)[] Slots);
+    private sealed record Layout(string ChannelParameter, string DataParameter, int Length, bool Whole, (string Parameter, int Offset)[] Slots);
 
     private static readonly Dictionary<string, Layout> Layouts = new()
     {
-        ["ADBE Easy Levels2"] = new("ADBE Easy Levels2-0002", 108, Whole: false,
+        ["ADBE Easy Levels2"] = new("ADBE Easy Levels2-0001", "ADBE Easy Levels2-0002", 108, Whole: false,
         [
             ("ADBE Easy Levels2-0003", 8), ("ADBE Easy Levels2-0004", 12), ("ADBE Easy Levels2-0005", 16),
             ("ADBE Easy Levels2-0006", 20), ("ADBE Easy Levels2-0007", 24),
         ]),
-        ["ADBE HUE SATURATION"] = new("ADBE HUE SATURATION-0003", 180, Whole: true,
+        ["ADBE HUE SATURATION"] = new("ADBE HUE SATURATION-0001", "ADBE HUE SATURATION-0003", 180, Whole: true,
         [
             ("ADBE HUE SATURATION-0004", 0), ("ADBE HUE SATURATION-0005", 4), ("ADBE HUE SATURATION-0006", 8),
         ]),
@@ -44,7 +50,8 @@ internal static class EffectData
 
     /// <summary>
     /// Points the effect's kept parameters at its data and reads their values from it. A data block of another length
-    /// (or a Levels block without its tag) binds nothing, so those parameters stay refused.
+    /// (or a Levels block without its tag), animated data, or a Channel other than RGB (Master) binds nothing, and a
+    /// parameter with a record of its own is not bound, so those parameters stay refused or keep their record.
     /// </summary>
     internal static void Bind(AepProperty effect, RifxList? values)
     {
@@ -53,8 +60,14 @@ internal static class EffectData
         var bytes = data.GetBytes();
         if (bytes.Length != layout.Length || (!layout.Whole && BinaryPrimitives.ReadUInt32BigEndian(bytes) != LevelsTag))
             return;
+        // Without a record of its own the Channel is at its default, 1 (a popup whose effect borrows its definitions reads
+        // no Value then).
+        if (effect.PropertyList.FirstOrDefault(p => p.MatchName == layout.ChannelParameter) is { } channel
+            && (channel.ValueList is not null || channel.MetadataList is not null)
+            && (channel.KeyframeCount > 0 || channel.Expression is not null || channel.Value is not [1]))
+            return;
         foreach (var (name, offset) in layout.Slots)
-            if (effect.PropertyList.FirstOrDefault(p => p.MatchName == name) is { } parameter)
+            if (effect.PropertyList.FirstOrDefault(p => p.MatchName == name) is { ValueList: null, MetadataList: null } parameter)
             {
                 var slot = new Slot(data, offset, layout.Whole);
                 parameter.DataSlot = slot;
@@ -62,14 +75,18 @@ internal static class EffectData
             }
     }
 
-    // The aRbp of the LIST aRbs right after the data parameter's record (tdmn, LIST tdbs, LIST aRbs).
+    // The aRbp of the LIST aRbs right after the data parameter's record (tdmn, LIST tdbs, LIST aRbs), when it is the only
+    // one and the record has no keys (a LIST list) or expression (a Utf8): keyed data is one aRbp per key, which a static
+    // write would edit only the first of.
     private static RifxBlock? Find(RifxList values, string dataParameter)
     {
         var blocks = values.Blocks;
         for (var i = 0; i + 2 < blocks.Count; i++)
             if (blocks[i].Type == "tdmn" && blocks[i].Data is byte[] name && Encoding.ASCII.GetString(name).TrimEnd('\0') == dataParameter)
-                return blocks[i + 1].Data is RifxList { Identifier: "tdbs" } && blocks[i + 2].Data is RifxList { Identifier: "aRbs" } aRbs
-                    ? aRbs.FindByType("aRbp")
+                return blocks[i + 1].Data is RifxList { Identifier: "tdbs" } record && blocks[i + 2].Data is RifxList { Identifier: "aRbs" } aRbs
+                    && record.SublistFind("list") is null && record.FindByType("Utf8") is null
+                    && aRbs.Blocks.Where(b => b.Type == "aRbp").ToList() is [var only]
+                    ? only
                     : null;
         return null;
     }
