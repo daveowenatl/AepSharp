@@ -10,6 +10,7 @@ public class PublicApiTests
     [Theory]
     [InlineData(typeof(AepProject), nameof(AepProject.Save))]
     [InlineData(typeof(AepItem), nameof(AepItem.Rename))]
+    [InlineData(typeof(AepItem), nameof(AepItem.SetSolidColor))]
     [InlineData(typeof(AepLayer), nameof(AepLayer.Rename))]
     [InlineData(typeof(AepLayer), nameof(AepLayer.SetSourceText))]
     [InlineData(typeof(AepLayer), nameof(AepLayer.SetVideoEnabled))]

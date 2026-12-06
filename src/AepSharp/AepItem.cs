@@ -70,6 +70,36 @@ public class AepItem
         return stored;
     }
 
+    // A solid's colour in opti: alpha at 10, then red, green and blue at 14, 18 and 22, each a big-endian f32 from 0 to
+    // 1 (EffectCraft's aep-format.md, footage: red is 1, 1, 0, 0, verified on files After Effects saved). EffectCraft's
+    // exporter writes a solid's colour only there, in files read back in After Effects.
+    private const int SolidColorOffset = 14;
+
+    /// <summary>
+    /// Sets a solid's colour, red, green and blue from 0 to 1 as <see cref="SolidColor"/> reads them, to be written by
+    /// <see cref="AepProject.Save(Stream)"/>. Every layer that shows the solid changes colour; the solid's name is not
+    /// changed (After Effects does not rename "Red Solid 1" either). The file holds single-precision values, so
+    /// <see cref="SolidColor"/> reads the nearest single after the edit.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not a number from 0 to 1.</exception>
+    /// <exception cref="InvalidOperationException">The item is not a solid, or was read without a colour.</exception>
+    public void SetSolidColor(double red, double green, double blue)
+    {
+        if (ItemType != ItemType.Footage || FootageType != FootageType.Solid)
+            throw new InvalidOperationException($"'{Name}' is not a solid");
+        if (SolidOptions?.GetBytes() is not { Length: >= SolidColorOffset + 12 } opti)
+            throw new InvalidOperationException($"'{Name}' was read without a colour");
+        double[] color = [red, green, blue];
+        foreach (var (value, name) in color.Zip(new[] { nameof(red), nameof(green), nameof(blue) }))
+            if (!(value is >= 0 and <= 1))
+                throw new ArgumentOutOfRangeException(name, value, "A colour component is a number from 0 to 1");
+
+        // In place, as the chunk keeps its length (and with it its pad byte).
+        for (var i = 0; i < 3; i++)
+            BinaryPrimitives.WriteSingleBigEndian(opti.AsSpan(SolidColorOffset + 4 * i), (float)color[i]);
+        SolidColor = Array.AsReadOnly(color.Select(c => (double)(float)c).ToArray());
+    }
+
     internal static void WriteName(RifxBlock? block, string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);

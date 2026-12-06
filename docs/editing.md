@@ -3,7 +3,7 @@
 > The editing and saving API is a preview, published in the `-preview` versions of the package
 > (`dotnet add package AepSharp --prerelease`). It may change before it is final.
 
-Names, static property values, keyframes, expressions, a text layer's text, a layer's video switch and marker comments can be changed and the project saved as a binary `.aep`.
+Names, static property values, keyframes, expressions, a text layer's text, a layer's video switch, a solid's colour and marker comments can be changed and the project saved as a binary `.aep`.
 When the project was read from an `.aep`, everything you don't edit is written back byte for byte; a project read
 from an `.aepx` is converted to the binary form.
 
@@ -12,6 +12,7 @@ var project = AepProject.Open("template.aep");
 var comp = project.Items.Values.First(i => i.Name == "Main");
 
 comp.Rename("Main - Spring Sale");
+project.Items.Values.First(i => i.SolidColor is not null).SetSolidColor(0.1, 0.2, 0.6);   // RGB 0-1
 comp.CompositionLayers[0].Rename("Headline");
 comp.CompositionLayers[2].SetVideoEnabled(false);   // the eye in the Timeline
 comp.CompositionLayers[0].SetSourceText("Spring Sale\nUp to 50% off");   // a line break starts a paragraph
@@ -83,6 +84,13 @@ the layer's header and nothing else, as a file After Effects saved with the swit
 of 128 projects, off and on again gives the file byte for byte, and EffectCraft reads each one turned. A layer
 whose switch is off is not rendered but can still be a track matte or be read by expressions and effects; turning
 on a matte's source shows it.
+
+`AepItem.SetSolidColor` sets a solid's colour, red, green and blue from 0 to 1 as `SolidColor` reads them; every
+layer that shows the solid takes it, and the solid keeps its name. The colour is stored as single-precision values
+in the solid's options, where EffectCraft also reads and writes it, and only those twelve bytes change: recolouring every solid of
+the corpus and of a private set of 128 projects, and setting the old colours back, gives the file byte for byte, and
+EffectCraft reads each recoloured solid in its new colour. A component outside 0 to 1, or not a number, is refused.
+A solid's layer whose colour is set by an effect (Fill, for one) still shows the effect's colour.
 
 `AepLayer.SetSourceText` replaces a text layer's characters and keeps its font, size, colours and paragraph
 settings: a new paragraph takes the settings of the old paragraph in its place, or of the last one. The text
