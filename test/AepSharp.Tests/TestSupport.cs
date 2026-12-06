@@ -2,7 +2,10 @@ global using static AepSharp.Tests.TestSupport;
 
 namespace AepSharp.Tests;
 
-/// <summary>Helpers every test class shares: fixtures, the corpus, saving and reopening, and walking a project.</summary>
+/// <summary>
+/// Helpers every test class shares: fixtures, the corpus, saving and reopening, and walking a project. The trial checks
+/// (<c>Trial/</c>) also need <c>AEPSHARP_EFFECTCRAFT</c>, the path of the pinned EffectCraft CLI (<see cref="EffectCraftCli"/>).
+/// </summary>
 internal static class TestSupport
 {
     /// <summary>A committed fixture in <c>data/</c>.</summary>

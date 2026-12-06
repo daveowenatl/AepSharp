@@ -111,6 +111,79 @@ Everything after this depends on it, so it comes first.
 **Gate:** the read-back check runs on both machines, and it passes over every edit already on `main`, replacing the
 hand-run checks behind #45–#54.
 
+**Status (2026-12-06):** met on the Mac. With the corpus and the pinned CLI, 988 tests pass and 7 skip; without
+them, 674 pass and 321 skip. Windows, with the pinned CLI, the corpus and the private set: not yet run.
+
+#### Phase 0 results (2026-12-06, EffectCraft CLI 0.26.0, macOS)
+
+**Phase 3 changes EffectCraft can make and export** (`Phase3CapabilityTests`): the change is made through the object
+model, exported with losses allowed, and its losses must match an unedited export's. AepSharp then opens the export
+and has to see the change.
+
+| Op | Result |
+|---|---|
+| add-marker, remove-marker | exported |
+| add-hold-key-checkbox, add-hold-key-popup | **built against the corpus's own records**: EffectCraft doesn't write keys on a popup, checkbox, angle or integer slider, only the first key's value |
+| remove-key | exported |
+| add-mask, remove-mask | exported |
+| add-effect, add-repeat-effect, remove-effect | exported |
+| add-solid-layer, add-null-layer, add-text-layer, add-footage-layer, remove-layer | exported |
+| add-composition, remove-composition | exported |
+
+**The exporter's structure baseline** (`EffectCraftsExportOfAnUneditedFile`): an unedited `masks.aep` and EffectCraft's
+import-then-export of it differ in 603 chunks. The largest groups are footage options it doesn't write
+(`fvdv`, `fiop`, `ftts`, `foac`, `fiac`, `fipc` and `fifl`, 68 each), `LIST:Ewst` (24), `LIST:FEE` (20), `LIST:Item` (19) and
+`LIST:SLay` (12). It adds `LIST:Sfdr` and `sfdt`. Phase 3 explains its own differences against this baseline, not
+against zero.
+
+**The catalogue** (`CatalogueTests`): 35 cases cover the edits on `main`. AepSharp reads all of them back, and
+EffectCraft reads 33. The other two are known disagreements: Levels' parameter numbering (EffectCraft drops the
+histogram, `-0002`, and renumbers) and text style runs (EffectCraft has no `characterRange`).
+
+**Whole files** (`WholeFileTests`): the first run found 12,867 mismatches. Defaults the file leaves out, which
+EffectCraft fills in, are now accepted when they equal After Effects' default (`AfterEffectsDefaults`). That leaves
+4,879, each listed exactly in `scripts/trial/effectcraft-baseline.txt` and explained by a group in
+`known-disagreements.json`. The baseline also lists, once per file, each effect EffectCraft imports without
+rendering (9 lines, `host-loss`). The run also found AepSharp's unit rules for shape and text-animator colours and for
+seven effect percentages.
+
+**Measurement list** (what only After Effects can settle; the pack's probes cover each):
+
+- `measure/levels-match-names`, `measure/effect-parameter-match-names`: effect parameter match names and values,
+  colour alpha included
+- `measure/text-runs-after-source-edit`: each character's style after a source text edit
+- `measure/text-selectors-and-etx`: selector properties, and the character a Shift+Return break reads as
+- `measure/appears-in-reflections`, `measure/material-shadow-defaults`: the Appears in Reflections switch, and
+  the Casts Shadows and Accepts Shadows defaults
+- `measure/time-remap-off`: Time Remap's value with remapping off
+- `measure/camera-light-transform`, `measure/light-options`: which transform properties cameras and lights have, and
+  the light options
+- `measure/match-names-text-shape-styles`, `measure/shape-properties`: match names EffectCraft makes up, and shape
+  properties it lacks
+- `measure/mask-id-save-down`, `measure/spatial-flag-bits`: the two disagreements known before phase 0, which the
+  dump doesn't record
+
+**The probes' calls in EffectCraft's script model** (`FidelityTests`, on `keyframes.aep`):
+
+| Call | Result |
+|---|---|
+| open (`app.open(new File(path))`) | fails: "not a text project file"; EffectCraft opens an `.aep` only through `app.run("file.importAep")` |
+| walk | works |
+| `valueAtTime` after expressions | works (wiggle on Opacity: 102.17) |
+| `valueAtTime` before expressions | works (100) |
+| `keyTime` | works (composition time) |
+| save (`app.project.save`) | works |
+| render a frame (render queue) | works: the frame is written as `<name>_00000.png`, a numbered sequence's first frame |
+| write a file | fails: blocked unless the app's preference allows scripts to write files (the CLI has no switch for it) |
+
+**Verdict: rehearse the probes' parsing only.** The rule needs open to work, and After Effects' open fails here.
+Everything else the rule needs works with the host-specific open that `dump.jsx` already uses (walk, both
+`valueAtTime` modes, `keyTime`, save). So phase 4 could still rehearse the whole run with that one call swapped, but
+not writing result files, which the runner needs. Results come back on standard output instead.
+
+**Library gaps found** (AepSharp work, not disagreements): camera options, light options, audio levels, and several
+shape items (stars, offset paths, repeaters, dashes, merges, round corners, trim type).
+
 ### Phase 1: Footage replacement
 
 The top gap, and the one a consumer is most likely to need: replace a footage item's file, and point a layer at a
@@ -176,6 +249,15 @@ Built and rehearsed while phases 1–3 are under way, finished when they are.
     layer...) and save it. These become the fixtures that phase 3 was missing.
   - **Measure:** answer the open questions with numbers: eased Orientation, automatic spatial tangents after a key
     edit, the two points where AepSharp and EffectCraft disagree, keyed checkboxes and popups, non-ASCII names.
+    Three more come from reviewing phase 0's scripts, and only After Effects can settle them:
+    - `measure/render-template`: `fidelity.jsx`'s render probe names its file `.png` but keeps the output module's
+      default template, which in After Effects is a movie format. Find the PNG sequence template on each machine
+      (names are localised), apply it, and check that the frame written is a PNG.
+    - `measure/hidden-property-reads`: whether reading a hidden property's value (Layer Styles with none applied,
+      Geometry Options under the classic renderer) throws. If it does, `dump.jsx` records each one as a host error;
+      the dump then needs to tell hidden from failed.
+    - `measure/negative-stretch-key-order`: on a layer stretched -100%, whether `keyTime(1)` is the earliest key in
+      composition time or in layer time. The comparison keeps layer-time order, which EffectCraft matches.
 - **The runner** (D4): one driver script (`.jsx`) that runs the probes on one case, writes its results and a done
   marker, and can also loop the pack. A done marker is keyed on the generated input's hash, the probe version, the
   After Effects build and the platform, so a regenerated case after a fix runs again. The case is recorded as active

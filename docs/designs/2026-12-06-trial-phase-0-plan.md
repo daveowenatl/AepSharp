@@ -1342,7 +1342,7 @@ Codex; checkbox as you ship.
 - [ ] **T1 (P1, human: ~4d / CC: ~3h)** — phase 0 — Build the pin, runner, dump, unit map, catalogue, comparisons and archive (Tasks 1–6, amended)
   - Surfaced by: trial plan T1; this review F1, F3, F4, F7, A1, P1, O1–O5, O7–O9 (R1, R3, R4, R7–R12, R14)
   - Files: test/AepSharp.Tests/Trial/, scripts/trial/, test/AepSharp.Tests/AepSharp.Tests.csproj
-  - Verify: `dotnet test --filter FullyQualifiedName~AepSharp.Tests.Trial` with AEPSHARP_CORPUS and AEPSHARP_EFFECTCRAFT set
+  - Verify: `dotnet test --filter Category=EffectCraft` (the trial tests share the `AepSharp.Tests` namespace, so a namespace filter matches none) with AEPSHARP_CORPUS and AEPSHARP_EFFECTCRAFT set
 - [ ] **T2 (P1, human: ~1.5d / CC: ~45min)** — phase 0 — Check what EffectCraft can make for phase 3, with the structure diff (Task 7)
   - Surfaced by: trial plan T2; this review F2, F5, O6, O10 (R2, R5, R13)
   - Files: scripts/trial/phase3-capability.jsx, test/AepSharp.Tests/Trial/RifxStructure.cs, docs/designs/after-effects-trial-readiness.md
