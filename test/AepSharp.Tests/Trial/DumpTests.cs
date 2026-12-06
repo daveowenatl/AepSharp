@@ -12,6 +12,18 @@ public class DumpTests
         Assert.Equal(new[] { 0.0 }, layer.Prop("ADBE Effect Parade/#1/ADBE Checkbox Control-0001").Value);
     }
 
+    // A non-finite number is written as null (JSON has no NaN): it reads back as NaN, and the rest of the dump still parses.
+    [Fact]
+    public void ANonFiniteNumberStillParses()
+    {
+        var json = File.ReadAllText(Fixture("trial/sample-dump.json"));
+        var i = json.IndexOf("\"value\":[100]", StringComparison.Ordinal);
+        var dump = TrialDump.Parse(json[..i] + "\"value\":[null]" + json[(i + "\"value\":[100]".Length)..]);
+        var value = Assert.Single(dump.Comps.SelectMany(c => c.Layers).SelectMany(l => l.Props).First(p => p.Value is [var v] && double.IsNaN(v)).Value!);
+        Assert.True(double.IsNaN(value));
+        Assert.Equal("Expression Controls", dump.Comps[0].Layers[0].Name);
+    }
+
     [SkippableFact, Trait("Category", "EffectCraft")]
     public void EffectCraftDumpsAFixtureWithItsLosses()
     {

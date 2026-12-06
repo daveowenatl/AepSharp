@@ -92,13 +92,21 @@
     });
     probe('save', function () {
         var f = new File(TRIAL.output + '.aep');
+        // A file left by an earlier run at the same path must not pass a save that wrote nothing.
+        if (f.exists && !f.remove()) throw new Error('could not remove an earlier ' + f.fsName);
         app.project.save(f);
         if (!f.exists) throw new Error('save reported no error but wrote no file');
         return f.fsName.length > 0;
     });
     probe('render-frame', function () {
         // Only the probe's own item renders: a project saved with queued jobs would write to their own outputs.
-        var queue = app.project.renderQueue, c = comp('641-'), held = [], i, item, names, f;
+        var queue = app.project.renderQueue, c = comp('641-'), held = [], i, item, f,
+            names = ['.png', '_00000.png', '00000.png', '_0.png'];
+        // Frames left by an earlier run at the same path must not pass a render that wrote nothing.
+        for (i = 0; i < names.length; i++) {
+            f = new File(TRIAL.output + names[i]);
+            if (f.exists && !f.remove()) throw new Error('could not remove an earlier ' + f.fsName);
+        }
         try {
             for (i = 1; i <= queue.numItems; i++) {
                 if (queue.item(i).render) { held.push(queue.item(i)); queue.item(i).render = false; }
@@ -114,7 +122,6 @@
             if (item) item.remove();
         }
         // One frame may be written as the named file or as the first of a numbered sequence.
-        names = ['.png', '_00000.png', '00000.png', '_0.png'];
         for (i = 0; i < names.length; i++) {
             f = new File(TRIAL.output + names[i]);
             if (f.exists) return true;

@@ -79,6 +79,73 @@ public class FidelityTests(ITestOutputHelper output)
         }
     }
 
+    // A render that fails still leaves the queue as it was: the held job queued again, the probe's own item gone.
+    [SkippableFact, Trait("Category", "EffectCraft")]
+    public void AFailedRenderStillRestoresTheQueue()
+    {
+        const string failing = """
+            (function (run) {
+                app.run = function (id) {
+                    var r = run.apply(app, arguments), i, p = app.project;
+                    if (id === 'file.importAep') for (i = 1; i <= p.numItems; i++)
+                        if (p.item(i) instanceof CompItem) { p.renderQueue.items.add(p.item(i)); break; }
+                    return r;
+                };
+                RenderQueue.prototype.render = function () { throw new Error('render boom'); };
+                var w = writeLn;
+                writeLn = function (t) {
+                    if (String(t).indexOf('TRIALFIDELITY ') === 0) w('QUEUED ' + app.project.renderQueue.item(1).render + ' ' + app.project.renderQueue.numItems);
+                    return w.apply(this, arguments);
+                };
+            })(app.run);
+
+            """;
+        var saved = Path.Combine(Path.GetTempPath(), $"trial-fidelity-{Guid.NewGuid():N}");
+        try
+        {
+            var stdout = EffectCraftCli.RunScript(FidelityScript("effectcraft", saved, failing), TimeSpan.FromSeconds(180));
+            Assert.Contains("QUEUED true 1", stdout);
+            using var report = JsonDocument.Parse(stdout.Split('\n').Single(l => l.StartsWith("TRIALFIDELITY ", StringComparison.Ordinal))["TRIALFIDELITY ".Length..]);
+            Assert.Contains("render boom", report.RootElement.GetProperty("render-frame").GetProperty("error").GetString());
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(saved) + "*")) File.Delete(file);
+        }
+    }
+
+    // Files left by an earlier run at the same output path never pass a save or a render that wrote nothing. EffectCraft
+    // doesn't see files a script didn't make, so the prelude plays After Effects: the leftovers exist until removed.
+    [SkippableFact, Trait("Category", "EffectCraft")]
+    public void LeftoverFilesDoNotPassSaveOrRender()
+    {
+        const string writesNothing = """
+            Project.prototype.save = function () { };
+            RenderQueue.prototype.render = function () { };
+            (function (d) {
+                var left = {};
+                left[TRIAL.output + '.aep'] = true;
+                left[TRIAL.output + '_00000.png'] = true;
+                Object.defineProperty(File.prototype, 'exists', { configurable: true,
+                    get: function () { return left[this.fsName] === true || d.get.call(this); } });
+                File.prototype.remove = function () { delete left[this.fsName]; return true; };
+            })(Object.getOwnPropertyDescriptor(File.prototype, 'exists'));
+
+            """;
+        var saved = Path.Combine(Path.GetTempPath(), $"trial-fidelity-{Guid.NewGuid():N}");
+        try
+        {
+            var stdout = EffectCraftCli.RunScript(FidelityScript("effectcraft", saved, writesNothing), TimeSpan.FromSeconds(180));
+            using var report = JsonDocument.Parse(stdout.Split('\n').Single(l => l.StartsWith("TRIALFIDELITY ", StringComparison.Ordinal))["TRIALFIDELITY ".Length..]);
+            Assert.False(report.RootElement.GetProperty("save").GetProperty("ok").GetBoolean(), report.RootElement.GetProperty("save").ToString());
+            Assert.False(report.RootElement.GetProperty("render-frame").GetProperty("ok").GetBoolean(), report.RootElement.GetProperty("render-frame").ToString());
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(saved) + "*")) File.Delete(file);
+        }
+    }
+
     // After Effects has no standard output: the report also goes to <output>.json, written and checked.
     [SkippableFact, Trait("Category", "EffectCraft")]
     public void AfterEffectsWritesTheReportToAFile()

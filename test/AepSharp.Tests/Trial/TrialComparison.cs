@@ -230,6 +230,10 @@ internal static class TrialComparison
         return Suppress(found, known);
     }
 
+    /// <summary>Whether a layer's error records a failed text read.</summary>
+    internal static bool TextReadFailed(string? error) =>
+        error?.Split("; ").Any(e => e.StartsWith("text:", StringComparison.Ordinal) || e.StartsWith("text ", StringComparison.Ordinal)) == true;
+
     /// <summary>
     /// Whether AepSharp's reading of a path covers what the host read there: a text only by a text (a text document's
     /// keys without its string don't), anything else by a value, a text or keys.
@@ -458,7 +462,7 @@ internal static class TrialComparison
             }
 
             // A layer-level read that failed (text styles merge into one run when they all read null) fails its observation.
-            if (o.Kind == ObservationKind.TextRuns && layer.Error is { } error && error.Contains("text", StringComparison.Ordinal))
+            if (o.Kind == ObservationKind.TextRuns && layer.Error is { } error && TextReadFailed(error))
             {
                 Miss("host-error", Format(o.Numbers), "error: " + Quote(error));
                 return;

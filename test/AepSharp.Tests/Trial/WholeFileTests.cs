@@ -212,6 +212,18 @@ public class WholeFileTests
         Assert.Equal(expected, TrialComparison.CompareWholeFile("markers.aep", project, none, []).Count(m => m.Reason == "marker-count"));
     }
 
+    // Only a failed text read fails a text-runs observation: dump.jsx records those as "text...: ", joined by "; ".
+    [Fact]
+    public void OnlyATextReadErrorFailsTheTextRuns()
+    {
+        Assert.True(TrialComparison.TextReadFailed("text fillColor: no fill"));
+        Assert.True(TrialComparison.TextReadFailed("enabled: x; text run: boom"));
+        Assert.True(TrialComparison.TextReadFailed("text: gone"));
+        Assert.False(TrialComparison.TextReadFailed("ADBE Transform Group: the text layer said no"));
+        Assert.False(TrialComparison.TextReadFailed("startTime: context lost"));
+        Assert.False(TrialComparison.TextReadFailed(null));
+    }
+
     // A host text counts as read only when AepSharp reads the text, not merely the property's keys.
     [Fact]
     public void KeysWithoutTheTextDoNotCoverAHostText()

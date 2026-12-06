@@ -181,8 +181,9 @@ internal sealed record TrialDump(string Host, string Version, IReadOnlyList<stri
         e.GetProperty("time").GetDouble(), e.GetProperty("mode").GetString()!, Numbers(e.GetProperty("value")),
         e.TryGetProperty("error", out var error) ? error.GetString() : null);
 
+    // The scripts write a non-finite number as null (JSON has none): it reads back as NaN.
     private static IReadOnlyList<double>? Numbers(JsonElement e) =>
-        e.ValueKind == JsonValueKind.Array ? e.EnumerateArray().Select(x => x.GetDouble()).ToList() : null;
+        e.ValueKind == JsonValueKind.Array ? e.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Null ? double.NaN : x.GetDouble()).ToList() : null;
 
     private static double? NullableDouble(JsonElement e) => e.ValueKind == JsonValueKind.Number ? e.GetDouble() : null;
 
