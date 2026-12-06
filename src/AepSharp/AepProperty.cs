@@ -180,6 +180,12 @@ public class AepProperty
     /// </summary>
     internal bool OverbrightColors { get; set; }
 
+    /// <summary>
+    /// Where a parameter kept in its effect's data has its value (Levels' and Hue/Saturation's master values); null for
+    /// every other property. <see cref="SetValue"/> writes there.
+    /// </summary>
+    internal EffectData.Slot? DataSlot { get; set; }
+
     /// <summary>Per-component factors from stored to exposed units (an anchor point's source size); null for 1.</summary>
     internal double[]? ValueScale { get; set; }
 
@@ -210,6 +216,16 @@ public class AepProperty
         ArgumentNullException.ThrowIfNull(value);
         RefuseEdit(Edit.Value);
         ValueEncoding.CheckFinite(value, $"'{MatchName}'");
+        if (DataSlot is { } slot)
+        {
+            ValueEncoding.CheckComponents(value, 1, $"'{MatchName}'");
+            CheckRange(value);
+            slot.Check(value[0], MatchName);
+            slot.Write(value[0]);
+            // As stored: a Levels value is a 32-bit float, read back widened.
+            Value = [slot.Read()];
+            return;
+        }
         var creates = ValueList is null && CanCreateEffectRecord();
         RefuseMaskDefaultWithoutTimeScale(creates);
         var components = creates ? CreatedComponents() : Value?.Count;
@@ -696,7 +712,7 @@ public class AepProperty
                 throw new InvalidOperationException($"'{MatchName}' is animated; its layer cannot be set");
             return;
         }
-        RefuseIfKeptInEffectData();
+        RefuseIfKeptInEffectData(edit);
         if (edit == Edit.Expression)
         {
             RefuseIfGroupMarker();
@@ -739,21 +755,18 @@ public class AepProperty
     private const ushort GroupEndType = 0x0E;
 
     // Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue,
-    // Saturation and Lightness: After Effects keeps their values in the effect's data (its Histogram or Channel Range
-    // parameter), never in a value record of their own (EffectCraft's aep-format.md, section 3.7; none of the 12 Levels
-    // of a private set of 128 projects has one). A record written for one would change nothing. A record After Effects
-    // did write for one (keys or an expression, which no file has) is its own, and stays editable.
-    private static readonly HashSet<string> KeptInEffectData =
-    [
-        "ADBE Easy Levels2-0003", "ADBE Easy Levels2-0004", "ADBE Easy Levels2-0005", "ADBE Easy Levels2-0006",
-        "ADBE Easy Levels2-0007",
-        "ADBE HUE SATURATION-0004", "ADBE HUE SATURATION-0005", "ADBE HUE SATURATION-0006",
-    ];
-
-    private void RefuseIfKeptInEffectData()
+    // Saturation and Lightness: After Effects keeps their values in the effect's data (EffectData), never in a value
+    // record of their own, so a record written for one would change nothing. A value is written into the data; keys and
+    // an expression, which would need a record, are refused. A record After Effects did write for one (which no file
+    // has) is its own, and stays editable.
+    private void RefuseIfKeptInEffectData(Edit edit)
     {
-        if (Definition is not null && KeptInEffectData.Contains(MatchName) && ValueList is null && MetadataList is null)
-            throw new InvalidOperationException($"'{MatchName}' is kept in its effect's data, not in a value record of its own: an edit to it would change nothing");
+        if (Definition is null || ValueList is not null || MetadataList is not null || !EffectData.IsKeptInData(MatchName))
+            return;
+        if (DataSlot is null)
+            throw new InvalidOperationException($"'{MatchName}' is kept in its effect's data, which this effect does not hold in a form this library reads: an edit to it would change nothing");
+        if (edit != Edit.Value)
+            throw new InvalidOperationException($"'{MatchName}' is kept in its effect's data, not in a value record of its own: only its value can be set, not keys or an expression");
     }
 
     /// <summary>
@@ -1063,6 +1076,7 @@ public class AepProperty
                     subProp.Value = null;
                 prop.PropertyList.Add(subProp);
             }
+            EffectData.Bind(prop, tdgpBlock);
         }
 
         return prop;

@@ -66,10 +66,12 @@ by `SetValue`, `AddKeyframe` and a key's `SetValue`:
 A slider's own range is not checked yet. Every value the corpus and the private set store passes these checks.
 
 Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue, Master
-Saturation and Master Lightness, refuse every edit while they have no record. After Effects keeps their values in the
-effect's data (its Histogram or Channel Range parameter), never in a value record of their own, so a record written
-for one would change nothing. A record After Effects did write for one (keys or an expression, which no file has) stays
-editable. Their `Value` is the default from the effect's definition, not the value After Effects shows.
+Saturation and Master Lightness, are kept in the effect's data (its Histogram or Channel Range parameter), never in a
+value record of their own. `Value` reads them from the data (Levels: the RGB channel's, which the visible parameters
+show; the other channels are not exposed), and `SetValue` writes there: a Levels value as a 32-bit float, read back
+widened, and a Hue/Saturation value as a whole number. Keys and an expression would need a record After Effects
+ignores, so they are refused, as is every edit when the data is of a form this library does not read. A record After
+Effects did write for one (which no file has) stays editable.
 
 A record still at its default carries a mark saying so (the `tdsb` chunk). A changed value, the first key or an
 added expression clears it, because After Effects saves every record it changed that way. That holds for all 8,914
