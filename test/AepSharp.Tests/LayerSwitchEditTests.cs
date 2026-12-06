@@ -64,6 +64,36 @@ public class LayerSwitchEditTests
         Assert.Equal(original, Saved(project));
     }
 
+    // An odd-length header keeps the pad byte it was read with: the switch is changed in place, not by replacing the
+    // body, which would write a zero pad (or add one where the list had none).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnOddHeaderKeepsItsPad(bool enabled)
+    {
+        var header = new Rifx.RifxBlock { Type = "ldta", Data = new byte[161], Size = 161, PadByte = 0xA5 };
+        var layer = new AepLayer { HeaderBlock = header };
+
+        layer.SetVideoEnabled(enabled);
+
+        Assert.Equal((byte)0xA5, header.PadByte);
+        Assert.Equal(161u, header.Size);
+        Assert.Equal(enabled ? 1 : 0, header.GetBytes()[39]);
+    }
+
+    // A project read from the XML form takes the edit and is saved as a binary .aep.
+    [SkippableFact]
+    public void AnAepxLayersVideoSwitchTurns()
+    {
+        var project = AepProject.Open(CorpusFile("aepx-pair.aepx"));
+        var layer = Layers(project).First();
+        var enabled = layer.VideoEnabled;
+
+        layer.SetVideoEnabled(!enabled);
+
+        Assert.Equal(!enabled, Layers(Reopen(project)).First().VideoEnabled);
+    }
+
     [Fact]
     public void ALayerWithoutAHeaderIsRefused()
     {

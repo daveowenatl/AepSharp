@@ -39,17 +39,17 @@ public class AepLayer
     /// a track matte or be read by expressions and effects. Only the switch changes: an enabled expression or a solo
     /// layer elsewhere in the composition still decides what is seen, and turning on a track matte's source shows it.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The layer was read without a header long enough to hold its
-    /// switches.</exception>
+    /// <exception cref="InvalidOperationException">The layer has no header that holds its switches (it was not read
+    /// from a project).</exception>
     public void SetVideoEnabled(bool enabled)
     {
-        if (HeaderBlock is null || HeaderBlock.GetBytes() is not { Length: > VideoSwitchOffset } header)
-            throw new InvalidOperationException($"'{Name}' was read without a header that holds its switches");
-        var updated = header.ToArray();
-        updated[VideoSwitchOffset] = (byte)(enabled
-            ? updated[VideoSwitchOffset] | VideoSwitchBit
-            : updated[VideoSwitchOffset] & ~VideoSwitchBit);
-        HeaderBlock.SetBytes(updated);
+        if (HeaderBlock?.GetBytes() is not { Length: > VideoSwitchOffset } header)
+            throw new InvalidOperationException($"'{Name}' has no header that holds its switches");
+        // In place: the header keeps its length, so its pad byte (and a missing pad) must be kept too, which
+        // RifxBlock.SetBytes would reset.
+        header[VideoSwitchOffset] = (byte)(enabled
+            ? header[VideoSwitchOffset] | VideoSwitchBit
+            : header[VideoSwitchOffset] & ~VideoSwitchBit);
         VideoEnabled = enabled;
     }
 
