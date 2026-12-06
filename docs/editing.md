@@ -39,7 +39,9 @@ Effects ignores (`IsIgnored`), whose own value would have no effect: a Position 
 which After Effects reads from X/Y/Z Position; X/Y/Z Position while they are not; and, on a 2D layer, a property
 only a 3D layer uses (Z Position of a separated Position, Orientation, X and Y Rotation), which the layer keeps
 from when it was 3D. A camera or light is always 3D. The z of a 2D layer's unseparated Position is part of
-Position's value and can still be set.
+Position's value and can still be set. A camera or light also stores an Opacity and a Scale it does not use (every
+one of the corpus and of a private set of 128 projects holds 1 and [1, 1, 1]), and an ambient light a Position;
+those are ignored too. A camera's Anchor Point is its point of interest, in pixels, and stays editable.
 
 An effect parameter left at its default has no stored value; After Effects keeps only the default in the
 effect's definition. Setting a slider, angle, checkbox, popup, colour or 2D point at its default adds the value

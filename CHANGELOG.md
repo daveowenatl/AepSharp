@@ -77,6 +77,12 @@ size of the project: a large file still makes a large model.
   private set of 128 projects, removed and added back gives After Effects' file byte for byte.
 - `AepLayer.SetSourceText` says where to find the Source Text expression that overrides it.
 
+### Changed
+
+- `AepProperty.IsIgnored` is true for the Opacity and Scale of a camera or light, and the Position of an ambient
+  light, which After Effects stores but does not use, so the edit methods refuse them instead of saving an edit
+  that changes nothing.
+
 ## [0.21.0-preview.1] - 2026-12-05
 
 A preview: it publishes the editing and saving API for integration testing. It may change before it is final.

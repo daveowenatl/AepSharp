@@ -91,20 +91,24 @@ public class AepProperty
     /// <summary>
     /// True when After Effects ignores this property's own value and keys: a Position whose dimensions are separated
     /// (X/Y/Z Position hold them), an X/Y/Z Position ("ADBE Position_0/_1/_2") while they are not (Position
-    /// holds them), or a property only a 3D layer uses (Z Position, Orientation, X and Y Rotation) on a 2D layer,
-    /// which keeps it from when it was 3D. Its own value and keys have no effect on what After Effects renders:
+    /// holds them), a property only a 3D layer uses (Z Position, Orientation, X and Y Rotation) on a 2D layer,
+    /// which keeps it from when it was 3D, or the Opacity and Scale a camera or light stores (and an ambient light's
+    /// Position), which it does not use. Its own value and keys have no effect on what After Effects renders:
     /// <see cref="SetValue"/>, <see cref="AddKeyframe"/>, <see cref="RemoveKeyframe"/> and a key's
     /// <see cref="AepKeyframe.SetValue"/> and <see cref="AepKeyframe.SetTime"/> refuse such a property, as an edit
-    /// to it would save and change nothing.
+    /// to it would save and change nothing, and so do <see cref="SetExpression"/> and <see cref="SetExpressionEnabled"/>.
     /// </summary>
     // The same methods refuse an effect's group markers, which are not parameters.
-    public bool IsIgnored => DimensionsSeparated || UnusedFollower || UnusedOnTwoDLayer;
+    public bool IsIgnored => DimensionsSeparated || UnusedFollower || UnusedOnTwoDLayer || UnusedByCameraOrLight;
 
     /// <summary>True for X/Y/Z Position of a Transform group whose Position is not separated.</summary>
     internal bool UnusedFollower { get; set; }
 
     /// <summary>True for a 3D-only Transform property (<see cref="AepLayer.ThreeDOnlyTransform"/>) of a 2D layer.</summary>
     internal bool UnusedOnTwoDLayer { get; set; }
+
+    /// <summary>True for a Transform property a camera or light does not use (<see cref="AepLayer.UnusedByCameraOrLight"/>).</summary>
+    internal bool UnusedByCameraOrLight { get; set; }
 
     /// <summary>
     /// For a layer-select effect parameter (e.g. Layer Control): the <see cref="AepLayer.Id"/>
@@ -615,6 +619,8 @@ public class AepProperty
             throw new InvalidOperationException($"'{MatchName}' is unused while Position's dimensions are not separated: Position holds the values");
         if (UnusedOnTwoDLayer)
             throw new InvalidOperationException($"'{MatchName}' is used only by a 3D layer, and this layer is 2D");
+        if (UnusedByCameraOrLight)
+            throw new InvalidOperationException($"'{MatchName}' is stored on a camera or light but has no effect on it");
     }
 
     // The start (pard type 13) or end (14) of an effect's parameter group. After Effects keeps a value record for some
