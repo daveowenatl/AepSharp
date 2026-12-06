@@ -83,9 +83,15 @@ size of the project: a large file still makes a large model.
 - `AepItem.SetSolidColor` sets a solid's colour (red, green and blue from 0 to 1). Only the colour's twelve bytes in the
   solid's options change: every solid of the corpus and of a private set of 128 projects recoloured and set back
   gives the file byte for byte, and EffectCraft reads each recoloured solid in its new colour.
+- `AepMask.Properties` lists a mask's path, feather, opacity and expansion, which are edited like any property
+  (`SetValue`, keys, expressions). One After Effects has not stored, because it is at its default, is listed at its
+  default, and its first edit adds the record After Effects writes: every stored feather, opacity and expansion of
+  the corpus and of a private set of 128 projects is rebuilt byte for byte, and EffectCraft reads the new values.
+  A feather given two different values is marked unlinked, as After Effects marks every such feather.
 
 ### Changed
 
+- `AepMask.Feather`, `Opacity` and `Expansion` read the mask's properties, so they show an edit at once.
 - `AepProperty.IsIgnored` is true for the Opacity and Scale of a camera or light, and the Position of an ambient
   light, which After Effects stores but does not use, so the edit methods refuse them instead of saving an edit
   that changes nothing.

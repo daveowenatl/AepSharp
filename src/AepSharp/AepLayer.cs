@@ -602,7 +602,7 @@ public class AepLayer
         {
             foreach (var root in layer.Effects.Append(layer.Transform).Append(layer.Text).Append(layer.Contents).Append(layer.TimeRemap)
                          .Append(layer.CameraOptions).Append(layer.LightOptions)
-                         .Concat(layer.Masks.Select(m => m.Shape)))
+                         .Concat(layer.Masks.SelectMany(m => m.Properties)))
                 AssignTimeBase(root, timeBase);
         }
 

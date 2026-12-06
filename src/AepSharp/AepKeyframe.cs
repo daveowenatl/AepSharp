@@ -164,6 +164,7 @@ public sealed class AepKeyframe
             Owner!.ClearSegmentLengths(place - 1, place);
         }
         Value = value.ToArray();
+        Owner?.MarkFeatherUnlinked(value);
     }
 
     /// <summary>
