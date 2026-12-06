@@ -397,6 +397,25 @@ public class PropertyFlagTests
         }
     }
 
+    // An ambient light whose Position is separated (a point light separated, then made ambient) does not use X/Y/Z
+    // Position either; another light does.
+    [Theory]
+    [InlineData(LightType.Ambient, true)]
+    [InlineData(LightType.Point, false)]
+    public void AnAmbientLightIgnoresItsSeparatedXYZPosition(LightType light, bool ignored)
+    {
+        var layer = new AepLayer { LayerType = LayerType.Light, LightType = light, Transform = Transform([0, 0, 8, 3]) };
+        layer.MarkUnusedTransform();
+
+        foreach (var name in new[] { "ADBE Position_0", "ADBE Position_1" })
+        {
+            var follower = layer.FindTransformProperty(name)!;
+            Assert.Equal(ignored, follower.IsIgnored);
+            if (ignored)
+                Assert.Contains("camera or light", Assert.Throws<InvalidOperationException>(() => follower.SetValue(5)).Message);
+        }
+    }
+
     [Fact]
     public void TheXPositionOfASeparatedPositionIsEdited()
     {

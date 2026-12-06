@@ -427,6 +427,11 @@ public class AepLayer
     /// </summary>
     internal static readonly IReadOnlySet<string> UnusedByCameraOrLight = new HashSet<string> { "ADBE Opacity", "ADBE Scale" };
 
+    // An ambient light's Position, and its X/Y/Z Position should its dimensions be separated (a point light separated
+    // and then made ambient keeps them).
+    private static readonly IReadOnlySet<string> UnusedByAmbientLight =
+        new HashSet<string> { "ADBE Position", "ADBE Position_0", "ADBE Position_1", "ADBE Position_2" };
+
     // Known by its type or, where the ldta block is too short to hold the type, by its camera or light options.
     private bool IsCameraOrLight =>
         LayerType is AepSharp.LayerType.Camera or AepSharp.LayerType.Light || CameraOptions is not null || LightOptions is not null;
@@ -448,7 +453,7 @@ public class AepLayer
             property.UnusedOnTwoDLayer = !IsThreeD && ThreeDOnlyTransform.Contains(property.MatchName);
             property.UnusedByCameraOrLight = IsCameraOrLight
                 && (UnusedByCameraOrLight.Contains(property.MatchName)
-                    || (LightType == AepSharp.LightType.Ambient && property.MatchName == "ADBE Position"));
+                    || (LightType == AepSharp.LightType.Ambient && UnusedByAmbientLight.Contains(property.MatchName)));
         }
     }
 
