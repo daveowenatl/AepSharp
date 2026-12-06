@@ -159,6 +159,24 @@ seven effect percentages.
 - `measure/mask-id-save-down`, `measure/spatial-flag-bits`: the two disagreements known before phase 0, which the
   dump doesn't record
 
+**The probes' calls in EffectCraft's script model** (`FidelityTests`, on `keyframes.aep`):
+
+| Call | Result |
+|---|---|
+| open (`app.open(new File(path))`) | fails: "not a text project file"; EffectCraft opens an `.aep` only through `app.run("file.importAep")` |
+| walk | works |
+| `valueAtTime` after expressions | works (wiggle on Opacity: 102.17) |
+| `valueAtTime` before expressions | works (100) |
+| `keyTime` | works (composition time) |
+| save (`app.project.save`) | works |
+| render a frame (render queue) | fails: the render reports no error but writes no file |
+| write a file | fails: blocked unless the app's preference allows scripts to write files (the CLI has no switch for it) |
+
+**Verdict: rehearse the probes' parsing only.** The rule needs open to work, and After Effects' open fails here.
+Everything else the rule needs works with the host-specific open that `dump.jsx` already uses (walk, both
+`valueAtTime` modes, `keyTime`, save). So phase 4 could still rehearse the whole run with that one call swapped, but
+not rendering or writing result files, which the runner needs. Results come back on standard output instead.
+
 **Library gaps found** (AepSharp work, not disagreements): camera options, light options, audio levels, and several
 shape items (stars, offset paths, repeaters, dashes, merges, round corners, trim type).
 

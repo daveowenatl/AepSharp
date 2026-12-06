@@ -1,0 +1,103 @@
+// AepSharp trial fidelity: which of the calls the trial probes make does this host's script model support?
+// The caller prepends a header that sets TRIAL: { host, input, output }. Writes one line,
+//   TRIALFIDELITY {"open": {ok, error, value}, "walk": ..., "valueAtTime-post", "valueAtTime-pre", "keyTime", "save",
+//                  "render-frame", "write-file"}
+// ES3 only and no JSON (After Effects' ExtendScript), like dump.jsx.
+
+(function () {
+    function str(s) {
+        var out = '"', i, c, code, hex;
+        for (i = 0; i < s.length; i++) {
+            c = s.charAt(i);
+            code = s.charCodeAt(i);
+            if (c === '"') out += '\\"';
+            else if (c === '\\') out += '\\\\';
+            else if (code < 32 || code === 0x2028 || code === 0x2029) {
+                hex = code.toString(16);
+                while (hex.length < 4) hex = '0' + hex;
+                out += '\\u' + hex;
+            } else out += c;
+        }
+        return out + '"';
+    }
+
+    function json(v) {
+        var parts = [], k, i;
+        if (v === null || v === undefined) return 'null';
+        if (typeof v === 'number') return isFinite(v) ? String(v) : 'null';
+        if (typeof v === 'boolean') return v ? 'true' : 'false';
+        if (typeof v === 'string') return str(v);
+        if (v instanceof Array) {
+            for (i = 0; i < v.length; i++) parts.push(json(v[i]));
+            return '[' + parts.join(',') + ']';
+        }
+        for (k in v) if (v.hasOwnProperty(k)) parts.push(str(k) + ':' + json(v[k]));
+        return '{' + parts.join(',') + '}';
+    }
+
+    var report = {};
+    function probe(call, f) {
+        try {
+            var value = f();
+            report[call] = { ok: true, error: null, value: value === undefined ? null : value };
+        } catch (e) {
+            report[call] = { ok: false, error: String(e) || 'failed without a message', value: null };
+        }
+    }
+
+    function comp(prefix) {
+        var i, it;
+        for (i = 1; i <= app.project.numItems; i++) {
+            it = app.project.item(i);
+            if (it instanceof CompItem && it.name.indexOf(prefix) === 0) return it;
+        }
+        throw new Error('no composition starting ' + prefix);
+    }
+
+    function opacity() { return comp('060-').layer(1).property('ADBE Transform Group').property('ADBE Opacity'); }
+
+    // After Effects' way first; if the host can't open a project that way, EffectCraft's import keeps the rest testable.
+    probe('open', function () { app.open(new File(TRIAL.input)); return app.project.numItems; });
+    if (!report.open.ok && TRIAL.host === 'effectcraft')
+        app.run('file.importAep', { path: TRIAL.input, allowLosses: true });
+
+    probe('walk', function () {
+        var comps = 0, layers = 0, i, it;
+        for (i = 1; i <= app.project.numItems; i++) {
+            it = app.project.item(i);
+            if (it instanceof CompItem) { comps++; layers += it.numLayers; }
+        }
+        return [comps, layers];
+    });
+    probe('valueAtTime-post', function () { return opacity().valueAtTime(0.5, false); });
+    probe('valueAtTime-pre', function () { return opacity().valueAtTime(0.5, true); });
+    probe('keyTime', function () {
+        var p = comp('641-').layer(1).property('ADBE Transform Group').property('ADBE Position');
+        return [p.keyTime(1), p.keyTime(2)];
+    });
+    probe('save', function () {
+        var f = new File(TRIAL.output + '.aep');
+        app.project.save(f);
+        if (!f.exists) throw new Error('save reported no error but wrote no file');
+        return f.fsName.length > 0;
+    });
+    probe('render-frame', function () {
+        var c = comp('641-'), item = app.project.renderQueue.items.add(c), f = new File(TRIAL.output + '.png');
+        item.timeSpanStart = 0;
+        item.timeSpanDuration = c.frameDuration;
+        item.outputModule(1).file = f;
+        app.project.renderQueue.render();
+        if (!f.exists) throw new Error('render reported no error but wrote no file');
+        return true;
+    });
+    probe('write-file', function () {
+        var f = new File(TRIAL.output + '.txt');
+        f.encoding = 'UTF-8';
+        if (!f.open('w')) throw new Error('open for writing failed');
+        f.write('fidelity');
+        f.close();
+        return f.exists;
+    });
+
+    writeLn('TRIALFIDELITY ' + json(report));
+})();
