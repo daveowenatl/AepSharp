@@ -27,10 +27,18 @@ public class WrittenMarkTests
                 : p.PropertyType == PropertyType.Boolean || (p.PropertyType == PropertyType.OneD && p.Definition.GetBytes()[15] != 1)))
             .ToList();
 
-    private static double[] Changed(AepProperty p) =>
-        p.PropertyType == PropertyType.Boolean && p.Definition is not null
-            ? [1 - p.Value![0]]
-            : p.Value!.Select(v => v == 0 ? 0.5 : v / 2).ToArray();
+    // Another value the property accepts: within a slider's valid range.
+    private static double[] Changed(AepProperty p)
+    {
+        if (p.PropertyType == PropertyType.Boolean && p.Definition is not null)
+            return [1 - p.Value![0]];
+        var range = p.Definition is null ? null : AepProperty.ValidRange(p.Definition.GetBytes());
+        return p.Value!.Select(v =>
+        {
+            var changed = v == 0 ? 0.5 : v / 2;
+            return range is var (min, max) && (changed < min || changed > max) ? (v == min ? max : min) : changed;
+        }).ToArray();
+    }
 
     [SkippableFact]
     public void AChangedValueIsMarkedWritten()

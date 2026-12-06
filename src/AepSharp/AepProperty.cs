@@ -210,7 +210,7 @@ public class AepProperty
     /// <exception cref="ArgumentOutOfRangeException">A component is outside the range After Effects allows the property: a
     /// mask's feather, opacity or expansion beyond its panel's range, an effect colour's channel outside 0 to 255 (below
     /// 0 in a project of 32 bits per channel), a checkbox other than 0 or 1, a popup choice that is not one of its
-    /// items, or an integer slider's value that is not whole.</exception>
+    /// items, or a slider's value outside its valid range or (an integer slider's) not whole.</exception>
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -773,8 +773,8 @@ public class AepProperty
     /// Refuses a value outside the range After Effects allows the property: a mask's feather (0 to 32,000 pixels per
     /// component), opacity (0 to 1) or expansion (-32,000 to 32,000 pixels), as its panel allows them; an effect
     /// colour's channels (0 to 255, or from 0 in a project of 32 bits per channel); a checkbox other than 0 or 1; a popup
-    /// choice that is not a whole number from 1 to its number of items, or that names one of its separators; an integer
-    /// slider's value that is not a whole number.
+    /// choice that is not a whole number from 1 to its number of items, or that names one of its separators; a slider's
+    /// value outside its valid range, or an integer slider's that is not a whole number.
     /// </summary>
     internal void CheckRange(double[] value)
     {
@@ -807,9 +807,43 @@ public class AepProperty
             case PropertyType.OneD when pard[15] == IntegerSliderType && value.Any(v => v != Math.Floor(v)):
                 throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' is an integer slider: it takes whole numbers");
         }
+        // A float slider's range is two f32s, which may not hold the decimal After Effects shows (Exposure's Gamma
+        // Correction: 0.1 is 0.10000000149011612): the value is compared at that precision, so 0.1 is in range.
+        if (ValidRange(pard) is var (min, max))
+        {
+            var asFloat = pard[15] == FloatSliderType;
+            if (value.Any(v => (asFloat ? (float)v : v) is var compared && (compared < min || compared > max)))
+                throw new ArgumentOutOfRangeException(nameof(value), asFloat
+                    ? $"'{MatchName}' takes values from {(float)min} to {(float)max}"
+                    : $"'{MatchName}' takes values from {min} to {max}");
+        }
     }
 
     private const byte IntegerSliderType = 0x01;
+    private const byte FixedSliderType = 0x02;
+    private const byte FloatSliderType = 0x0A;
+
+    /// <summary>
+    /// A slider's valid range, the values its parameter accepts (wider than the range its slider covers), in the
+    /// parameter's own stored scale: a float slider's as <c>f32</c> at <c>pard</c> 104 and 108; a fixed slider's as
+    /// 16.16 and an integer slider's as <c>i32</c> at 124 and 128 (EffectCraft's aep-format.md, section 3.7, gives the
+    /// maximum at 128; the minimum at 124 is its neighbour, 0 for most sliders and 1 for counts). Every static and
+    /// keyed slider value of the corpus and a private set of 128 projects (11,937) lies within it.
+    /// </summary>
+    internal static (double Min, double Max)? ValidRange(byte[] pard)
+    {
+        if (pard.Length < 132)
+            return null;
+        (double, double) range = pard[15] switch
+        {
+            FloatSliderType => (BinaryPrimitives.ReadSingleBigEndian(pard.AsSpan(104)), BinaryPrimitives.ReadSingleBigEndian(pard.AsSpan(108))),
+            FixedSliderType => (BinaryPrimitives.ReadInt32BigEndian(pard.AsSpan(124)) / 65536.0, BinaryPrimitives.ReadInt32BigEndian(pard.AsSpan(128)) / 65536.0),
+            IntegerSliderType => (BinaryPrimitives.ReadInt32BigEndian(pard.AsSpan(124)), BinaryPrimitives.ReadInt32BigEndian(pard.AsSpan(128))),
+            _ => (double.NaN, double.NaN),
+        };
+        // A range that is not one (no slider, or bytes this reading does not fit) is not checked.
+        return range.Item1 <= range.Item2 ? range : null;
+    }
 
     // The template of the property's keys, when all are writable records of one key list of the header's size.
     private KeyRecordLayout WritableLayout()
