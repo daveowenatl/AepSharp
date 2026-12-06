@@ -55,6 +55,8 @@ Values read from the same file can differ, because these readings were corrected
 | 0.17.0 | `AepProperty.IsIgnored` on a 2D layer's Z Position, Orientation, X and Y Rotation | false | true: After Effects ignores them (a camera or light is always 3D) |
 | 0.18.0 | `AepLayer.SourceText` | trailing spaces, tabs and line breaks trimmed | only the closing paragraph end dropped: trailing spaces and an empty last paragraph are kept |
 | Unreleased | `AepProperty.IsIgnored` on a camera's or light's Opacity and Scale, and an ambient light's Position | false | true: After Effects stores them but does not use them |
+| Unreleased | `AepItem.Name` of an image sequence without a name of its own | its folder's name | `prefix[first-last]suffix`, as After Effects shows it (`shot_[0101-0103].exr`); a sequence imported with Force alphabetical order, its first file's name |
+| Unreleased | `AepItem.Name` of one layer of a Photoshop file without a name of its own | the file's name | `layer/file`, as for a layer of an Illustrator file |
 | Unreleased | `AepProperty.Value` and `Dimensions` of a layer's Orientation, and its keys' `Value` | null, 0, null | the X, Y and Z degrees, 3 |
 | Unreleased | `AepProperty.Value` of Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue, Saturation and Lightness | the default in the effect's definition (for an instance whose definitions are another's copy, often that instance's value) | the value After Effects shows, from the effect's data (Levels: the RGB channel's) |
 
@@ -118,6 +120,10 @@ size of the project: a large file still makes a large model.
 
 ### Fixed
 
+- An image sequence without a name of its own is named as After Effects shows it, `prefix[first-last]suffix` with the
+  frame numbers padded to the sequence's digits, rather than after its folder; one imported with Force alphabetical
+  order takes its first file's name. One layer of a Photoshop file is named `layer/file`, as a layer of an
+  Illustrator file already was.
 - `SetValue`, `SetExpression` (adding or replacing), `SetLayerReference` and a changed or removed key clear the mark
   of a record still at its default (`tdsb`), as `AddKeyframe` already did. After Effects saves every record it changed that way: all 8,914 expressions of a private set of 128 projects,
   and every static effect value that differs from its default. Before, an edited record kept the mark. A value
