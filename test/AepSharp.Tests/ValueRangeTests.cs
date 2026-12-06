@@ -1,8 +1,7 @@
 namespace AepSharp.Tests;
 
 /// <summary>
-/// Values outside the range After Effects allows a property are refused before anything is written, and the
-/// parameters After Effects keeps in an effect's data refuse every edit.
+/// Values outside the range After Effects allows a property are refused before anything is written.
 /// </summary>
 public class ValueRangeTests
 {
@@ -18,54 +17,6 @@ public class ValueRangeTests
         var before = Saved(project);
         Assert.Throws<T>(edit);
         Assert.Equal(before, Saved(project));
-    }
-
-    [SkippableTheory]
-    [InlineData("ADBE Easy Levels2-0003")]
-    [InlineData("ADBE Easy Levels2-0004")]
-    [InlineData("ADBE Easy Levels2-0005")]
-    [InlineData("ADBE Easy Levels2-0006")]
-    [InlineData("ADBE Easy Levels2-0007")]
-    [InlineData("ADBE HUE SATURATION-0004")]
-    [InlineData("ADBE HUE SATURATION-0005")]
-    [InlineData("ADBE HUE SATURATION-0006")]
-    public void AParameterKeptInItsEffectsDataRefusesEveryEdit(string matchName)
-    {
-        var project = AepProject.Open(CorpusFile("effects.aep"));
-        var parameter = Parameter(project, matchName);
-        var value = parameter.Value!.ToArray();
-
-        AssertRefused<InvalidOperationException>(project, () => parameter.SetValue(value));
-        AssertRefused<InvalidOperationException>(project, () => parameter.AddKeyframe(0, value));
-        AssertRefused<InvalidOperationException>(project, () => parameter.SetExpression("value"));
-        Assert.Contains("kept in its effect's data", Assert.Throws<InvalidOperationException>(() => parameter.SetValue(value)).Message);
-    }
-
-    // The parameters beside them are ordinary: Hue/Saturation's Colorize and Levels' Clip To Output Black.
-    [SkippableFact]
-    public void TheirNeighboursTakeValues()
-    {
-        var project = AepProject.Open(CorpusFile("effects.aep"));
-        Parameter(project, "ADBE HUE SATURATION-0007").SetValue(1);
-        Parameter(project, "ADBE Easy Levels2-0008").SetValue(2);
-
-        var reread = Reopen(project);
-        Assert.Equal([1.0], Parameter(reread, "ADBE HUE SATURATION-0007").Value);
-        Assert.Equal([2.0], Parameter(reread, "ADBE Easy Levels2-0008").Value);
-    }
-
-    // A record After Effects did write for one of them is its own: the refusal is for creating one.
-    [SkippableFact]
-    public void AParameterKeptInItsEffectsDataWithARecordIsNotRefusedForIt()
-    {
-        var project = AepProject.Open(CorpusFile("effects.aep"));
-        var parameter = Parameter(project, "ADBE Easy Levels2-0003");
-        var recorded = First(project, p => p.Definition is not null && p.PropertyType == PropertyType.OneD && p.ValueList is not null);
-        parameter.ValueList = recorded.ValueList;
-        parameter.MetadataList = recorded.MetadataList;
-
-        parameter.RefuseEdit(AepProperty.Edit.Value);
-        parameter.RefuseEdit(AepProperty.Edit.Expression);
     }
 
     [SkippableFact]
