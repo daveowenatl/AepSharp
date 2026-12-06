@@ -93,8 +93,71 @@ public class OrientationTests
         Assert.Throws<InvalidOperationException>(() => keyed.Keyframes[1].SetTime(1));
         Assert.Throws<InvalidOperationException>(() => keyed.RemoveKeyframe(keyed.Keyframes[1]));
         Assert.Throws<InvalidOperationException>(() => Static(project).AddKeyframe(1, [1, 2, 3]));
+        // Refused as any animated property's value is.
         Assert.Throws<InvalidOperationException>(() => keyed.SetValue(1, 2, 3));
         Assert.Equal(before, Saved(project));
+    }
+
+    // After Effects interpolates keyed Orientation as one rotation, along the shortest arc, not angle by angle: the values
+    // it read back for EffectCraft's cases 703 and 802 (linear keys, 1e-3 degrees).
+    [SkippableTheory]
+    [InlineData(0.5, 3.4341, 4.4691, 7.7129)]
+    [InlineData(1.0, 6.2643, 9.3531, 15.2190)]
+    [InlineData(1.5, 8.4650, 14.5598, 22.6095)]
+    public void BetweenKeysTheRotationMovesAlongTheShortestArc(double time, double x, double y, double z)
+    {
+        var keyed = Keyed(AepProject.Open(CorpusFile("3d.aep")));
+
+        AssertNear([x, y, z], keyed.ValueAtTime(time)!, 1e-3);
+        Assert.Equal([0.0, 0, 0], keyed.ValueAtTime(0));
+        Assert.Equal([10.0, 20, 30], keyed.ValueAtTime(2));
+    }
+
+    // The other read-backs: a larger rotation, and the shortest way round written in [0, 360).
+    [SkippableTheory]
+    [InlineData(60, 80, 40, 0.5, 30.6186, 35.7617, 28.4317, 1e-3)]
+    [InlineData(60, 80, 40, 0.25, 16.9201, 16.0688, 16.0629, 1e-3)]
+    [InlineData(0, 0, 270, 0.5, 0, 0, 315, 1e-9)]
+    [InlineData(0, 0, 270, 0.25, 0, 0, 337.5, 1e-9)]
+    [InlineData(350, 0, 0, 0.5, 355, 0, 0, 1e-9)]
+    [InlineData(0, 0, 720, 0.5, 0, 0, 0, 1e-9)]
+    public void TheShortestArcIsTakenFromTheFirstKey(double bx, double by, double bz, double fraction, double x, double y, double z, double tolerance)
+    {
+        var keyed = Keyed(AepProject.Open(CorpusFile("3d.aep")));
+        keyed.Keyframes[1].Value = [bx, by, bz];
+
+        AssertNear([x, y, z], keyed.ValueAtTime(2 * fraction)!, tolerance);
+    }
+
+    private static void AssertNear(double[] expected, IReadOnlyList<double> actual, double tolerance) =>
+        Assert.True(expected.Zip(actual).All(p => Math.Abs(p.First - p.Second) <= tolerance), $"[{string.Join(", ", actual)}]");
+
+    // A keyed Orientation's expression is in its tdbs beside the key records, as a static one's.
+    [SkippableFact]
+    public void AKeyedOrientationsExpressionIsAddedAndRemoved()
+    {
+        var original = File.ReadAllBytes(CorpusFile("3d.aep"));
+        var project = AepProject.FromStream(new MemoryStream(original));
+
+        Keyed(project).SetExpression("value");
+        Assert.Equal("value", Keyed(Reopen(project)).Expression);
+
+        Keyed(project).SetExpression(null);
+        Assert.Equal(original, Saved(project));
+    }
+
+    // An otst without its single value reads none, and refuses one rather than write half of it.
+    [SkippableFact]
+    public void WithoutItsValueAStaticOrientationReadsNoneAndRefusesOne()
+    {
+        var project = AepProject.Open(CorpusFile("3d.aep"));
+        var orientation = Static(project);
+        var otky = orientation.OrientationList!.SublistFind("otky")!;
+        otky.Blocks.RemoveAll(b => b.Type == "otda");
+        Orientation.Apply(orientation, orientation.OrientationList);
+
+        Assert.Null(orientation.Value);
+        Assert.Throws<InvalidOperationException>(() => orientation.SetValue(1, 2, 3));
     }
 
     [SkippableFact]

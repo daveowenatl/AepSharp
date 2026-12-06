@@ -235,7 +235,7 @@ internal static class KeyframeInterpolator
     }
 
     /// <summary>Unit-square cubic-Bezier easing (port of lottie-web BezierEaser.js).</summary>
-    private readonly struct BezierEasing
+    internal readonly struct BezierEasing
     {
         private const int NewtonIterations = 4;
         private const double NewtonMinSlope = 0.001;

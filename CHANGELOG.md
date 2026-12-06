@@ -82,8 +82,10 @@ size of the project: a large file still makes a large model.
   private set of 128 projects, removed and added back gives After Effects' file byte for byte.
 - `AepLayer.SetSourceText` says where to find the Source Text expression that overrides it.
 - A 3D layer's Orientation is read: `Value` holds its X, Y and Z degrees (each key's `Value` when it is animated),
-  from the `otst` list After Effects keeps it in. `SetValue` sets a static Orientation; its keys, whose values are
-  kept apart from their records, cannot be edited yet.
+  from the `otst` list After Effects keeps it in. `ValueAtTime` interpolates its keys as After Effects does, as one
+  rotation along the shortest arc rather than angle by angle (a port of EffectCraft's, matching the values After
+  Effects read back for linear keys). `SetValue` sets a static Orientation; its keys, whose values are kept apart
+  from their records, cannot be edited yet.
 - `AepLayer.SetVideoEnabled` turns a layer's video switch (the eye in the Timeline) on or off. Only that bit of the
   layer's header changes: every layer of the corpus and of a private set of 128 projects turned and turned back
   gives the file byte for byte, and EffectCraft reads each turned layer as turned.

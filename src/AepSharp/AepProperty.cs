@@ -939,7 +939,9 @@ public class AepProperty
     /// the property is not animated, or null when neither is available.
     /// </summary>
     public IReadOnlyList<double>? ValueAtTime(double layerTime) =>
-        Keyframes.Count == 0 ? Value : KeyframeInterpolator.Interpolate(layerTime, Keyframes, IsSpatial);
+        Keyframes.Count == 0 ? Value
+        : OrientationList is not null ? Orientation.ValueAtTime(layerTime, Keyframes)
+        : KeyframeInterpolator.Interpolate(layerTime, Keyframes, IsSpatial);
 
     /// <summary>
     /// For a path property: the path at <paramref name="layerTime"/> seconds of layer time. Between two
