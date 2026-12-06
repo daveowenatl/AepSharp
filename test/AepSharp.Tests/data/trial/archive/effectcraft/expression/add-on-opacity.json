@@ -1,0 +1,418 @@
+{
+  "caseId": "expression/add-on-opacity",
+  "inputSha256": "079ce9d3b2ed0caa9dbce6a9c7fa780a3f3d10607d7047cc91b8a53cbddb18c2",
+  "host": "effectcraft",
+  "build": "0.26.0",
+  "platform": "macos-universal",
+  "dump": {
+    "host": "effectcraft",
+    "version": "26.0 (EffectCraft 0.26.0)",
+    "losses": [],
+    "items": [],
+    "comps": [
+      {
+        "name": "043-static-opacity-25",
+        "width": 1920,
+        "height": 1080,
+        "markers": [],
+        "layers": [
+          {
+            "index": 1,
+            "name": "L",
+            "enabled": true,
+            "startTime": 0,
+            "stretch": 100,
+            "markers": [],
+            "text": null,
+            "props": [
+              {
+                "path": "ADBE Marker",
+                "matchName": "ADBE Marker",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Time Remapping",
+                "matchName": "ADBE Time Remapping",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE MTrackers",
+                "matchName": "ADBE MTrackers",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Mask Parade",
+                "matchName": "ADBE Mask Parade",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Effect Parade",
+                "matchName": "ADBE Effect Parade",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Transform Group",
+                "matchName": "ADBE Transform Group",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Transform Group/ADBE Anchor Point",
+                "matchName": "ADBE Anchor Point",
+                "value": [
+                  960,
+                  540,
+                  0
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Transform Group/ADBE Position",
+                "matchName": "ADBE Position",
+                "value": [
+                  960,
+                  540,
+                  0
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Transform Group/ADBE Scale",
+                "matchName": "ADBE Scale",
+                "value": [
+                  100,
+                  100,
+                  100
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Transform Group/ADBE Orientation",
+                "matchName": "ADBE Orientation",
+                "value": [
+                  0,
+                  0,
+                  0
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Transform Group/ADBE Rotate X",
+                "matchName": "ADBE Rotate X",
+                "value": [
+                  0
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Transform Group/ADBE Rotate Y",
+                "matchName": "ADBE Rotate Y",
+                "value": [
+                  0
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Transform Group/ADBE Rotate Z",
+                "matchName": "ADBE Rotate Z",
+                "value": [
+                  0
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Transform Group/ADBE Opacity",
+                "matchName": "ADBE Opacity",
+                "value": [
+                  25
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": "value * 0.5",
+                "expressionEnabled": true,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Layer Styles",
+                "matchName": "ADBE Layer Styles",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Plane Options Group",
+                "matchName": "ADBE Plane Options Group",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Extrsn Options Group",
+                "matchName": "ADBE Extrsn Options Group",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Material Options Group",
+                "matchName": "ADBE Material Options Group",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Material Options Group/ADBE Casts Shadows",
+                "matchName": "ADBE Casts Shadows",
+                "value": [
+                  1
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Material Options Group/ADBE Light Transmission",
+                "matchName": "ADBE Light Transmission",
+                "value": [
+                  0
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Material Options Group/ADBE Accepts Shadows",
+                "matchName": "ADBE Accepts Shadows",
+                "value": [
+                  2
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Material Options Group/ADBE Accepts Lights",
+                "matchName": "ADBE Accepts Lights",
+                "value": [
+                  1
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Material Options Group/ADBE Ambient Coefficient",
+                "matchName": "ADBE Ambient Coefficient",
+                "value": [
+                  100
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Material Options Group/ADBE Diffuse Coefficient",
+                "matchName": "ADBE Diffuse Coefficient",
+                "value": [
+                  50
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Material Options Group/ADBE Specular Coefficient",
+                "matchName": "ADBE Specular Coefficient",
+                "value": [
+                  50
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Material Options Group/ADBE Shininess Coefficient",
+                "matchName": "ADBE Shininess Coefficient",
+                "value": [
+                  5
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Material Options Group/ADBE Metal Coefficient",
+                "matchName": "ADBE Metal Coefficient",
+                "value": [
+                  100
+                ],
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Audio Group",
+                "matchName": "ADBE Audio Group",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Data Group",
+                "matchName": "ADBE Data Group",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Layer Overrides",
+                "matchName": "ADBE Layer Overrides",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Layer Sets",
+                "matchName": "ADBE Layer Sets",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              },
+              {
+                "path": "ADBE Source Options Group",
+                "matchName": "ADBE Source Options Group",
+                "value": null,
+                "numKeys": 0,
+                "keys": [],
+                "expression": null,
+                "expressionEnabled": false,
+                "enabled": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "samples": [
+      {
+        "comp": "043-static-opacity-25",
+        "layer": 1,
+        "path": "ADBE Transform Group/ADBE Opacity",
+        "time": 0.5,
+        "mode": "pre",
+        "value": [
+          25
+        ]
+      },
+      {
+        "comp": "043-static-opacity-25",
+        "layer": 1,
+        "path": "ADBE Transform Group/ADBE Opacity",
+        "time": 0.5,
+        "mode": "post",
+        "value": [
+          12.5
+        ]
+      }
+    ]
+  }
+}

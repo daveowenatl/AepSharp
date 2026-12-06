@@ -91,7 +91,7 @@ internal static class EffectCraftCli
         return stdout.Result;
     }
 
-    private static string CurrentPlatform() =>
+    internal static string CurrentPlatform() =>
         OperatingSystem.IsMacOS() ? "macos-universal"
         : OperatingSystem.IsWindows() && RuntimeInformation.OSArchitecture == Architecture.X64 ? "windows-x64"
         : $"{RuntimeInformation.OSDescription} {RuntimeInformation.OSArchitecture}";

@@ -44,6 +44,57 @@ internal sealed record DumpSample(string Comp, int Layer, string Path, double Ti
 internal sealed record TrialDump(string Host, string Version, IReadOnlyList<string> Losses, IReadOnlyList<DumpItem> Items,
     IReadOnlyList<DumpComp> Comps, IReadOnlyList<DumpSample> Samples)
 {
+    /// <summary>The dump in dump.jsx's JSON shape, which <see cref="Parse"/> reads back.</summary>
+    public string ToJson(bool indented = false) => JsonSerializer.Serialize(new Dictionary<string, object?>
+    {
+        ["host"] = Host,
+        ["version"] = Version,
+        ["losses"] = Losses,
+        ["items"] = Items.Select(i => new Dictionary<string, object?>
+        {
+            ["id"] = i.Id, ["name"] = i.Name, ["type"] = i.Type, ["solidColor"] = i.SolidColor, ["sourcePath"] = i.SourcePath,
+        }),
+        ["comps"] = Comps.Select(c => new Dictionary<string, object?>
+        {
+            ["name"] = c.Name, ["width"] = c.Width, ["height"] = c.Height, ["markers"] = c.Markers.Select(MarkerJson),
+            ["layers"] = c.Layers.Select(l => new Dictionary<string, object?>
+            {
+                ["index"] = l.Index, ["name"] = l.Name, ["enabled"] = l.Enabled, ["startTime"] = l.StartTime, ["stretch"] = l.Stretch,
+                ["markers"] = l.Markers.Select(MarkerJson),
+                ["text"] = l.Text is null ? null : new Dictionary<string, object?>
+                {
+                    ["string"] = l.Text.String, ["runsSource"] = l.Text.RunsSource,
+                    ["runs"] = l.Text.Runs.Select(r => new Dictionary<string, object?>
+                    {
+                        ["start"] = r.Start, ["length"] = r.Length, ["font"] = r.Font, ["size"] = r.Size, ["fill"] = r.Fill,
+                    }),
+                },
+                ["props"] = l.Props.Select(p => WithError(new Dictionary<string, object?>
+                {
+                    ["path"] = p.Path, ["matchName"] = p.MatchName, ["value"] = (object?)p.Text ?? p.Value, ["numKeys"] = p.NumKeys,
+                    ["keys"] = p.Keys.Select(k => new Dictionary<string, object?> { ["time"] = k.Time, ["value"] = k.Value }),
+                    ["expression"] = p.Expression, ["expressionEnabled"] = p.ExpressionEnabled, ["enabled"] = p.Enabled,
+                }, p.Error)),
+            }),
+        }),
+        ["samples"] = Samples.Select(x => WithError(new Dictionary<string, object?>
+        {
+            ["comp"] = x.Comp, ["layer"] = x.Layer, ["path"] = x.Path, ["time"] = x.Time, ["mode"] = x.Mode, ["value"] = x.Value,
+        }, x.Error)),
+    }, indented ? Indented : Compact);
+
+    private static readonly JsonSerializerOptions Compact = new();
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
+    private static Dictionary<string, object?> MarkerJson(DumpMarker m) =>
+        new() { ["time"] = m.Time, ["duration"] = m.Duration, ["comment"] = m.Comment };
+
+    private static Dictionary<string, object?> WithError(Dictionary<string, object?> record, string? error)
+    {
+        if (error is not null) record["error"] = error;
+        return record;
+    }
+
     public static TrialDump Parse(string json)
     {
         using var doc = JsonDocument.Parse(json);

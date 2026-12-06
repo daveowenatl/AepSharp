@@ -39,6 +39,76 @@ internal static class TrialComparison
         return found;
     }
 
+    /// <summary>
+    /// Compares what two dumps read for each of <paramref name="c"/>'s observations: the reference's reading becomes the
+    /// expectation (key times in composition time, as dumps hold them) and <see cref="CompareCase"/> checks
+    /// <paramref name="actual"/> against it within the observation's tolerance. A path the reference lacks is "absent".
+    /// </summary>
+    public static IReadOnlyList<Mismatch> CompareDumps(TrialCase c, TrialDump reference, TrialDump actual)
+    {
+        var found = new List<Mismatch>();
+        var expected = new List<Observation>();
+        var sample = 0;
+        foreach (var o in c.Observations)
+        {
+            var reading = Read(o, reference, o.Kind == ObservationKind.SampleAt ? sample++ : -1);
+            if (reading is null)
+            {
+                found.Add(new Mismatch(c.Id, o.Comp, o.Layer, o.Path, "a reading in the reference", "none", "absent"));
+                // Samples are matched by position, so one the reference lacks keeps its place (expecting no value).
+                if (o.Kind == ObservationKind.SampleAt) expected.Add(o with { Numbers = null });
+            }
+            else
+                expected.Add(reading);
+        }
+        var kept = c with { Observations = expected };
+        return [.. found, .. CompareCase(kept, actual)];
+    }
+
+    /// <summary>The observation with what <paramref name="dump"/> reads for it as its expectation, or null when it reads nothing.</summary>
+    private static Observation? Read(Observation o, TrialDump dump, int sample)
+    {
+        if (o.Kind == ObservationKind.SampleAt)
+            return sample < dump.Samples.Count && dump.Samples[sample].Value is { } value ? o with { Numbers = value } : null;
+        if (o.Kind is ObservationKind.ItemName or ObservationKind.ItemColor)
+        {
+            var items = dump.Items.Where(i => i.Name == o.Text).ToList();
+            return items.Count != 1 ? null : o.Kind == ObservationKind.ItemName ? o : o with { Numbers = items[0].SolidColor };
+        }
+        var comp = dump.Comps.SingleOrDefault(x => x.Name == o.Comp);
+        if (comp is null) return null;
+        if (o.Kind == ObservationKind.MarkerComment && o.Layer == 0) return MarkerReading(comp.Markers);
+        var layer = comp.Layers.FirstOrDefault(l => l.Index == o.Layer);
+        if (layer is null) return null;
+        switch (o.Kind)
+        {
+            case ObservationKind.LayerName: return o with { Text = layer.Name };
+            case ObservationKind.LayerEnabled: return o with { Numbers = [layer.Enabled ? 1 : 0] };
+            case ObservationKind.MarkerComment: return MarkerReading(layer.Markers);
+            case ObservationKind.TextRuns:
+                return layer.Text is null ? null : o with { Text = layer.Text.String, Numbers = layer.Text.Runs.Select(r => (double)r.Length).ToList() };
+        }
+        var prop = layer.Props.FirstOrDefault(p => p.Path == o.Path);
+        if (prop is null) return null;
+        return o.Kind switch
+        {
+            ObservationKind.Value => o.Text is not null ? o with { Text = prop.Text } : o with { Numbers = prop.Value },
+            ObservationKind.LayerReference => o with { Numbers = prop.Value },
+            ObservationKind.KeyTimes => o with { Numbers = prop.Keys.Select(k => k.Time ?? double.NaN).ToList(), Basis = TimeBasis.Composition },
+            ObservationKind.KeyValues => o with { Numbers = prop.Keys.SelectMany(k => k.Value ?? []).ToList() },
+            ObservationKind.Expression => o with { Text = prop.Expression },
+            ObservationKind.ExpressionEnabled => o with { Numbers = [prop.ExpressionEnabled ? 1 : 0] },
+            ObservationKind.PropertyEnabled => o with { Numbers = [prop.Enabled ? 1 : 0] },
+            _ => throw new NotSupportedException($"{o.Kind} on a property"),
+        };
+
+        Observation? MarkerReading(IReadOnlyList<DumpMarker> markers)
+        {
+            var index = int.Parse(o.Path.TrimStart('#'), CultureInfo.InvariantCulture);
+            return index >= 1 && index <= markers.Count ? o with { Text = markers[index - 1].Comment } : null;
+        }
+    }
+
     /// <summary>One sample per <see cref="ObservationKind.SampleAt"/> observation, in order.</summary>
     public static IReadOnlyList<TrialSample> SamplesOf(TrialCase c) =>
         c.Observations.Where(o => o.Kind == ObservationKind.SampleAt)
