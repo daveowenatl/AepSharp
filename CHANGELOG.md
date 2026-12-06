@@ -110,8 +110,8 @@ size of the project: a large file still makes a large model.
 
 ### Fixed
 
-- `SetValue`, `SetExpression` (adding or replacing) and `SetLayerReference` clear the mark of a record still at its
-  default (`tdsb`), as `AddKeyframe` already did. After Effects saves every record it changed that way: all 8,914 expressions of a private set of 128 projects,
+- `SetValue`, `SetExpression` (adding or replacing), `SetLayerReference` and a changed or removed key clear the mark
+  of a record still at its default (`tdsb`), as `AddKeyframe` already did. After Effects saves every record it changed that way: all 8,914 expressions of a private set of 128 projects,
   and every static effect value that differs from its default. Before, an edited record kept the mark. A value
   passed back as read changes nothing, and removing an expression that was a record's only change restores the mark.
 - `AepLayer.Rename` writes the copy of the name the layer's header keeps (its first 31 bytes). Before, the header

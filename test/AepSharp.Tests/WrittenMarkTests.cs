@@ -117,6 +117,39 @@ public class WrittenMarkTests
         Assert.False(MarkedAtDefault(AllProperties(Reopen(project))[i]));
     }
 
+    // A key changed (its value, its time) or removed while an expression added here was on: removing the expression
+    // leaves the record written, even one a project saved before this was kept still marks at its default.
+    [SkippableTheory]
+    [InlineData("value")]
+    [InlineData("time")]
+    [InlineData("remove")]
+    public void AKeyChangedUnderAnExpressionStaysWrittenWhenTheExpressionIsRemoved(string edit)
+    {
+        var file = CorpusAndPrivateFiles().First(f => AtDefault(AllProperties(AepProject.Open(f))).Count > 0);
+        var project = AepProject.Open(file);
+        var properties = AllProperties(project);
+        var i = AtDefault(properties)[0];
+        var keyed = properties[i];
+        var original = keyed.Value!.ToArray();
+        var changed = Changed(keyed);
+        keyed.AddKeyframe(0, changed);
+        keyed.AddKeyframe(1, changed);
+        keyed = AllProperties(project = Reopen(project))[i];
+        MarkAtDefault(keyed);
+
+        keyed.SetExpression("value");
+        var key = keyed.Keyframes[1];
+        switch (edit)
+        {
+            case "value": key.SetValue(original); break;
+            case "time": key.SetTime(key.Time + 0.5); break;
+            default: keyed.RemoveKeyframe(key); break;
+        }
+        keyed.SetExpression(null);
+
+        Assert.False(MarkedAtDefault(AllProperties(Reopen(project))[i]));
+    }
+
     // A layer parameter given another layer is marked written, and stays so when an expression added before is removed.
     [Fact]
     public void AChangedLayerReferenceIsMarkedWritten()

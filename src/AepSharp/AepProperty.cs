@@ -379,6 +379,16 @@ public class AepProperty
     // new value or keys.
     private bool defaultMarkClearedByExpression;
 
+    // A key's value or time changed, or a key removed: the record is no longer at its default, so removing an
+    // expression added before leaves it written.
+    internal void KeysChanged()
+    {
+        // The mark an expression clears: a path's is beside its value list, not in it.
+        if (MetadataList is not null)
+            KeyframeList.MarkWritten(MetadataList);
+        defaultMarkClearedByExpression = false;
+    }
+
     private void RemoveExpression()
     {
         if (MetadataList?.FindByType("Utf8") is not { } stored)
@@ -633,6 +643,7 @@ public class AepProperty
         if (keys.Count > 0)
         {
             WriteKeys(keys, layout);
+            KeysChanged();
             // The previous key's segment ends at the next key now.
             ClearSegmentLengths(place - 1, place - 1);
         }
@@ -645,6 +656,7 @@ public class AepProperty
             var cdat = KeyframeList.StaticValue(layout, Dimensions, keyframe.Record!.GetBytes().AsSpan(keyframe.RecordOffset, size));
             ValueList.Blocks[list] = new RifxBlock { Type = "cdat", Data = cdat, Size = (uint)cdat.Length };
             KeyframeList.MarkAnimated(ValueList, animated: false, layout);
+            KeysChanged();
             Value = keyframe.Value!.ToArray();
             Keyframes = Array.Empty<AepKeyframe>();
             KeyframeCount = 0;
@@ -771,10 +783,10 @@ public class AepProperty
                 // The item count is the u16 at pard byte 60 (EffectCraft's aep-format.md, section 3.7), the popup's
                 // own definition even where its names (pdnm) are missing.
                 var count = pard.Length >= 62 ? BinaryPrimitives.ReadUInt16BigEndian(pard.AsSpan(60)) : SelectOptions.Count;
+                if (value.Any(v => v != Math.Floor(v) || v < 1))
+                    throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' is a popup: it takes a whole number from 1");
                 // A count the definition does not give is not checked.
-                if (count == 0)
-                    break;
-                if (value.Any(v => v != Math.Floor(v) || v < 1 || v > count))
+                if (count > 0 && value.Any(v => v > count))
                     throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' is a popup of {count} items: it takes a whole number from 1 to {count}");
                 if (value.Any(v => v <= SelectOptions.Count && SelectOptions[(int)v - 1] == "(-"))
                     throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}': item {value[0]} is a separator, not a choice");

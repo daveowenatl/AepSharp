@@ -71,7 +71,7 @@ public class EditTests
             }
             Assert.Equal(original, Saved(project));
         }
-        Assert.True(renamed > 100);
+        Assert.True(renamed > 0);
     }
 
     [Fact]

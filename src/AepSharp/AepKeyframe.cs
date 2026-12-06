@@ -162,6 +162,8 @@ public sealed class AepKeyframe
         // editing all of a property's keys quadratic in their number).
         var changed = ValueEncoding.WriteAll(Record.GetBytes().AsSpan(RecordOffset + ValueOffset), value, Owner?.ValueScale);
 
+        if (changed)
+            Owner?.KeysChanged();
         // This key's and the previous key's segments end elsewhere now.
         if (changed && spatial)
         {
@@ -208,6 +210,8 @@ public sealed class AepKeyframe
 
         // In place, as in SetValue: the chunk keeps its length.
         BinaryPrimitives.WriteInt32BigEndian(Record.GetBytes().AsSpan(RecordOffset), units);
+        if (units != TimeUnits)
+            Owner.KeysChanged();
         TimeUnits = units;
     }
 

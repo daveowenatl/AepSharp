@@ -136,6 +136,8 @@ public class ValueRangeTests
         channel.Definition!.SetBytes(channel.Definition.GetBytes().AsSpan(0, 60).ToArray());
         channel.SelectOptions = [];
 
+        AssertRefused<ArgumentOutOfRangeException>(project, () => channel.SetValue(1.5));
+        AssertRefused<ArgumentOutOfRangeException>(project, () => channel.SetValue(0));
         channel.SetValue(40);
         Assert.Equal([40.0], channel.Value);
     }

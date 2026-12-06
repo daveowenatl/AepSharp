@@ -75,7 +75,8 @@ A record still at its default carries a mark saying so (the `tdsb` chunk). A cha
 added expression clears it, because After Effects saves every record it changed that way. That holds for all 8,914
 expressions of the private set, and for every static effect value that differs from its default. A value passed back
 as read changes nothing, and removing an expression that was a record's only change puts the mark back. Replacing an
-expression, and choosing another layer for a layer parameter, clear the mark too.
+expression, choosing another layer for a layer parameter, and changing a key's value or time or removing a key clear
+the mark too.
 
 A mask's properties are in `AepMask.Properties`: Mask Path (`ADBE Mask Shape`), Mask Feather (`ADBE Mask
 Feather`, two values in pixels), Mask Opacity (`ADBE Mask Opacity`, a fraction: 0.5 is 50%) and Mask Expansion
