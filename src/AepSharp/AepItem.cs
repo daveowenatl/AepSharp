@@ -295,13 +295,19 @@ public class AepItem
 
                     // After Effects leaves the item name empty for file footage that was
                     // never renamed and shows the source file name instead — prefixed with
-                    // the source layer for a single layer of a layered Illustrator/PDF file.
+                    // the source layer for a single layer of a layered Illustrator/PDF or
+                    // Photoshop file; an image sequence shows its numbered name, not its folder's.
                     if (string.IsNullOrEmpty(item.Name) && item.SourcePath is { Length: > 0 } path)
                     {
-                        var sourceLayer = optiBlock is not null && item.FootageType == FootageType.Vector
-                            ? VectorLayerName(optiBlock.GetBytes())
-                            : "";
-                        item.Name = sourceLayer.Length > 0 ? $"{sourceLayer}/{FileNameOf(path)}" : FileNameOf(path);
+                        var opti = optiBlock?.GetBytes() ?? [];
+                        var sourceLayer = item.FootageType switch
+                        {
+                            FootageType.Vector => VectorLayerName(opti),
+                            FootageType.Photoshop => PhotoshopLayerName(opti),
+                            _ => "",
+                        };
+                        var file = SequenceName(pinList, sspc, opti) ?? FileNameOf(path);
+                        item.Name = sourceLayer.Length > 0 ? $"{sourceLayer}/{file}" : file;
                     }
                     break;
                 }
@@ -429,6 +435,75 @@ public class AepItem
     // 256 bytes at offset 0x44; empty for whole-document footage. Per py-aep's TextOptiChunk.
     private static string VectorLayerName(byte[] opti) =>
         opti.Length >= 0x44 + 256 ? NullTerminatedUtf8(opti.AsSpan(0x44, 256)) : "";
+
+    // Photoshop ("8BPS") opti: the index of the layer an item shows as an i32 at 14 (-1 for the merged image), its
+    // name as NUL-terminated UTF-8 at 344 (EffectCraft's aep-format.md §3.3, issue 3087).
+    private const int PhotoshopLayerIndex = 14;
+    private const int PhotoshopLayerNameOffset = 344;
+
+    internal static string PhotoshopLayerName(byte[] opti) =>
+        opti.Length > PhotoshopLayerNameOffset && BinaryPrimitives.ReadInt32BigEndian(opti.AsSpan(PhotoshopLayerIndex)) >= 0
+            ? NullTerminatedUtf8(opti.AsSpan(PhotoshopLayerNameOffset))
+            : "";
+
+    // An image sequence's sspc: the first and last frame numbers and their digits as u32s at 172, 176 and 180 (0 digits
+    // for a single file, 0xFFFFFFFF numbers for a listed sequence); its first file's name at opti 58.
+    private const int SequenceFirst = 172;
+    private const int SequenceLast = 176;
+    private const int SequenceDigits = 180;
+    private const int FirstFileName = 58;
+
+    /// <summary>
+    /// The name After Effects shows for an image sequence without one of its own: <c>prefix[first-last]suffix</c>, the
+    /// numbers padded to the sequence's digits (<c>shot_[0101-0103].exr</c>); a sequence imported with Force alphabetical
+    /// order, which lists its files instead of numbering them, takes its first file's. Null for anything else.
+    /// </summary>
+    /// <remarks>
+    /// EffectCraft's aep-format.md §3.3: the prefix and suffix are the <c>Utf8</c> chunks between <c>Als2</c> and
+    /// <c>opti</c> in <c>Pin</c>, an empty prefix not written, so a lone one is the prefix when the first file's name
+    /// starts with it and the suffix when it ends with it; the list is a <c>LIST StVc</c> of a count and one
+    /// <c>Utf8</c> per file.
+    /// </remarks>
+    internal static string? SequenceName(RifxList pin, byte[] sspc, byte[] opti)
+    {
+        if (pin.SublistFind("StVc") is { } list)
+            return list.Blocks.FirstOrDefault(b => b.Type == "Utf8") is { } first
+                && Encoding.UTF8.GetString(first.GetBytes()).TrimEnd('\0') is { Length: > 0 } name
+                && name is not ("." or "..") && !name.Any(c => c is '/' or '\\' or ':' || char.IsControl(c))
+                ? name
+                : null;
+        if (sspc.Length < SequenceDigits + 4 || BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(SequenceDigits)) is not (> 0 and var digits)
+            || BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(SequenceFirst)) is var firstFrame && firstFrame == uint.MaxValue)
+            return null;
+        var lastFrame = BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(SequenceLast));
+
+        var alias = pin.Blocks.FindIndex(b => b.Data is RifxList { Identifier: "Als2" });
+        var options = pin.Blocks.FindIndex(b => b.Type == "opti");
+        if (alias < 0 || options < alias)
+            return null;
+        var parts = pin.Blocks.Skip(alias + 1).Take(options - alias - 1).Where(b => b.Type == "Utf8")
+            .Select(b => Encoding.UTF8.GetString(b.GetBytes()).TrimEnd('\0')).ToList();
+        string prefix, suffix;
+        switch (parts.Count)
+        {
+            case 2:
+                (prefix, suffix) = (parts[0], parts[1]);
+                break;
+            case 1:
+                var firstFile = opti.Length > FirstFileName ? NullTerminatedUtf8(opti.AsSpan(FirstFileName)) : "";
+                if (firstFile.Length > 0 && firstFile.StartsWith(parts[0], StringComparison.Ordinal))
+                    (prefix, suffix) = (parts[0], "");
+                else if ((firstFile.Length > 0 && firstFile.EndsWith(parts[0], StringComparison.Ordinal)) || parts[0].StartsWith('.'))
+                    (prefix, suffix) = ("", parts[0]);
+                else
+                    return null;
+                break;
+            default:
+                return null;
+        }
+        var width = (int)Math.Min(digits, 16);
+        return $"{prefix}[{firstFrame.ToString().PadLeft(width, '0')}-{lastFrame.ToString().PadLeft(width, '0')}]{suffix}";
+    }
 
     private static string NullTerminatedUtf8(ReadOnlySpan<byte> bytes)
     {
