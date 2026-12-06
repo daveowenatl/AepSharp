@@ -93,6 +93,29 @@ public class ValueRangeTests
         Assert.Equal([40.0], channel.Value);
     }
 
+    // The valid ranges EffectCraft's cases read back from After Effects: Gaussian Blur's Blurriness (a float slider)
+    // 0 to 30,000; Fast Box Blur's Iterations (an integer slider) 1 to 50; Invert's Blend With Original (a fixed
+    // slider, a percent) 0 to 100; Levels' Gamma 0 to 5, kept in the effect's data.
+    [SkippableTheory]
+    [InlineData("ADBE Gaussian Blur 2-0001", 0, 30000)]
+    [InlineData("ADBE Box Blur2-0002", 1, 50)]
+    [InlineData("ADBE Invert-0002", 0, 100)]
+    [InlineData("ADBE Easy Levels2-0005", 0, 5)]
+    public void ASliderTakesValuesInItsValidRange(string matchName, double min, double max)
+    {
+        var project = AepProject.Open(CorpusFile("effects.aep"));
+        var slider = Parameter(project, matchName);
+        Assert.Equal((min, max), AepProperty.ValidRange(slider.Definition!.GetBytes()));
+
+        AssertRefused<ArgumentOutOfRangeException>(project, () => slider.SetValue(min - 1));
+        AssertRefused<ArgumentOutOfRangeException>(project, () => slider.SetValue(max + 1));
+        // Levels' Gamma takes no keys at all.
+        if (slider.DataSlot is null)
+            AssertRefused<ArgumentOutOfRangeException>(project, () => slider.AddKeyframe(0, [max + 1]));
+        slider.SetValue(max);
+        Assert.Equal([max], Parameter(Reopen(project), matchName).Value);
+    }
+
     [SkippableFact]
     public void AnIntegerSliderTakesWholeNumbers()
     {

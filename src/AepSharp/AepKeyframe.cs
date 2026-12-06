@@ -144,7 +144,7 @@ public sealed class AepKeyframe
     /// <exception cref="ArgumentOutOfRangeException">A component is outside the range After Effects allows the property: a
     /// mask's feather, opacity or expansion beyond its panel's range, an effect colour's channel outside 0 to 255 (below
     /// 0 in a project of 32 bits per channel), a checkbox other than 0 or 1, a popup choice that is not one of its
-    /// items, or an integer slider's value that is not whole.</exception>
+    /// items, or a slider's value outside its valid range or (an integer slider's) not whole.</exception>
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);

@@ -61,9 +61,11 @@ by `SetValue`, `AddKeyframe` and a key's `SetValue`:
 - a checkbox other than 0 or 1;
 - a popup choice that is not a whole number from 1 to its number of items, or that names one of its separators
   (the `(-` items of Invert's Channel);
-- an integer slider's value that is not whole.
+- an integer slider's value that is not whole;
+- a slider's value outside its valid range: the values its parameter accepts, which its definition holds (Gaussian
+  Blur's Blurriness 0 to 30,000, Fast Box Blur's Iterations 1 to 50), wider than the range its slider covers.
 
-A slider's own range is not checked yet. Every value the corpus and the private set store passes these checks.
+Every value the corpus and the private set store passes these checks.
 
 Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue, Master
 Saturation and Master Lightness, are kept in the effect's data (its Histogram or Channel Range parameter), never in a
