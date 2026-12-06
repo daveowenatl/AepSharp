@@ -199,19 +199,21 @@ public class AepProperty
         RefuseEdit(Edit.Value);
         ValueEncoding.CheckFinite(value, $"'{MatchName}'");
         var creates = ValueList is null && CanCreateEffectRecord();
+        RefuseMaskDefaultWithoutTimeScale(creates);
         var components = creates ? CreatedComponents() : Value?.Count;
         if (components is null || (!creates && ValueList?.FindByType("cdat") is null))
             throw new InvalidOperationException($"'{MatchName}' stores no static value (a group, or a parameter at its default of a kind that cannot be set yet)");
         ValueEncoding.CheckComponents(value, components, $"'{MatchName}'");
 
         if (creates)
-            CreateEffectRecord(value);
+            CreateEffectRecord();
         var cdat = ValueList!.FindByType("cdat")!;
         var bytes = cdat.GetBytes().ToArray();
         ValueEncoding.WriteAll(bytes, value, ValueScale);
         cdat.SetBytes(bytes);
         Value = value.ToArray();
         Dimensions = value.Length;
+        MarkFeatherUnlinked(value);
 
         // A popup's choice is also its pard's default slot, as After Effects writes it; only in this effect's own
         // definitions (a borrowed copy belongs to another instance).
@@ -306,6 +308,7 @@ public class AepProperty
         if (IsPathValue)
             throw new InvalidOperationException($"'{MatchName}' is a path; an expression cannot be added to it yet");
         var creates = MetadataList is null && CanCreateEffectRecord();
+        RefuseMaskDefaultWithoutTimeScale(creates);
         if (!creates && (MetadataList is null || ExpressionSlot(MetadataList) < 0 || Tdb4ForExpression() is null))
             throw new InvalidOperationException($"'{MatchName}' holds no value an expression could drive (a group, or a parameter at its default of a kind that cannot be set yet)");
         // The new record must hold the default, so it must be known: a popup whose effect borrows its definitions
@@ -405,16 +408,36 @@ public class AepProperty
             ? KeyframeDecoder.TimeScale(tdb4)
             : null;
 
+    // A mask's feather, opacity or expansion at its default takes its time scale from the mask's other records; a mask
+    // with none (After Effects always stores a mask's path) leaves it unknown.
+    private void RefuseMaskDefaultWithoutTimeScale(bool creates)
+    {
+        if (IsMaskDefault && !creates)
+            throw new InvalidOperationException($"'{MatchName}' is at its default in a mask that stores no other record to take the time scale from");
+    }
+
+    // After Effects marks a feather whose horizontal and vertical values differ as unlinked (tdsb byte 2 bit 5: set on
+    // all 16 such feathers of a private set of 128 projects, and on none of the 8 whose values are equal), so its
+    // values are not scaled together. An edit that makes them differ marks it; one that makes them equal leaves the
+    // mark, which the user may have chosen.
+    internal void MarkFeatherUnlinked(IReadOnlyList<double> value)
+    {
+        if (MatchName != "ADBE Mask Feather" || value is not [var x, var y] || x == y
+            || MetadataList?.FindByType("tdsb") is not { } tdsb || tdsb.GetBytes() is not { Length: >= 4 } flags || (flags[2] & 0x20) != 0)
+            return;
+        var marked = flags.ToArray();
+        marked[2] |= 0x20;
+        tdsb.SetBytes(marked);
+    }
+
     // Inserts the record before the record of the next parameter (or the built-in group, or the group's end), where
-    // After Effects keeps it, holding the default when it is known. A feather is unlinked when the first value it is
-    // given (or its default) has different horizontal and vertical parts.
-    private void CreateEffectRecord(IReadOnlyList<double>? firstValue = null)
+    // After Effects keeps it, holding the default when it is known.
+    private void CreateEffectRecord()
     {
         var group = EffectValues!;
         var order = EffectParameterOrder!;
-        var firstOrDefault = firstValue ?? Value;
         var (name, record) = IsMaskDefault
-            ? EffectValueRecord.CreateMask(MatchName, SiblingTimeScale()!.Value, unlinked: firstOrDefault is [var x, var y] && x != y)
+            ? EffectValueRecord.CreateMask(MatchName, SiblingTimeScale()!.Value)
             : EffectValueRecord.Create(MatchName, Name, Definition!.GetBytes(), SiblingTimeScale()!.Value, LayerAspect);
 
         var mine = IndexOf(order, MatchName);
@@ -474,13 +497,14 @@ public class AepProperty
         ArgumentNullException.ThrowIfNull(value);
         RefuseEdit(Edit.Keys);
         var creates = ValueList is null && Keyframes.Count == 0 && CanCreateEffectRecord();
+        RefuseMaskDefaultWithoutTimeScale(creates);
         var components = creates ? CreatedComponents() : Dimensions;
         if (!creates && (ValueList is null || components <= 0))
             throw new InvalidOperationException($"'{MatchName}' stores no value that can be keyed");
         ValueEncoding.CheckComponents(value, components, $"'{MatchName}'");
         ValueEncoding.CheckFinite(value, $"'{MatchName}'");
         // The keys' own time base, which falls back to the layer's when tdb4 holds none (AepLayer.AssignTimeBase).
-        var timeScale = creates ? SiblingTimeScale()!.Value
+        var timeScale = creates ? (SiblingTimeScale()!.Value is var sibling and not 0 ? sibling : LayerTimeBase)
             : Keyframes.Count > 0 ? Keyframes[0].TimeBase
             : KeyframeDecoder.TimeScale(ValueList!.FindByType("tdb4")?.GetBytes()) is var own and not 0 ? own : LayerTimeBase;
         if (timeScale == 0)
@@ -505,7 +529,7 @@ public class AepProperty
             if (MatchName == "ADBE Time Remapping")
                 throw new InvalidOperationException("Enabling time remapping is not supported");
             if (creates)
-                CreateEffectRecord(value);
+                CreateEffectRecord();
             var cdat = ValueList!.FindByType("cdat");
             // A key list beside the static value would be the one written to, not a new one.
             if (cdat is null || KeyframeCount > 0 || ValueList.SublistFind("list") is not null
@@ -536,6 +560,7 @@ public class AepProperty
         WriteKeys(keys, layout, key, record);
         // The previous key's segment ends at the new key now.
         ClearSegmentLengths(at - 1, at);
+        MarkFeatherUnlinked(value);
         return key;
     }
 

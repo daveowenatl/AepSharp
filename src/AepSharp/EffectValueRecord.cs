@@ -61,45 +61,49 @@ internal static class EffectValueRecord
     {
         var spec = SpecOf(pard.Length >= 16 ? pard[15] : (byte)0)
             ?? throw new InvalidOperationException($"'{matchName}': no value record for this kind of parameter");
-        return Build(matchName, displayName, spec, timeScale, aspect, spec.Limits ? SliderRange(pard) : null, unlinked: false);
+        return Build(matchName, displayName, spec, timeScale, aspect, spec.Limits ? SliderRange(pard) : null);
     }
 
-    // A mask's feather, opacity and expansion, which After Effects stores only once they differ from their default
-    // (Mask Feather 0, 0; Mask Opacity 100 %; Mask Expansion 0): a record like a slider's, with the panel's range,
-    // as EffectCraft's exporter (crates/aep/src/export/masks.rs) writes them. Bytes 59 and 60 are After Effects' own:
+    // A mask's feather, opacity and expansion, in the order After Effects keeps them after the mask's path. After
+    // Effects stores one only once it differs from its default: a record like a slider's, with the panel's range, as
+    // EffectCraft's exporter (crates/aep/src/export/masks.rs) writes them. Bytes 59 and 60 are After Effects' own:
     // constant over every one of these records of the corpus and of a private set of 128 projects.
-    private static (Spec Spec, double Low, double High)? MaskSpecOf(string matchName) => matchName switch
-    {
-        "ADBE Mask Feather" => (new Spec(2, 0, NumberClass, Limits: true, 4, 6), 0, 32000),
-        "ADBE Mask Opacity" => (new Spec(1, 0, NumberClass, Limits: true, 4, 6), 0, 100),
-        "ADBE Mask Offset" => (new Spec(1, 0, NumberClass, Limits: true, 8, 9), -32000, 32000),
-        _ => null,
-    };
+    private static readonly (string MatchName, double[] Default, Spec Spec, double Low, double High)[] MaskProperties =
+    [
+        ("ADBE Mask Feather", [0, 0], new Spec(2, 0, NumberClass, Limits: true, 4, 6), 0, 32000),
+        ("ADBE Mask Opacity", [1], new Spec(1, 0, NumberClass, Limits: true, 4, 6), 0, 100),   // a fraction; the range is the panel's percent
+        ("ADBE Mask Offset", [0], new Spec(1, 0, NumberClass, Limits: true, 8, 9), -32000, 32000),
+    ];
 
-    /// <summary>The mask properties a record can be built for, in the order After Effects keeps them in a mask.</summary>
-    internal static readonly IReadOnlyList<string> MaskOrder = ["ADBE Mask Shape", "ADBE Mask Feather", "ADBE Mask Opacity", "ADBE Mask Offset"];
+    /// <summary>A mask's properties in the order After Effects keeps them: its path, then those a record is built for.</summary>
+    internal static readonly string[] MaskOrder = ["ADBE Mask Shape", .. MaskProperties.Select(m => m.MatchName)];
+
+    /// <summary>The mask properties a record is built for, in order, each with a new copy of its default.</summary>
+    internal static IEnumerable<(string MatchName, double[] Default)> MaskDefaults() =>
+        MaskProperties.Select(m => (m.MatchName, m.Default.ToArray()));
 
     /// <summary>The number of components a mask property of this match name stores, or 0 when no record is built for it.</summary>
-    internal static int MaskComponents(string matchName) => MaskSpecOf(matchName)?.Spec.Dims ?? 0;
+    internal static int MaskComponents(string matchName) => MaskSpec(matchName)?.Spec.Dims ?? 0;
+
+    private static (Spec Spec, double Low, double High)? MaskSpec(string matchName) =>
+        MaskProperties.FirstOrDefault(m => m.MatchName == matchName) is { MatchName: not null } m ? (m.Spec, m.Low, m.High) : null;
 
     /// <summary>
-    /// The record of a mask's <paramref name="matchName"/> (feather, opacity or expansion), holding a zero value.
+    /// The record of a mask's <paramref name="matchName"/> (feather, opacity or expansion), holding a zero value. A
+    /// feather starts linked; <see cref="AepProperty"/> marks it unlinked when it is given two different values.
     /// </summary>
-    /// <param name="unlinked">For a feather: whether its horizontal and vertical values are unlinked, which After
-    /// Effects marks on a feather whose two values differ (<c>tdsb</c> byte 2 bit 5: set on all 16 such feathers of a
-    /// private set of 128 projects, and on none of the 8 whose values are equal).</param>
-    internal static (RifxBlock name, RifxBlock record) CreateMask(string matchName, uint timeScale, bool unlinked)
+    internal static (RifxBlock name, RifxBlock record) CreateMask(string matchName, uint timeScale)
     {
-        var (spec, low, high) = MaskSpecOf(matchName)
+        var (spec, low, high) = MaskSpec(matchName)
             ?? throw new InvalidOperationException($"'{matchName}': no value record for this mask property");
-        return Build(matchName, "", spec, timeScale, 1, (low, high), unlinked);
+        return Build(matchName, "", spec, timeScale, 1, (low, high));
     }
 
-    private static (RifxBlock name, RifxBlock record) Build(string matchName, string displayName, Spec spec, uint timeScale, double aspect, (double Low, double High)? limits, bool unlinked)
+    private static (RifxBlock name, RifxBlock record) Build(string matchName, string displayName, Spec spec, uint timeScale, double aspect, (double Low, double High)? limits)
     {
         var blocks = new List<RifxBlock>
         {
-            Data("tdsb", [0, 0, (byte)(unlinked ? 0x20 : 0), 1]),
+            Data("tdsb", [0, 0, 0, 1]),
             Data("tdsn", Utf8Chunk(displayName.Length == 0 ? AepProperty.DefaultNameMarker : displayName)),
             Data("tdb4", Tdb4(spec, timeScale, aspect)),
             Data("cdat", new byte[(spec.Spatial == 0 ? 40 : 24) * spec.Dims]),

@@ -87,11 +87,11 @@ size of the project: a large file still makes a large model.
   (`SetValue`, keys, expressions). One After Effects has not stored, because it is at its default, is listed at its
   default, and its first edit adds the record After Effects writes: every stored feather, opacity and expansion of
   the corpus and of a private set of 128 projects is rebuilt byte for byte, and EffectCraft reads the new values.
+  A feather given two different values is marked unlinked, as After Effects marks every such feather.
 
 ### Changed
 
 - `AepMask.Feather`, `Opacity` and `Expansion` read the mask's properties, so they show an edit at once.
-
 - `AepProperty.IsIgnored` is true for the Opacity and Scale of a camera or light, and the Position of an ambient
   light, which After Effects stores but does not use, so the edit methods refuse them instead of saving an edit
   that changes nothing.

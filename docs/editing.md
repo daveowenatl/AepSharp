@@ -58,8 +58,9 @@ Feather`, two values in pixels), Mask Opacity (`ADBE Mask Opacity`, a fraction: 
 Effects stores a feather, opacity or expansion only once it differs from its default (0, 100% and 0), so a mask
 often holds only its path; the list then has the property at its default, and setting it, adding a key or an
 expression adds the record After Effects writes, with the default as its static value. Every such record of the
-corpus and of a private set of 128 projects is rebuilt byte for byte by the tests, a feather marked unlinked when its
-two values differ, as After Effects marks it; EffectCraft reads each mask of the corpus given new values with those
+corpus and of a private set of 128 projects is rebuilt byte for byte by the tests. A feather given two different
+values, by a value or a key, is marked unlinked, as After Effects marks every such feather (one made equal keeps the
+mark, which may be the user's choice); EffectCraft reads each mask of the corpus given new values with those
 values. A mask that stores no record at all, not even its path, gives no time scale and is refused.
 
 `AepProperty.SetLayerReference` sets the layer a layer parameter names: a Layer Control, or an effect's layer such

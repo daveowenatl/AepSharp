@@ -69,16 +69,10 @@ public sealed class AepMask
 
     private AepProperty? Find(string matchName) => Properties.FirstOrDefault(p => p.MatchName == matchName);
 
-    // The defaults of the feather, opacity and expansion a mask does not store: After Effects writes their records
-    // only once they differ from the default, and SetValue, AddKeyframe and SetExpression add one.
-    private static readonly (string MatchName, string Name, double[] Default)[] Defaults =
-    [
-        ("ADBE Mask Feather", "Mask Feather", [0, 0]),
-        ("ADBE Mask Opacity", "Mask Opacity", [1]),
-        ("ADBE Mask Offset", "Mask Expansion", [0]),
-    ];
-
-    // The stored properties, and in After Effects' order a property at its default for each one the mask lacks.
+    // The stored properties, and in After Effects' order a property at its default for each feather, opacity and
+    // expansion the mask lacks: After Effects writes their records only once they differ from the default, and
+    // SetValue, AddKeyframe and SetExpression add one. Each is named, like a stored one, by its match name, and every
+    // property's Index is its place in the mask, so neither changes once its record is written.
     private static List<AepProperty> WithDefaults(RifxList atom, IReadOnlyList<AepProperty> stored)
     {
         var properties = stored.ToList();
@@ -87,7 +81,7 @@ public sealed class AepMask
             property.EffectValues = atom;
             property.EffectParameterOrder = EffectValueRecord.MaskOrder;
         }
-        foreach (var (matchName, name, value) in Defaults)
+        foreach (var (matchName, value) in EffectValueRecord.MaskDefaults())
         {
             if (properties.Any(p => p.MatchName == matchName))
                 continue;
@@ -95,7 +89,7 @@ public sealed class AepMask
             properties.Insert(at < 0 ? properties.Count : at, new AepProperty
             {
                 MatchName = matchName,
-                Name = name,
+                Name = matchName,
                 Value = value,
                 Dimensions = value.Length,
                 IsMaskDefault = true,
@@ -103,9 +97,11 @@ public sealed class AepMask
                 EffectParameterOrder = EffectValueRecord.MaskOrder,
             });
         }
+        for (var i = 0; i < properties.Count; i++)
+            properties[i].Index = (uint)(i + 1);
         return properties;
 
-        static int IndexOf(string matchName) => EffectValueRecord.MaskOrder.ToList().IndexOf(matchName) is var i and >= 0 ? i : int.MaxValue;
+        static int IndexOf(string matchName) => Array.IndexOf(EffectValueRecord.MaskOrder, matchName) is var i and >= 0 ? i : int.MaxValue;
     }
 
     // The parade's tdgp holds, per mask: tdmn "ADBE Mask Atom", an mkif block, then the atom's
