@@ -102,7 +102,8 @@ size of the project: a large file still makes a large model.
   - an effect colour's channel outside 0 to 255 (below 0 in a project of 32 bits per channel);
   - a checkbox other than 0 or 1;
   - a popup choice that is not one of its items, or that is a separator;
-  - an integer slider's value that is not whole.
+  - an integer slider's value that is not whole;
+  - a slider's value outside its valid range (the values its parameter accepts, read from its definition).
 
   Every value stored in the corpus and in a private set of 128 projects passes these checks.
 - Levels' input and output values and gamma (of the RGB channel), and Hue/Saturation's master hue, saturation and
