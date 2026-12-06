@@ -95,6 +95,27 @@ size of the project: a large file still makes a large model.
 - `AepProperty.IsIgnored` is true for the Opacity and Scale of a camera or light, and the Position of an ambient
   light, which After Effects stores but does not use, so the edit methods refuse them instead of saving an edit
   that changes nothing.
+- Values After Effects would not accept are refused with `ArgumentOutOfRangeException` by `SetValue`,
+  `AddKeyframe` and a key's `SetValue`, before anything is written:
+  - a mask's feather, opacity or expansion outside its panel's range;
+  - an effect colour's channel outside 0 to 255;
+  - a checkbox other than 0 or 1;
+  - a popup choice that is not one of its items, or that is a separator;
+  - an integer slider's value that is not whole.
+
+  Every value stored in the corpus and in a private set of 128 projects passes these checks.
+- Levels' input and output values and gamma, and Hue/Saturation's master hue, saturation and lightness, refuse
+  every edit. After Effects keeps them in the effect's data, so a value record written for one would change
+  nothing.
+
+### Fixed
+
+- `SetValue` and `SetExpression` clear the mark of a record still at its default (`tdsb`), as `AddKeyframe` already
+  did. After Effects saves every record it changed that way: all 8,914 expressions of a private set of 128 projects,
+  and every static effect value that differs from its default. Before, an edited record kept the mark. A value
+  passed back as read changes nothing, and removing an expression that was a record's only change restores the mark.
+- `AepLayer.Rename` writes the copy of the name the layer's header keeps (its first 31 bytes). Before, the header
+  kept the old name.
 
 ## [0.21.0-preview.1] - 2026-12-05
 

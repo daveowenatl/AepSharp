@@ -188,11 +188,16 @@ public class AepProperty
     /// the panel's own stored value (<see cref="AepEssentialProperty"/>), which this does not change.
     /// </summary>
     /// <exception cref="InvalidOperationException">The property has no stored static value to replace (a group, an
-    /// animated property, a layer or mask reference, an effect's group start or end marker), or After Effects ignores
-    /// it (<see cref="IsIgnored"/>). The property is judged before the value: a property it refuses is refused
-    /// whatever the value.</exception>
+    /// animated property, a layer or mask reference, an effect's group start or end marker, a parameter whose value
+    /// After Effects keeps in its effect's data: Levels' input and output values and gamma, Hue/Saturation's master
+    /// values), or After Effects ignores it (<see cref="IsIgnored"/>). The property is judged before the value: a
+    /// property it refuses is refused whatever the value.</exception>
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component is
     /// not a finite number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A component is outside the range After Effects allows the property: a
+    /// mask's feather, opacity or expansion beyond its panel's range, an effect colour's channel outside 0 to 255, a
+    /// checkbox other than 0 or 1, a popup choice that is not one of its items, or an integer slider's value that is
+    /// not whole.</exception>
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -204,12 +209,19 @@ public class AepProperty
         if (components is null || (!creates && ValueList?.FindByType("cdat") is null))
             throw new InvalidOperationException($"'{MatchName}' stores no static value (a group, or a parameter at its default of a kind that cannot be set yet)");
         ValueEncoding.CheckComponents(value, components, $"'{MatchName}'");
+        CheckRange(value);
 
         if (creates)
             CreateEffectRecord();
         var cdat = ValueList!.FindByType("cdat")!;
         var bytes = cdat.GetBytes().ToArray();
-        ValueEncoding.WriteAll(bytes, value, ValueScale);
+        // A changed value is no longer the default's (a value set back to its default stays written, as After
+        // Effects saves 2,714 effect values equal to their default of a private set of 128 projects).
+        if (ValueEncoding.WriteAll(bytes, value, ValueScale))
+        {
+            KeyframeList.MarkWritten(ValueList);
+            defaultMarkClearedByExpression = false;
+        }
         cdat.SetBytes(bytes);
         Value = value.ToArray();
         Dimensions = value.Length;
@@ -266,8 +278,9 @@ public class AepProperty
     /// <exception cref="InvalidOperationException">The property holds no value an expression could drive (a group, an
     /// effect's group start or end marker, or a parameter at its default of a kind that cannot be set yet), it is a
     /// popup at a default the project does not store (its effect borrows its definitions from another instance of the
-    /// effect: set its value first), After Effects ignores it (<see cref="IsIgnored"/>), or it is a path without an
-    /// expression (adding one to a path is not supported yet).</exception>
+    /// effect: set its value first), After Effects keeps its value in its effect's data (Levels' input and output values
+    /// and gamma, Hue/Saturation's master values), After Effects ignores it (<see cref="IsIgnored"/>), or it is a path
+    /// without an expression (adding one to a path is not supported yet).</exception>
     /// <exception cref="ArgumentException">The expression is empty or only white space (pass null to remove it), or
     /// holds a NUL character or half of a surrogate pair.</exception>
     public void SetExpression(string? expression)
@@ -297,6 +310,7 @@ public class AepProperty
             if (Expression is null)
             {
                 WriteExpressionFlags(present: true, disabled: false);
+                defaultMarkClearedByExpression |= KeyframeList.MarkWritten(MetadataList);
                 ExpressionEnabled = true;
             }
             Expression = expression;
@@ -322,6 +336,8 @@ public class AepProperty
         var list = MetadataList!;
         list.Blocks.Insert(ExpressionSlot(list), new RifxBlock { Type = "Utf8", Data = bytes, Size = (uint)bytes.Length });
         WriteExpressionFlags(present: true, disabled: false);
+        // Every record with an expression is marked written: all 8,914 of a private set of 128 projects.
+        defaultMarkClearedByExpression |= KeyframeList.MarkWritten(list);
         Expression = expression;
         ExpressionEnabled = true;
     }
@@ -342,6 +358,10 @@ public class AepProperty
         ExpressionEnabled = enabled;
     }
 
+    // True while the record's mark of a value at its default (tdsb) was cleared only by an added expression, not by a
+    // new value or keys.
+    private bool defaultMarkClearedByExpression;
+
     private void RemoveExpression()
     {
         if (MetadataList?.FindByType("Utf8") is not { } stored)
@@ -350,6 +370,10 @@ public class AepProperty
             throw new InvalidOperationException($"The expression of '{MatchName}' is stored in a form this library cannot remove");
         MetadataList.Blocks.Remove(stored);
         WriteExpressionFlags(present: false, disabled: false);
+        // A record at its default that only an expression marked written is at its default again, as it was read.
+        if (defaultMarkClearedByExpression)
+            KeyframeList.MarkDefault(MetadataList);
+        defaultMarkClearedByExpression = false;
         Expression = null;
         ExpressionEnabled = false;
     }
@@ -488,10 +512,13 @@ public class AepProperty
     /// effect's group start or end marker, a path, a text document, a layer or mask reference, a property After Effects ignores (<see cref="IsIgnored"/>: a
     /// separated Position, or X/Y/Z Position while Position is not separated), a static Time Remapping (enabling the remap is not supported), keys of a record this library
     /// does not know or holding more than its decoded keys, a property already holding 65,535 keys (the most a key
-    /// list holds), or a parameter at its default of a kind that cannot be set yet.</exception>
+    /// list holds), a parameter at its default of a kind that cannot be set yet, or a parameter whose value After
+    /// Effects keeps in its effect's data (Levels' input and output values and gamma, Hue/Saturation's master
+    /// values).</exception>
     /// <exception cref="ArgumentException">The number of components is not the property's, a component is not a
     /// finite number, or a key already sits at that time.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The time is not finite or does not fit the stored range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The time is not finite or does not fit the stored range, or a
+    /// component is outside the range After Effects allows the property, as <see cref="SetValue"/> judges it.</exception>
     public AepKeyframe AddKeyframe(double time, params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -503,6 +530,7 @@ public class AepProperty
             throw new InvalidOperationException($"'{MatchName}' stores no value that can be keyed");
         ValueEncoding.CheckComponents(value, components, $"'{MatchName}'");
         ValueEncoding.CheckFinite(value, $"'{MatchName}'");
+        CheckRange(value);
         // The keys' own time base, which falls back to the layer's when tdb4 holds none (AepLayer.AssignTimeBase).
         var timeScale = creates ? (SiblingTimeScale()!.Value is var sibling and not 0 ? sibling : LayerTimeBase)
             : Keyframes.Count > 0 ? Keyframes[0].TimeBase
@@ -541,6 +569,7 @@ public class AepProperty
             staticValue = cdat.GetBytes();
             ValueList.Blocks[ValueList.Blocks.IndexOf(cdat)] = KeyframeList.NewList(KeyframeList.RecordSize(layout, Dimensions));
             KeyframeList.MarkAnimated(ValueList, animated: true, layout);
+            defaultMarkClearedByExpression = false;
             Value = null;
         }
 
@@ -638,6 +667,7 @@ public class AepProperty
                 throw new InvalidOperationException($"'{MatchName}' is animated; its layer cannot be set");
             return;
         }
+        RefuseIfKeptInEffectData();
         if (edit == Edit.Expression)
         {
             RefuseIfGroupMarker();
@@ -678,6 +708,59 @@ public class AepProperty
     }
 
     private const ushort GroupEndType = 0x0E;
+
+    // Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue,
+    // Saturation and Lightness: After Effects keeps their values in the effect's data (its Histogram or Channel Range
+    // parameter), never in a value record of their own (EffectCraft's aep-format.md, section 3.7; none of the 12 Levels
+    // of a private set of 128 projects has one). A record written for one would change nothing.
+    private static readonly HashSet<string> KeptInEffectData =
+    [
+        "ADBE Easy Levels2-0003", "ADBE Easy Levels2-0004", "ADBE Easy Levels2-0005", "ADBE Easy Levels2-0006",
+        "ADBE Easy Levels2-0007",
+        "ADBE HUE SATURATION-0004", "ADBE HUE SATURATION-0005", "ADBE HUE SATURATION-0006",
+    ];
+
+    private void RefuseIfKeptInEffectData()
+    {
+        if (Definition is not null && KeptInEffectData.Contains(MatchName))
+            throw new InvalidOperationException($"'{MatchName}' is kept in its effect's data, not in a value record of its own: an edit to it would change nothing");
+    }
+
+    /// <summary>
+    /// Refuses a value outside the range After Effects allows the property: a mask's feather (0 to 32,000 pixels per
+    /// component), opacity (0 to 1) or expansion (-32,000 to 32,000 pixels), as its panel allows them; an effect
+    /// colour's channels (0 to 255); a checkbox other than 0 or 1; a popup choice that is not a whole number from 1 to
+    /// its number of items, or that names one of its separators; an integer slider's value that is not a whole number.
+    /// </summary>
+    internal void CheckRange(double[] value)
+    {
+        if (ReferenceEquals(EffectParameterOrder, EffectValueRecord.MaskOrder)
+            && EffectValueRecord.MaskValueRange(MatchName) is var (low, high)
+            && value.Any(v => v < low || v > high))
+            throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' takes values from {low} to {high}");
+        if (Definition?.GetBytes() is not { Length: >= 16 } pard)
+            return;
+        switch (PropertyType)
+        {
+            case PropertyType.Color when value.Any(v => v is < 0 or > 255):
+                throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' takes colour channels from 0 to 255");
+            case PropertyType.Boolean when value.Any(v => v is not (0 or 1)):
+                throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' is a checkbox: it takes 0 or 1");
+            case PropertyType.Select:
+                // The item count is the u16 at pard byte 60 (EffectCraft's aep-format.md, section 3.7), the popup's
+                // own definition even where its names (pdnm) are missing.
+                var count = pard.Length >= 62 ? BinaryPrimitives.ReadUInt16BigEndian(pard.AsSpan(60)) : SelectOptions.Count;
+                if (value.Any(v => v != Math.Floor(v) || v < 1 || v > count))
+                    throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' is a popup of {count} items: it takes a whole number from 1 to {count}");
+                if (value.Any(v => v <= SelectOptions.Count && SelectOptions[(int)v - 1] == "(-"))
+                    throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}': item {value[0]} is a separator, not a choice");
+                break;
+            case PropertyType.OneD when pard[15] == IntegerSliderType && value.Any(v => v != Math.Floor(v)):
+                throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' is an integer slider: it takes whole numbers");
+        }
+    }
+
+    private const byte IntegerSliderType = 0x01;
 
     // The template of the property's keys, when all are writable records of one key list of the header's size.
     private KeyRecordLayout WritableLayout()

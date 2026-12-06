@@ -34,6 +34,46 @@ public class EditTests
         Assert.Equal("Headline", reread.Items[comp.Id].CompositionLayers[0].Name);
     }
 
+    // The header's copy of the layer's name (ldta bytes 64-95): its first 31 bytes and NUL padding, cut before a
+    // character it cannot hold whole.
+    [Theory]
+    [InlineData("Headline", "Headline")]
+    [InlineData("A name longer than thirty-one bytes", "A name longer than thirty-one b")]
+    [InlineData("Thirty bytes, then an accent: é", "Thirty bytes, then an accent: ")]
+    public void ARenameWritesTheHeadersCopyOfTheName(string name, string copy)
+    {
+        var project = AepProject.Open(Fixture("Layer-01.aep"));
+        var comp = project.Items.Values.First(i => i.ItemType == ItemType.Composition);
+        comp.CompositionLayers[0].Rename(name);
+
+        var header = Reopen(project).Items[comp.Id].CompositionLayers[0].HeaderBlock!.GetBytes();
+        var expected = new byte[32];
+        System.Text.Encoding.UTF8.GetBytes(copy).CopyTo(expected, 0);
+        Assert.Equal(expected, header.AsSpan(64, 32).ToArray());
+    }
+
+    // Every named layer of the corpus and of the private set renamed to its own name: the file is unchanged, the
+    // header's copy included.
+    [SkippableFact]
+    public void RenamingEveryNamedLayerToItsOwnNameKeepsTheFile()
+    {
+        var files = CorpusAndPrivateFiles();
+
+        var renamed = 0;
+        foreach (var file in files)
+        {
+            var original = File.ReadAllBytes(file);
+            var project = AepProject.FromStream(new MemoryStream(original));
+            foreach (var layer in Layers(project).Where(l => l.NameBlock?.GetBytes().Length > 0))
+            {
+                layer.Rename(layer.Name);
+                renamed++;
+            }
+            Assert.Equal(original, Saved(project));
+        }
+        Assert.True(renamed > 100);
+    }
+
     [Fact]
     public void RenamingBackRestoresTheOriginalBytes()
     {

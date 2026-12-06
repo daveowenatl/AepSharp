@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using AepSharp.EngineModel;
 using AepSharp.Rifx;
 
@@ -14,7 +15,8 @@ public class AepLayer
 
     /// <summary>
     /// Renames the layer in the project, to be written by <see cref="AepProject.Save(Stream)"/>. A layer showing its
-    /// source's name gets a name of its own, and expressions that refer to it by name are not updated.
+    /// source's name gets a name of its own, and the copy of the name its header keeps is updated with it. Expressions
+    /// that refer to the layer by name are not updated.
     /// </summary>
     /// <exception cref="ArgumentException">The name is empty, or holds a NUL character or half of a surrogate
     /// pair.</exception>
@@ -22,7 +24,31 @@ public class AepLayer
     public void Rename(string name)
     {
         AepItem.WriteName(NameBlock, name);
+        WriteNameCopy(name);
         Name = name;
+    }
+
+    // The header keeps a copy of the layer's own name at bytes 64-95 (EffectCraft's aep-format.md, section 3.1): its
+    // first 31 bytes and NUL padding, empty while the layer shows its source's name. Every layer of the corpus and of a
+    // private set of 128 projects holds exactly that, names longer than 31 bytes included. None has a name outside
+    // ASCII, so where After Effects cuts a longer one is not known: the copy stops before a character it cannot hold
+    // whole.
+    private const int NameCopyOffset = 64;
+    private const int NameCopyLength = 32;
+
+    private void WriteNameCopy(string name)
+    {
+        if (HeaderBlock?.GetBytes() is not { Length: >= NameCopyOffset + NameCopyLength } header)
+            return;
+        var bytes = Encoding.UTF8.GetBytes(name);
+        var length = Math.Min(bytes.Length, NameCopyLength - 1);
+        // Back off from a byte that continues a character the copy would cut.
+        while (length < bytes.Length && length > 0 && (bytes[length] & 0xC0) == 0x80)
+            length--;
+        // In place, as the video switch is written: the header keeps its length and its pad byte.
+        var copy = header.AsSpan(NameCopyOffset, NameCopyLength);
+        copy.Clear();
+        bytes.AsSpan(0, length).CopyTo(copy);
     }
 
     /// <summary>The layer's <c>ldta</c> header, which holds its switches.</summary>

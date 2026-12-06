@@ -29,6 +29,22 @@ internal static class TestSupport
         return folder!;
     }
 
+    /// <summary>
+    /// Every project of the corpus (<c>AEPSHARP_CORPUS</c>) and of a private set (<c>AEPSHARP_PRIVATE_AEP</c>) that is
+    /// available: skips when neither is set.
+    /// </summary>
+    public static string[] CorpusAndPrivateFiles()
+    {
+        var files = new List<string>();
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AEPSHARP_CORPUS")))
+            files.AddRange(Directory.GetFiles(CorpusFolder(), "*.aep"));
+        var folder = Environment.GetEnvironmentVariable("AEPSHARP_PRIVATE_AEP");
+        if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+            files.AddRange(Directory.GetFiles(folder, "*.aep"));
+        Skip.If(files.Count == 0, "neither AEPSHARP_CORPUS nor AEPSHARP_PRIVATE_AEP is set");
+        return files.ToArray();
+    }
+
     /// <summary>The project as <see cref="AepProject.Save(Stream)"/> writes it.</summary>
     public static byte[] Saved(AepProject project)
     {
