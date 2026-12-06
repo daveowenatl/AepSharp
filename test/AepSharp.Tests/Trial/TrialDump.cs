@@ -52,34 +52,60 @@ internal sealed record TrialDump(string Host, string Version, IReadOnlyList<stri
         ["losses"] = Losses,
         ["items"] = Items.Select(i => new Dictionary<string, object?>
         {
-            ["id"] = i.Id, ["name"] = i.Name, ["type"] = i.Type, ["solidColor"] = i.SolidColor, ["sourcePath"] = i.SourcePath,
+            ["id"] = i.Id,
+            ["name"] = i.Name,
+            ["type"] = i.Type,
+            ["solidColor"] = i.SolidColor,
+            ["sourcePath"] = i.SourcePath,
         }),
         ["comps"] = Comps.Select(c => new Dictionary<string, object?>
         {
-            ["name"] = c.Name, ["width"] = c.Width, ["height"] = c.Height, ["markers"] = c.Markers.Select(MarkerJson),
+            ["name"] = c.Name,
+            ["width"] = c.Width,
+            ["height"] = c.Height,
+            ["markers"] = c.Markers.Select(MarkerJson),
             ["layers"] = c.Layers.Select(l => new Dictionary<string, object?>
             {
-                ["index"] = l.Index, ["name"] = l.Name, ["enabled"] = l.Enabled, ["startTime"] = l.StartTime, ["stretch"] = l.Stretch,
+                ["index"] = l.Index,
+                ["name"] = l.Name,
+                ["enabled"] = l.Enabled,
+                ["startTime"] = l.StartTime,
+                ["stretch"] = l.Stretch,
                 ["markers"] = l.Markers.Select(MarkerJson),
                 ["text"] = l.Text is null ? null : new Dictionary<string, object?>
                 {
-                    ["string"] = l.Text.String, ["runsSource"] = l.Text.RunsSource,
+                    ["string"] = l.Text.String,
+                    ["runsSource"] = l.Text.RunsSource,
                     ["runs"] = l.Text.Runs.Select(r => new Dictionary<string, object?>
                     {
-                        ["start"] = r.Start, ["length"] = r.Length, ["font"] = r.Font, ["size"] = r.Size, ["fill"] = r.Fill,
+                        ["start"] = r.Start,
+                        ["length"] = r.Length,
+                        ["font"] = r.Font,
+                        ["size"] = r.Size,
+                        ["fill"] = r.Fill,
                     }),
                 },
                 ["props"] = l.Props.Select(p => WithError(new Dictionary<string, object?>
                 {
-                    ["path"] = p.Path, ["matchName"] = p.MatchName, ["value"] = (object?)p.Text ?? p.Value, ["numKeys"] = p.NumKeys,
+                    ["path"] = p.Path,
+                    ["matchName"] = p.MatchName,
+                    ["value"] = (object?)p.Text ?? p.Value,
+                    ["numKeys"] = p.NumKeys,
                     ["keys"] = p.Keys.Select(k => new Dictionary<string, object?> { ["time"] = k.Time, ["value"] = k.Value }),
-                    ["expression"] = p.Expression, ["expressionEnabled"] = p.ExpressionEnabled, ["enabled"] = p.Enabled,
+                    ["expression"] = p.Expression,
+                    ["expressionEnabled"] = p.ExpressionEnabled,
+                    ["enabled"] = p.Enabled,
                 }, p.Error)),
             }),
         }),
         ["samples"] = Samples.Select(x => WithError(new Dictionary<string, object?>
         {
-            ["comp"] = x.Comp, ["layer"] = x.Layer, ["path"] = x.Path, ["time"] = x.Time, ["mode"] = x.Mode, ["value"] = x.Value,
+            ["comp"] = x.Comp,
+            ["layer"] = x.Layer,
+            ["path"] = x.Path,
+            ["time"] = x.Time,
+            ["mode"] = x.Mode,
+            ["value"] = x.Value,
         }, x.Error)),
     }, indented ? Indented : Compact);
 
@@ -174,7 +200,10 @@ internal static class TrialDumpRunner
             ["output"] = output,
             ["samples"] = samples.Select(s => new Dictionary<string, object?>
             {
-                ["comp"] = s.Comp, ["layer"] = s.Layer, ["path"] = s.Path, ["time"] = s.Time,
+                ["comp"] = s.Comp,
+                ["layer"] = s.Layer,
+                ["path"] = s.Path,
+                ["time"] = s.Time,
                 ["mode"] = s.Mode == ExpressionMode.Pre ? "pre" : "post",
             }).ToList(),
         };

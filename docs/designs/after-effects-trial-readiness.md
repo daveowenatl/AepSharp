@@ -111,6 +111,9 @@ Everything after this depends on it, so it comes first.
 **Gate:** the read-back check runs on both machines, and it passes over every edit already on `main`, replacing the
 hand-run checks behind #45–#54.
 
+**Status (2026-12-06):** met on the Mac. With the corpus and the pinned CLI, 984 tests pass and 7 skip; without
+them, 671 pass and 320 skip. Windows, with the pinned CLI, the corpus and the private set: not yet run.
+
 #### Phase 0 results (2026-12-06, EffectCraft CLI 0.26.0, macOS)
 
 **Phase 3 changes EffectCraft can make and export** (`Phase3CapabilityTests`): the change is made through the object
