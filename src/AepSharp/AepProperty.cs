@@ -276,9 +276,17 @@ public class AepProperty
 
         if (MetadataList?.FindByType("Utf8") is { } stored)
         {
+            // A stored text of only white space reads as no expression: replacing it adds one, so it meets the rules
+            // for adding, and its header must take the flags that say so.
+            if (Expression is null)
+            {
+                if (IsPathValue)
+                    throw new InvalidOperationException($"'{MatchName}' is a path; an expression cannot be added to it yet");
+                if (Tdb4ForExpression() is null)
+                    throw new InvalidOperationException($"The expression of '{MatchName}' is stored in a form this library cannot write");
+            }
             stored.SetBytes(bytes);
-            // A stored text of only white space reads as no expression; replaced, it is one, and its header says so.
-            if (Expression is null && Tdb4ForExpression() is not null)
+            if (Expression is null)
             {
                 WriteExpressionFlags(present: true, disabled: false);
                 ExpressionEnabled = true;

@@ -22,13 +22,15 @@ public class ExpressionEditTests
     {
         var project = AepProject.Open(file);
         var before = Saved(project);
-        var withExpression = Properties(project).Where(p => p.Expression is not null)
+        // Only what can be removed and added back: an ignored property's expression is refused, and one cannot be
+        // added to a path yet (neither occurs in the corpus or the private set).
+        var withExpression = Properties(project).Where(p => p.Expression is not null && !p.IsIgnored && !p.IsPathValue)
             .Select(p => (Property: p, Text: p.Expression!, p.ExpressionEnabled)).ToList();
 
         foreach (var (property, _, _) in withExpression)
             property.SetExpression(null);
         var removed = Reopen(project);
-        Assert.DoesNotContain(Properties(removed), p => p.Expression is not null);
+        Assert.DoesNotContain(Properties(removed), p => p.Expression is not null && !p.IsIgnored && !p.IsPathValue);
 
         foreach (var (property, text, enabled) in withExpression)
         {
@@ -176,6 +178,43 @@ public class ExpressionEditTests
             kept += defaults.Count;
         }
         Assert.True(kept > 400 && unknown > 50, $"kept {kept}, unknown {unknown}");
+    }
+
+    // A stored expression of only white space reads as none, so replacing it adds one: the header takes the flags, a
+    // path is refused, and so is a header too short for them (no file has any of these; they are made here).
+    [SkippableFact]
+    public void ABlankStoredExpressionIsReplacedAsAnAddition()
+    {
+        var project = AepProject.Open(CorpusFile("keyframes.aep"));
+        var target = Properties(project).First(p => p.Expression is not null && !p.IsIgnored);
+        var id = (target.MatchName, Index: Properties(project).ToList().IndexOf(target));
+        target.MetadataList!.FindByType("Utf8")!.SetBytes(" "u8.ToArray());
+        var blank = Reopen(project);
+        AepProperty Target(AepProject p) => Properties(p).ElementAt(id.Index);
+        Assert.Null(Target(blank).Expression);
+
+        Target(blank).SetExpression("time");
+        Assert.Equal(("time", true), (Target(blank).Expression, Target(blank).ExpressionEnabled));
+        var reread = Reopen(blank);
+        Assert.Equal(("time", true), (Target(reread).Expression, Target(reread).ExpressionEnabled));
+
+        // The same blank text over a 120-byte header, which has no byte for the flag.
+        var shortHeader = Reopen(project);
+        var tdb4 = Target(shortHeader).MetadataList!.FindByType("tdb4")!;
+        tdb4.SetBytes(tdb4.GetBytes()[..120]);
+        var before = Saved(shortHeader);
+        Assert.Throws<InvalidOperationException>(() => Target(shortHeader).SetExpression("time"));
+        Assert.Equal(before, Saved(shortHeader));
+
+        // A path with blank text.
+        var masks = AepProject.Open(CorpusFile("masks.aep"));
+        var path = Properties(masks).First(p => p.IsPathValue);
+        var list = path.MetadataList!;
+        list.Blocks.Insert(list.Blocks.FindIndex(b => b.Type == "cdat") + 1,
+            new AepSharp.Rifx.RifxBlock { Type = "Utf8", Data = " "u8.ToArray(), Size = 1 });
+        var unchanged = Saved(masks);
+        Assert.Contains("is a path", Assert.Throws<InvalidOperationException>(() => path.SetExpression("value")).Message);
+        Assert.Equal(unchanged, Saved(masks));
     }
 
     // A removed expression leaves no trace: one added, disabled and removed gives the file read, and the model says so
