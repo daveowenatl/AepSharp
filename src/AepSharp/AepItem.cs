@@ -295,13 +295,19 @@ public class AepItem
 
                     // After Effects leaves the item name empty for file footage that was
                     // never renamed and shows the source file name instead — prefixed with
-                    // the source layer for a single layer of a layered Illustrator/PDF file.
+                    // the source layer for a single layer of a layered Illustrator/PDF or
+                    // Photoshop file; an image sequence shows its numbered name, not its folder's.
                     if (string.IsNullOrEmpty(item.Name) && item.SourcePath is { Length: > 0 } path)
                     {
-                        var sourceLayer = optiBlock is not null && item.FootageType == FootageType.Vector
-                            ? VectorLayerName(optiBlock.GetBytes())
-                            : "";
-                        item.Name = sourceLayer.Length > 0 ? $"{sourceLayer}/{FileNameOf(path)}" : FileNameOf(path);
+                        var opti = optiBlock?.GetBytes() ?? [];
+                        var sourceLayer = item.FootageType switch
+                        {
+                            FootageType.Vector => VectorLayerName(opti),
+                            FootageType.Photoshop => PhotoshopLayerName(opti),
+                            _ => "",
+                        };
+                        var file = SequenceName(pinList, sspc, opti) ?? FileNameOf(path);
+                        item.Name = sourceLayer.Length > 0 ? $"{sourceLayer}/{file}" : file;
                     }
                     break;
                 }
@@ -397,7 +403,13 @@ public class AepItem
     // The alas payload is a UTF-8 JSON record in current After Effects versions, e.g.
     // {"ascendcount_base":2,"ascendcount_target":3,"fullpath":"/Users/x/CTA.png",
     //  "platform":2,"target_is_folder":false}. Layout per py-aep (MIT).
-    private static string? ReadSourcePath(RifxList pinList)
+    private static string? ReadSourcePath(RifxList pinList) =>
+        Alias(pinList) is { } alias && alias.TryGetProperty("fullpath", out var fullPath) && fullPath.ValueKind == JsonValueKind.String
+            ? fullPath.GetString()
+            : null;
+
+    // The alias JSON object of a footage item (Pin / LIST Als2 / alas), NUL-terminated; null when there is none.
+    private static JsonElement? Alias(RifxList pinList)
     {
         var alas = pinList.SublistFind("Als2")?.FindByType("alas");
         if (alas?.Data is not byte[] bytes || bytes.Length == 0)
@@ -413,11 +425,7 @@ public class AepItem
         try
         {
             using var json = JsonDocument.Parse(span.ToArray());
-            return json.RootElement.ValueKind == JsonValueKind.Object
-                && json.RootElement.TryGetProperty("fullpath", out var fullPath)
-                && fullPath.ValueKind == JsonValueKind.String
-                ? fullPath.GetString()
-                : null;
+            return json.RootElement.ValueKind == JsonValueKind.Object ? json.RootElement.Clone() : null;
         }
         catch (JsonException)
         {
@@ -429,6 +437,92 @@ public class AepItem
     // 256 bytes at offset 0x44; empty for whole-document footage. Per py-aep's TextOptiChunk.
     private static string VectorLayerName(byte[] opti) =>
         opti.Length >= 0x44 + 256 ? NullTerminatedUtf8(opti.AsSpan(0x44, 256)) : "";
+
+    // Photoshop ("8BPS") opti: the index of the layer an item shows as an i32 at 14 (-1 for the merged image), its
+    // name as NUL-terminated UTF-8 at 344 (EffectCraft's aep-format.md §3.3, issue 3087).
+    private const int PhotoshopLayerIndex = 14;
+    private const int PhotoshopLayerNameOffset = 344;
+
+    internal static string PhotoshopLayerName(byte[] opti) =>
+        opti.Length > PhotoshopLayerNameOffset && BinaryPrimitives.ReadInt32BigEndian(opti.AsSpan(PhotoshopLayerIndex)) >= 0
+            ? NullTerminatedUtf8(opti.AsSpan(PhotoshopLayerNameOffset))
+            : "";
+
+    // An image sequence's sspc: the first and last frame numbers and their digits as u32s at 172, 176 and 180 (0 digits
+    // for a single file, 0xFFFFFFFF numbers for a listed sequence); its first file's name at opti 58.
+    private const int SequenceFirst = 172;
+    private const int SequenceLast = 176;
+    private const int SequenceDigits = 180;
+    private const int FirstFileName = 58;
+
+    /// <summary>
+    /// The name After Effects shows for an image sequence without one of its own: <c>prefix[first-last]suffix</c>, the
+    /// numbers padded to the sequence's digits (<c>shot_[0101-0103].exr</c>); a sequence imported with Force alphabetical
+    /// order, which lists its files instead of numbering them, takes its first file's. Null for anything else, or when
+    /// the naming cannot be read.
+    /// </summary>
+    /// <remarks>
+    /// A port of EffectCraft's <c>Item::sequence_info</c> (craft-libs, crates/aep/src/footage.rs; aep-format.md §3.3): a
+    /// sequence is footage whose alias is a folder (<c>target_is_folder</c>); its naming is what lies between
+    /// <c>LIST Als2</c> and <c>opti</c> in <c>Pin</c>: a <c>LIST StVc</c> of files, or the prefix and suffix
+    /// <c>Utf8</c>s, an empty prefix not written.
+    /// </remarks>
+    internal static string? SequenceName(RifxList pin, byte[] sspc, byte[] opti)
+    {
+        if (Alias(pin) is not { } alias || !alias.TryGetProperty("target_is_folder", out var folder) || folder.ValueKind != JsonValueKind.True
+            || sspc.Length < SequenceDigits + 4)
+            return null;
+        var after = pin.Blocks.FindIndex(b => b.Data is RifxList { Identifier: "Als2" });
+        if (after < 0)
+            return null;
+        var naming = pin.Blocks.Skip(after + 1).TakeWhile(b => b.Type != "opti").ToList();
+        if (naming.FirstOrDefault(b => b.Data is RifxList { Identifier: "StVc" })?.Data is RifxList list)
+            return ListedFiles(list) is [var firstListed, ..] ? firstListed : null;
+
+        var parts = naming.Where(b => b.Type == "Utf8" && b.Data is byte[]).Take(2).Select(b => Text(b.GetBytes())).ToList();
+        var firstFile = opti.Length > FirstFileName ? NullTerminatedUtf8(opti.AsSpan(FirstFileName, Math.Min(256, opti.Length - FirstFileName))) : "";
+        if ((parts switch
+        {
+            [var prefix, var suffix] => (prefix, suffix),
+            [var one] => SingleNamePart(one, firstFile),
+            _ => null,
+        }) is not var (start, end))
+            return null;
+        var width = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(SequenceDigits)), 16);
+        var first = BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(SequenceFirst)).ToString().PadLeft(width, '0');
+        var last = BinaryPrimitives.ReadUInt32BigEndian(sspc.AsSpan(SequenceLast)).ToString().PadLeft(width, '0');
+        return $"{start}[{first}-{last}]{end}";
+    }
+
+    // A lone naming Utf8: the first file's name (opti 58) decides, a name starting with it making it the prefix and one
+    // ending with it the suffix; without that evidence a part starting with '.' is the suffix (an extension), and
+    // anything else is not read.
+    private static (string Prefix, string Suffix)? SingleNamePart(string part, string firstFile)
+    {
+        if (part.Length > 0 && firstFile.Length > 0)
+            switch (firstFile.StartsWith(part, StringComparison.Ordinal), firstFile.EndsWith(part, StringComparison.Ordinal))
+            {
+                case (true, false):
+                    return (part, "");
+                case (false, true):
+                    return ("", part);
+            }
+        return part.StartsWith('.') ? ("", part) : null;
+    }
+
+    // The files of a LIST StVc: at most as many Utf8s as its StVS count (a little-endian u32) says, empty ones skipped.
+    // Without a readable count, or with a name that is not a plain file name, the list is not read (empty).
+    private static List<string> ListedFiles(RifxList list)
+    {
+        if (list.FindByType("StVS")?.Data is not byte[] { Length: >= 4 } count)
+            return [];
+        var names = list.Blocks.Where(b => b.Type == "Utf8" && b.Data is byte[])
+            .Take((int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(count), int.MaxValue))
+            .Select(b => Text(b.GetBytes())).Where(n => n.Length > 0).ToList();
+        return names.Any(n => n is "." or ".." || n.Any(c => c is '/' or '\\' or ':' || char.IsControl(c))) ? [] : names;
+    }
+
+    private static string Text(byte[] bytes) => Encoding.UTF8.GetString(bytes).TrimEnd('\0');
 
     private static string NullTerminatedUtf8(ReadOnlySpan<byte> bytes)
     {
