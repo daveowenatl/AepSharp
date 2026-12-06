@@ -1,0 +1,276 @@
+using System.Globalization;
+
+namespace AepSharp.Tests;
+
+/// <summary>One thing a host read differently from what was expected. <see cref="Reason"/> says which check failed.</summary>
+internal sealed record Mismatch(string CaseOrFile, string Comp, int Layer, string Path, string Expected, string Actual, string Reason)
+{
+    public override string ToString() => $"{CaseOrFile} | {Comp} layer {Layer} | {Path} | {Reason}: expected {Expected}, got {Actual}";
+}
+
+/// <summary>Compares what a host read (a <see cref="TrialDump"/>) with what a case expects.</summary>
+internal static class TrialComparison
+{
+    /// <summary>The host name of a dump built from AepSharp's own model.</summary>
+    public const string SelfHost = "aepsharp";
+
+    private const string NotEvaluated = "AepSharp evaluates no expressions";
+
+    /// <summary>
+    /// Every observation of <paramref name="c"/> the dump reads differently ("absent" when it lacks the path). An
+    /// observation of key times in layer time needs <paramref name="edited"/>, the edited project, whose
+    /// <see cref="AepLayer.ToCompositionTime"/> turns the expected times into the composition times a dump holds.
+    /// A self dump's after-expression samples of a property with an enabled expression are skipped: AepSharp
+    /// evaluates no expressions, so only a host answers them (R9, D10).
+    /// </summary>
+    public static IReadOnlyList<Mismatch> CompareCase(TrialCase c, TrialDump dump, AepProject? edited = null)
+    {
+        var found = new List<Mismatch>();
+        var samples = 0;
+        foreach (var o in c.Observations)
+            new Check(c, o, dump, edited, found).Run(o.Kind == ObservationKind.SampleAt ? samples++ : -1);
+        return found;
+    }
+
+    /// <summary>One sample per <see cref="ObservationKind.SampleAt"/> observation, in order.</summary>
+    public static IReadOnlyList<TrialSample> SamplesOf(TrialCase c) =>
+        c.Observations.Where(o => o.Kind == ObservationKind.SampleAt)
+            .Select(o => new TrialSample(o.Comp, o.Layer, o.Path, o.SampleTime ?? throw new InvalidOperationException($"{c.Id}: a sample needs a time"), o.Basis, o.Mode))
+            .ToList();
+
+    /// <summary>The mismatches no known disagreement accounts for exactly.</summary>
+    public static IReadOnlyList<Mismatch> Suppress(IReadOnlyList<Mismatch> found, IReadOnlyList<KnownDisagreement> known) =>
+        found.Where(m => !known.Any(k => k.Matches(m))).ToList();
+
+    /// <summary>
+    /// What AepSharp itself reads from <paramref name="project"/>, as a dump: values through <see cref="UnitMap"/>, times
+    /// in composition time, stretch in percent, a layer parameter as its target's 1-based index (0 for none). Samples
+    /// are the case's; one after expressions on a property with an enabled expression carries no value.
+    /// </summary>
+    public static TrialDump SelfDump(AepProject project, TrialCase c)
+    {
+        var found = new Dictionary<(string Comp, int Layer, string Path), (AepProperty Property, AepLayer Layer, AepItem Comp)>();
+        var comps = new List<DumpComp>();
+        foreach (var comp in project.Items.Values.Where(i => i.ItemType == ItemType.Composition))
+        {
+            var layers = new List<DumpLayer>();
+            for (var i = 0; i < comp.CompositionLayers.Count; i++)
+            {
+                var layer = comp.CompositionLayers[i];
+                var props = new List<DumpProp>();
+                void Add(string path, AepProperty p)
+                {
+                    found.TryAdd((comp.Name, i + 1, path), (p, layer, comp));
+                    props.Add(SelfProp(path, p, layer, project, comp));
+                    foreach (var child in p.Properties) Add(path + "/" + child.MatchName, child);
+                }
+                if (layer.Transform is { } transform) Add(transform.MatchName, transform);
+                for (var e = 0; e < layer.Effects.Count; e++) Add($"ADBE Effect Parade/#{e + 1}", layer.Effects[e]);
+                for (var m = 0; m < layer.Masks.Count; m++)
+                    foreach (var p in layer.Masks[m].Properties) Add($"ADBE Mask Parade/#{m + 1}/{p.MatchName}", p);
+                if (layer.Text is { } text) Add(text.MatchName, text);
+                layers.Add(new DumpLayer(i + 1, layer.Name, layer.VideoEnabled, layer.StartTime, layer.Stretch * 100,
+                    layer.Markers.Select(m => new DumpMarker(layer.ToCompositionTime(m.Time), m.Duration, m.Comment)).ToList(),
+                    layer.SourceText is null ? null : SelfText(layer), props));
+            }
+            comps.Add(new DumpComp(comp.Name, comp.Width, comp.Height,
+                comp.Markers.Select(m => new DumpMarker(m.Time, m.Duration, m.Comment)).ToList(), layers));
+        }
+
+        var samples = SamplesOf(c).Select(s =>
+        {
+            if (!found.TryGetValue((s.Comp, s.Layer, s.Path), out var at))
+                return new DumpSample(s.Comp, s.Layer, s.Path, s.Time, Mode(s.Mode), null, "absent");
+            var layerTime = s.Basis == TimeBasis.Layer ? s.Time : at.Layer.ToLayerTime(s.Time);
+            var time = at.Layer.ToCompositionTime(layerTime);
+            if (s.Mode == ExpressionMode.Post && at.Property.Expression is not null && at.Property.ExpressionEnabled)
+                return new DumpSample(s.Comp, s.Layer, s.Path, time, Mode(s.Mode), null, NotEvaluated);
+            var (width, height) = UnitMap.LayerSize(at.Layer, project, at.Comp);
+            var value = at.Property.ValueAtTime(layerTime);
+            return new DumpSample(s.Comp, s.Layer, s.Path, time, Mode(s.Mode),
+                value is null ? null : UnitMap.ToPanel(s.Path, at.Property.PropertyType, value, width, height), null);
+        }).ToList();
+
+        var items = project.Items.Values
+            .Select(i => new DumpItem((int)i.Id, i.Name, i.ItemType.ToString(), i.SolidColor, i.SourcePath)).ToList();
+        var version = typeof(AepProject).Assembly.GetName().Version?.ToString() ?? "";
+        return new TrialDump(SelfHost, version, [], items, comps, samples);
+    }
+
+    private static DumpProp SelfProp(string path, AepProperty p, AepLayer layer, AepProject project, AepItem comp)
+    {
+        var (width, height) = UnitMap.LayerSize(layer, project, comp);
+        IReadOnlyList<double>? value;
+        if (p.PropertyType == PropertyType.LayerSelect)
+        {
+            var target = p.LayerReferenceId is { } id ? comp.CompositionLayers.ToList().FindIndex(l => l.Id == id) + 1 : 0;
+            value = [target];
+        }
+        else value = p.Value is null ? null : UnitMap.ToPanel(path, p.PropertyType, p.Value, width, height);
+        var keys = p.Keyframes.Select(k => new DumpKey(layer.ToCompositionTime(k.Time),
+            k.Value is null ? null : UnitMap.ToPanel(path, p.PropertyType, k.Value, width, height))).ToList();
+        return new DumpProp(path, p.MatchName, value, p.MatchName == "ADBE Text Document" ? layer.SourceText : null,
+            p.KeyframeCount, keys, p.Expression, p.ExpressionEnabled, p.Enabled, null);
+    }
+
+    private static DumpText SelfText(AepLayer layer)
+    {
+        var runs = new List<DumpRun>();
+        var start = 0;
+        foreach (var run in layer.TextRuns)
+        {
+            runs.Add(new DumpRun(start, run.Text.Length, run.FontName, run.FontSize, run.FillColor));
+            start += run.Text.Length;
+        }
+        return new DumpText(layer.SourceText!, "characters", runs);
+    }
+
+    private static string Mode(ExpressionMode mode) => mode == ExpressionMode.Pre ? "pre" : "post";
+
+    internal static bool Close(IReadOnlyList<double>? expected, IReadOnlyList<double>? actual, double tolerance) =>
+        expected is null ? actual is null
+        : actual is not null && expected.Count == actual.Count && expected.Zip(actual).All(x => Math.Abs(x.First - x.Second) <= tolerance);
+
+    internal static string Format(IReadOnlyList<double>? numbers) =>
+        numbers is null ? "none" : "[" + string.Join(", ", numbers.Select(n => n.ToString("R", CultureInfo.InvariantCulture))) + "]";
+
+    internal static string Quote(string? text) => text is null ? "none" : "\"" + text + "\"";
+
+    /// <summary>The comparison of one observation against a dump.</summary>
+    private sealed class Check(TrialCase c, Observation o, TrialDump dump, AepProject? edited, List<Mismatch> found)
+    {
+        private void Miss(string reason, string expected, string actual) =>
+            found.Add(new Mismatch(c.Id, o.Comp, o.Layer, o.Path, expected, actual, reason));
+
+        private void Numbers(string reason, IReadOnlyList<double>? actual)
+        {
+            if (!Close(o.Numbers, actual, o.Tolerance)) Miss(reason, Format(o.Numbers), Format(actual));
+        }
+
+        private void Text(string reason, string? actual)
+        {
+            if (o.Text != actual) Miss(reason, Quote(o.Text), Quote(actual));
+        }
+
+        public void Run(int sample)
+        {
+            if (o.Kind is ObservationKind.ItemName or ObservationKind.ItemColor)
+            {
+                var items = dump.Items.Where(i => i.Name == o.Text).ToList();
+                if (items.Count != 1)
+                    Miss(o.Kind == ObservationKind.ItemName ? "item-name" : "absent", $"one item named {Quote(o.Text)}", $"{items.Count}");
+                else if (o.Kind == ObservationKind.ItemColor)
+                    Numbers("item-color", items[0].SolidColor);
+                return;
+            }
+            if (o.Kind == ObservationKind.SampleAt)
+            {
+                Sample(sample);
+                return;
+            }
+
+            var comps = dump.Comps.Where(x => x.Name == o.Comp).ToList();
+            if (comps.Count != 1)
+            {
+                Miss(comps.Count == 0 ? "absent" : "unaddressable", $"one composition named {Quote(o.Comp)}", $"{comps.Count}");
+                return;
+            }
+            if (o.Kind == ObservationKind.MarkerComment && o.Layer == 0)
+            {
+                Marker(comps[0].Markers);
+                return;
+            }
+            var layer = comps[0].Layers.FirstOrDefault(l => l.Index == o.Layer);
+            if (layer is null)
+            {
+                Miss("absent", $"layer {o.Layer}", $"{comps[0].Layers.Count} layers");
+                return;
+            }
+
+            switch (o.Kind)
+            {
+                case ObservationKind.LayerName: Text("layer-name", layer.Name); return;
+                case ObservationKind.LayerEnabled: Numbers("layer-enabled", [layer.Enabled ? 1 : 0]); return;
+                case ObservationKind.MarkerComment: Marker(layer.Markers); return;
+                case ObservationKind.TextRuns: Runs(layer.Text); return;
+            }
+
+            var prop = layer.Props.FirstOrDefault(p => p.Path == o.Path);
+            if (prop is null)
+            {
+                Miss("absent", o.Text is not null ? Quote(o.Text) : Format(o.Numbers), "no such path");
+                return;
+            }
+            switch (o.Kind)
+            {
+                case ObservationKind.Value when o.Text is not null: Text("value", prop.Text); break;
+                case ObservationKind.Value: Numbers("value", prop.Value); break;
+                case ObservationKind.LayerReference: Numbers("layer-reference", prop.Value); break;
+                case ObservationKind.KeyTimes: KeyTimes(prop); break;
+                case ObservationKind.KeyValues:
+                    Numbers("key-values", prop.Keys.Any(k => k.Value is null) ? null : prop.Keys.SelectMany(k => k.Value!).ToList());
+                    break;
+                case ObservationKind.Expression: Text("expression", prop.Expression); break;
+                case ObservationKind.ExpressionEnabled: Numbers("expression-enabled", [prop.ExpressionEnabled ? 1 : 0]); break;
+                case ObservationKind.PropertyEnabled: Numbers("enabled", [prop.Enabled ? 1 : 0]); break;
+                default: throw new NotSupportedException($"{c.Id}: {o.Kind} is not a property observation");
+            }
+        }
+
+        private void KeyTimes(DumpProp prop)
+        {
+            var actual = prop.Keys.Any(k => k.Time is null) ? null : prop.Keys.Select(k => k.Time!.Value).ToList();
+            if (o.Basis == TimeBasis.Composition)
+            {
+                Numbers("key-times", actual);
+                return;
+            }
+            if (edited is null)
+                throw new InvalidOperationException($"{c.Id}: key times in layer time need the edited project to convert them");
+            var owner = TrialDumpRunner.FindLayer(edited, o.Comp, o.Layer);
+            var expected = o.Numbers!.Select(owner.ToCompositionTime).ToList();
+            if (!Close(expected, actual, o.Tolerance))
+                Miss("key-times", $"{Format(expected)} (layer time {Format(o.Numbers)})", Format(actual));
+        }
+
+        private void Marker(IReadOnlyList<DumpMarker> markers)
+        {
+            var index = int.Parse(o.Path.TrimStart('#'), CultureInfo.InvariantCulture);
+            if (index < 1 || index > markers.Count)
+                Miss("absent", $"marker {index}", $"{markers.Count} markers");
+            else
+                Text("marker-comment", markers[index - 1].Comment);
+        }
+
+        private void Runs(DumpText? text)
+        {
+            if (text is null)
+            {
+                Miss("absent", Quote(o.Text), "no text");
+                return;
+            }
+            Text("text", text.String);
+            var lengths = text.Runs.Select(r => (double)r.Length).ToList();
+            if (!Close(o.Numbers, lengths, 0))
+                Miss(text.RunsSource == "characters" ? "text-runs" : "runs-unavailable", Format(o.Numbers),
+                    text.RunsSource == "characters" ? Format(lengths) : $"one {text.RunsSource} run {Format(lengths)}");
+        }
+
+        private void Sample(int index)
+        {
+            if (index >= dump.Samples.Count)
+            {
+                Miss("absent", Format(o.Numbers), $"{dump.Samples.Count} samples");
+                return;
+            }
+            var s = dump.Samples[index];
+            if (s.Path != o.Path || s.Comp != o.Comp || s.Layer != o.Layer)
+                throw new InvalidOperationException($"{c.Id}: sample {index} is {s.Comp} {s.Layer} {s.Path}, not this observation's");
+            if (dump.Host == SelfHost && s.Error == NotEvaluated) return;
+            if (s.Error is not null && s.Value is null)
+                Miss("sample", Format(o.Numbers), "error: " + s.Error);
+            else
+                Numbers(o.Mode == ExpressionMode.Pre ? "sample-pre" : "sample-post", s.Value);
+        }
+    }
+}

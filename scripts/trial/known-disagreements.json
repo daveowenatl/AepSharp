@@ -1,0 +1,20 @@
+[
+  {
+    "pathPattern": "^ADBE Effect Parade/#\\d+/ADBE Easy Levels2-0003$",
+    "file": "value/levels-input-black",
+    "mismatchReason": "value",
+    "expected": "[0.2]",
+    "actual": "[1]",
+    "reason": "EffectCraft 0.26.0 drops Levels' histogram parameter (ADBE Easy Levels2-0002) and numbers the rest one lower, so it reads Input Black at -0002; AepSharp keeps the histogram's slot, as After Effects' match names do",
+    "measurement": "measure/levels-match-names: read Levels' parameter match names and Input Black's value in After Effects"
+  },
+  {
+    "pathPattern": "^$",
+    "file": "text/source-several-styles",
+    "mismatchReason": "runs-unavailable",
+    "expected": "[1, 2, 2]",
+    "actual": "one document run [5]",
+    "reason": "EffectCraft 0.26.0's TextDocument has no characterRange, so its script model reports one style for the whole text",
+    "measurement": "measure/text-runs-after-source-edit: read each character's style with characterRange in After Effects"
+  }
+]
