@@ -330,6 +330,11 @@ aepx-pair.aep | Pre layer 1 | ADBE Material Options Group/ADBE Accepts Shadows |
 aepx-pair.aep | Pre layer 1 | ADBE Material Options Group/ADBE Casts Shadows | missing-in-aepsharp: expected no such path, got [1]
 aepx-pair.aep | Pre layer 1 | ADBE Time Remapping | value: expected [0], got none
 aepx-pair.aep | Pre layer 1 | ADBE Transform Group/ADBE Envir Appear in Reflect | absent: expected [1], got no such path
+effects.aep |  layer 0 |  | host-loss: expected nothing lost, got "077-fx-dropdown-default: 'L' has the effect 'Dropdown Menu Control' (Pseudo/@@eUJdKC73RJq6ozfsBUW09Q), kept without rendering"
+effects.aep |  layer 0 |  | host-loss: expected nothing lost, got "323-fx-dropdown-5items: 'L' has the effect 'Dropdown Menu Control' (Pseudo/@@M4Qu8EGsTfqn8h6sIl8FuA), kept without rendering"
+effects.aep |  layer 0 |  | host-loss: expected nothing lost, got "324-fx-dropdown-5items-select3: 'L' has the effect 'Dropdown Menu Control' (Pseudo/@@j+snCAUCSmu46igpKKk2XA), kept without rendering"
+effects.aep |  layer 0 |  | host-loss: expected nothing lost, got "712-fx-eleven-effects-defaults-on-M: 'M' effect 'CC Radial Blur' (CC Radial Blur): parameter Type (CC Radial Blur-0001): item 'Scratch' has no counterpart, default used"
+effects.aep |  layer 0 |  | host-loss: expected nothing lost, got "905-fx-24-effects-set-one-comp: 'E14' effect 'CC Bend It' (CC Bend It): parameter Render Prestart (CC Bend It-0004): item 'Bend' has no counterpart, default used"
 effects.aep | 000-base layer 1 | ADBE Material Options Group/ADBE Accepts Shadows | missing-in-aepsharp: expected no such path, got [2]
 effects.aep | 000-base layer 1 | ADBE Material Options Group/ADBE Casts Shadows | missing-in-aepsharp: expected no such path, got [1]
 effects.aep | 000-base layer 1 | ADBE Time Remapping | value: expected [0], got none
@@ -3705,6 +3710,10 @@ styles.aep | 988-style-drop-shadow-switched-off layer 2 | ADBE Material Options 
 styles.aep | 988-style-drop-shadow-switched-off layer 2 | ADBE Material Options Group/ADBE Casts Shadows | missing-in-aepsharp: expected no such path, got [1]
 styles.aep | 988-style-drop-shadow-switched-off layer 2 | ADBE Time Remapping | value: expected [0], got none
 styles.aep | 988-style-drop-shadow-switched-off layer 2 | ADBE Transform Group/ADBE Envir Appear in Reflect | absent: expected [1], got no such path
+text.aep |  layer 0 |  | host-loss: expected nothing lost, got "552-text-nobreak-on: 'T': No Break is not imported"
+text.aep |  layer 0 |  | host-loss: expected nothing lost, got "554-text-kerning-50: 'T': manual kerning is not imported"
+text.aep |  layer 0 |  | host-loss: expected nothing lost, got "572-text-leadingtype-japanese: 'T': the Japanese leading model is not imported, Roman leading used"
+text.aep |  layer 0 |  | host-loss: expected nothing lost, got "578-text-digitset-hindi: 'T': the digit set is not imported"
 text.aep | 000-base layer 1 | ADBE Material Options Group/ADBE Accepts Shadows | missing-in-aepsharp: expected no such path, got [2]
 text.aep | 000-base layer 1 | ADBE Material Options Group/ADBE Casts Shadows | missing-in-aepsharp: expected no such path, got [1]
 text.aep | 000-base layer 1 | ADBE Time Remapping | value: expected [0], got none

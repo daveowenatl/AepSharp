@@ -122,19 +122,27 @@
         var doc, td, runs = [], i, r, len;
         doc = attempt(function () { return layer.property('ADBE Text Properties').property('ADBE Text Document'); }, rec, 'text');
         if (!doc) return null;
-        td = doc.value;
+        td = attempt(function () { return doc.value; }, rec, 'text');
+        if (!td) return null;
         len = td.text.length;
+        // After Effects throws reading a style a run doesn't have (a fill when there is none): the read is recorded
+        // on the layer and the run keeps null, so one text layer can't stop the dump.
+        function style(source, name) { return attempt(function () { return source[name]; }, rec, 'text ' + name); }
+        function run(source, start, length) {
+            return { start: start, length: length, font: style(source, 'font'), size: style(source, 'fontSize'),
+                     fill: plain(style(source, 'fillColor')) };
+        }
         if (typeof td.characterRange === 'function') {
             for (i = 0; i < len; i++) {
-                r = td.characterRange(i, i + 1);
-                if (runs.length && runs[runs.length - 1].font === r.font && runs[runs.length - 1].size === r.fontSize &&
-                    String(runs[runs.length - 1].fill) === String(r.fillColor)) runs[runs.length - 1].length++;
-                else runs.push({ start: i, length: 1, font: r.font, size: r.fontSize, fill: plain(r.fillColor) });
+                r = attempt(function () { return run(td.characterRange(i, i + 1), i, 1); }, rec, 'text run');
+                if (!r) break;
+                if (runs.length && runs[runs.length - 1].font === r.font && runs[runs.length - 1].size === r.size &&
+                    String(runs[runs.length - 1].fill) === String(r.fill)) runs[runs.length - 1].length++;
+                else runs.push(r);
             }
             return { string: td.text, runsSource: 'characters', runs: runs };
         }
-        return { string: td.text, runsSource: 'document',
-                 runs: [{ start: 0, length: len, font: td.font, size: td.fontSize, fill: plain(td.fillColor) }] };
+        return { string: td.text, runsSource: 'document', runs: [run(td, 0, len)] };
     }
 
     function layerOf(layer) {
@@ -144,7 +152,7 @@
         rec.startTime = attempt(function () { return layer.startTime; }, rec, 'startTime');
         rec.stretch = attempt(function () { return layer.stretch; }, rec, 'stretch');
         rec.markers = attempt(function () { return markers(layer.property('ADBE Marker')); }, rec, 'markers') || [];
-        if (layer.matchName === 'ADBE Text Layer') rec.text = textOf(layer, rec);
+        if (layer.matchName === 'ADBE Text Layer') rec.text = attempt(function () { return textOf(layer, rec); }, rec, 'text');
         walk(layer, '', rec.props);
         return rec;
     }

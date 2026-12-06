@@ -111,8 +111,8 @@ Everything after this depends on it, so it comes first.
 **Gate:** the read-back check runs on both machines, and it passes over every edit already on `main`, replacing the
 hand-run checks behind #45–#54.
 
-**Status (2026-12-06):** met on the Mac. With the corpus and the pinned CLI, 984 tests pass and 7 skip; without
-them, 671 pass and 320 skip. Windows, with the pinned CLI, the corpus and the private set: not yet run.
+**Status (2026-12-06):** met on the Mac. With the corpus and the pinned CLI, 988 tests pass and 7 skip; without
+them, 674 pass and 321 skip. Windows, with the pinned CLI, the corpus and the private set: not yet run.
 
 #### Phase 0 results (2026-12-06, EffectCraft CLI 0.26.0, macOS)
 
@@ -143,7 +143,8 @@ histogram, `-0002`, and renumbers) and text style runs (EffectCraft has no `char
 **Whole files** (`WholeFileTests`): the first run found 12,867 mismatches. Defaults the file leaves out, which
 EffectCraft fills in, are now accepted when they equal After Effects' default (`AfterEffectsDefaults`). That leaves
 4,879, each listed exactly in `scripts/trial/effectcraft-baseline.txt` and explained by a group in
-`known-disagreements.json`. The run also found AepSharp's unit rules for shape and text-animator colours and for
+`known-disagreements.json`. The baseline also lists, once per file, each effect EffectCraft imports without
+rendering (9 lines, `host-loss`). The run also found AepSharp's unit rules for shape and text-animator colours and for
 seven effect percentages.
 
 **Measurement list** (what only After Effects can settle; the pack's probes cover each):

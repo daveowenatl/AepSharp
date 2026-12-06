@@ -26,7 +26,7 @@ internal sealed record DumpRun(int Start, int Length, string? Font, double? Size
 internal sealed record DumpText(string String, string RunsSource, IReadOnlyList<DumpRun> Runs);
 
 internal sealed record DumpLayer(int Index, string Name, bool Enabled, double? StartTime, double? Stretch,
-    IReadOnlyList<DumpMarker> Markers, DumpText? Text, IReadOnlyList<DumpProp> Props)
+    IReadOnlyList<DumpMarker> Markers, DumpText? Text, IReadOnlyList<DumpProp> Props, string? Error = null)
 {
     /// <summary>The property at <paramref name="path"/>; throws naming the path when the dump has none.</summary>
     public DumpProp Prop(string path) =>
@@ -71,6 +71,7 @@ internal sealed record TrialDump(string Host, string Version, IReadOnlyList<stri
                 ["enabled"] = l.Enabled,
                 ["startTime"] = l.StartTime,
                 ["stretch"] = l.Stretch,
+                ["error"] = l.Error,
                 ["markers"] = l.Markers.Select(MarkerJson),
                 ["text"] = l.Text is null ? null : new Dictionary<string, object?>
                 {
@@ -151,7 +152,8 @@ internal sealed record TrialDump(string Host, string Version, IReadOnlyList<stri
         NullableDouble(e.GetProperty("startTime")), NullableDouble(e.GetProperty("stretch")),
         e.GetProperty("markers").EnumerateArray().Select(ParseMarker).ToList(),
         e.GetProperty("text").ValueKind == JsonValueKind.Null ? null : ParseText(e.GetProperty("text")),
-        e.GetProperty("props").EnumerateArray().Select(ParseProp).ToList());
+        e.GetProperty("props").EnumerateArray().Select(ParseProp).ToList(),
+        e.TryGetProperty("error", out var error) ? NullableString(error) : null);
 
     private static DumpText ParseText(JsonElement e) => new(
         e.GetProperty("string").GetString()!, e.GetProperty("runsSource").GetString()!,
@@ -216,12 +218,13 @@ internal static class TrialDumpRunner
     /// Dumps <paramref name="aepPath"/> through EffectCraft. Samples on the layer's clock are converted to composition
     /// time with AepSharp's own <see cref="AepLayer.ToCompositionTime"/>, since the script model reads composition time.
     /// </summary>
-    public static TrialDump RunInEffectCraft(string aepPath, IReadOnlyList<TrialSample> samples, bool hideJson = false)
+    /// <param name="prelude">Script run before the dump: a test's stand-in for host behaviour EffectCraft lacks.</param>
+    public static TrialDump RunInEffectCraft(string aepPath, IReadOnlyList<TrialSample> samples, bool hideJson = false, string prelude = "")
     {
         var dump = File.ReadAllText(Path.Combine("trial", "dump.jsx"));
         // EffectCraft's own host objects use the global JSON, so it is hidden from the dump's scope only.
         if (hideJson) dump = "(function (JSON) {\n" + dump + "\n})(undefined);\n";
-        var script = Header("effectcraft", Path.GetFullPath(aepPath), null, ToCompositionTime(aepPath, samples)) + dump;
+        var script = Header("effectcraft", Path.GetFullPath(aepPath), null, ToCompositionTime(aepPath, samples)) + prelude + dump;
         return ParseOutput(EffectCraftCli.RunScript(script, TimeSpan.FromSeconds(120)));
     }
 

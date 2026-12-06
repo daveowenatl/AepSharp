@@ -202,6 +202,12 @@ internal static class TrialComparison
                 }
             }
         }
+        // A composition only the host reads: a reader regression that drops one must show (R11, D12).
+        foreach (var name in dump.Comps.Select(x => x.Name).Distinct().Where(n => self.Comps.All(x => x.Name != n)))
+            Miss(name, 0, "", "no such composition", "one composition named " + Quote(name), "missing-in-aepsharp");
+        // What the host imported with losses is still compared above; each loss is listed once, so a change shows.
+        foreach (var loss in dump.Losses)
+            Miss("", 0, "", "nothing lost", Quote(loss), "host-loss");
         return Suppress(found, known);
     }
 
@@ -377,7 +383,7 @@ internal static class TrialComparison
                 case ObservationKind.Value when o.Text is not null: Text("value", prop.Text); break;
                 case ObservationKind.Value: Numbers("value", prop.Value); break;
                 case ObservationKind.LayerReference: Numbers("layer-reference", prop.Value); break;
-                case ObservationKind.KeyTimes: KeyTimes(prop); break;
+                case ObservationKind.KeyTimes: KeyTimes(layer, prop); break;
                 case ObservationKind.KeyValues:
                     Numbers("key-values", prop.Keys.Any(k => k.Value is null) ? null : prop.Keys.SelectMany(k => k.Value!).ToList());
                     break;
@@ -388,7 +394,7 @@ internal static class TrialComparison
             }
         }
 
-        private void KeyTimes(DumpProp prop)
+        private void KeyTimes(DumpLayer layer, DumpProp prop)
         {
             var actual = prop.Keys.Any(k => k.Time is null) ? null : prop.Keys.Select(k => k.Time!.Value).ToList();
             if (o.Basis == TimeBasis.Composition)
@@ -396,10 +402,18 @@ internal static class TrialComparison
                 Numbers("key-times", actual);
                 return;
             }
-            if (edited is null)
-                throw new InvalidOperationException($"{c.Id}: key times in layer time need the edited project to convert them");
-            var owner = TrialDumpRunner.FindLayer(edited, o.Comp, o.Layer);
-            var expected = o.Numbers!.Select(owner.ToCompositionTime).ToList();
+            // Live runs convert with the edited project (AepLayer.ToCompositionTime); an archived dump, which has no
+            // project, with the layer's own start and stretch as the host read them.
+            List<double> expected;
+            if (edited is not null)
+                expected = o.Numbers!.Select(TrialDumpRunner.FindLayer(edited, o.Comp, o.Layer).ToCompositionTime).ToList();
+            else if (layer is { StartTime: { } start, Stretch: { } stretch })
+                expected = o.Numbers!.Select(t => start + t * stretch / 100).ToList();
+            else
+            {
+                Miss("absent", "the layer's start time and stretch", "none in the dump");
+                return;
+            }
             if (!Close(expected, actual, o.Tolerance))
                 Miss("key-times", $"{Format(expected)} (layer time {Format(o.Numbers)})", Format(actual));
         }

@@ -1,5 +1,14 @@
 [
   {
+    "pathPattern": "^$",
+    "file": null,
+    "mismatchReason": "host-loss",
+    "expected": null,
+    "actual": null,
+    "reason": "EffectCraft 0.26.0 imports these effects without rendering them (its import report's losses); the rest of each file is still compared",
+    "measurement": "none: After Effects renders every effect, so the trial loses nothing here"
+  },
+  {
     "pathPattern": "^ADBE Effect Parade/#\\d+/ADBE Easy Levels2-0003$",
     "file": "value/levels-input-black",
     "mismatchReason": "value",

@@ -85,6 +85,31 @@ public class WholeFileTests
         Assert.Empty(TrialComparison.CompareWholeFile("Property-01.aep", project, self, []));
     }
 
+    private static (AepProject Project, TrialDump Self) SelfOfProperty01()
+    {
+        var project = AepProject.Open(Fixture("Property-01.aep"));
+        return (project, TrialComparison.SelfDump(project, new TrialCase("t/self", "Property-01.aep", "t", _ => { }, [])));
+    }
+
+    // A reader regression that drops a whole composition must show, not shrink coverage (R11, D12).
+    [Fact]
+    public void ACompositionTheHostReadsButAepSharpDoesNotIsReported()
+    {
+        var (project, self) = SelfOfProperty01();
+        var dump = self with { Comps = [.. self.Comps, self.Comps[0] with { Name = "Only in the host" }] };
+        var mismatch = Assert.Single(TrialComparison.CompareWholeFile("Property-01.aep", project, dump, []));
+        Assert.Equal(("Only in the host", "missing-in-aepsharp"), (mismatch.Comp, mismatch.Reason));
+    }
+
+    // A file the host imports with losses is still compared; each loss is one line, so a changed loss list shows.
+    [Fact]
+    public void EachLossIsReportedOnce()
+    {
+        var (project, self) = SelfOfProperty01();
+        var found = TrialComparison.CompareWholeFile("Property-01.aep", project, self with { Losses = ["effect A", "effect B"] }, []);
+        Assert.Equal(["\"effect A\"", "\"effect B\""], found.Where(m => m.Reason == "host-loss").Select(m => m.Actual));
+    }
+
     // Property-01's first layer stores no Opacity; the sample dump reads After Effects' default, 100.
     private static TrialDump WithOpacity(double opacity)
     {

@@ -33,6 +33,19 @@ public class DumpTests
         Assert.Contains("world", e.Message);
     }
 
+    // After Effects throws reading a text document's fill when it has none; one text layer must not stop the dump.
+    [SkippableFact]
+    public void ATextReadThatThrowsIsRecordedOnItsLayer()
+    {
+        const string fillThrows = "Object.defineProperty(TextDocument.prototype, 'fillColor', "
+            + "{ get: function () { throw new Error('no fill'); }, configurable: true });\n";
+        var dump = TrialDumpRunner.RunInEffectCraft(CorpusFile("text.aep"), [], prelude: fillThrows);
+        var layer = dump.Comps.SelectMany(c => c.Layers).First(l => l.Text is not null);
+        Assert.Contains("no fill", layer.Error);
+        Assert.NotEmpty(layer.Text!.String);
+        Assert.NotEmpty(layer.Props);
+    }
+
     [SkippableFact]
     public void DumpNeedsNoBuiltInJson()
     {
