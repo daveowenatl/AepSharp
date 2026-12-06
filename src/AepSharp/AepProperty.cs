@@ -83,8 +83,9 @@ public class AepProperty
     /// <summary>
     /// True when a separable property (a layer's Position) is split into X/Y/Z Position
     /// followers ("ADBE Position_0/_1/_2"), which then hold the values. Bit 3 of byte 2 of
-    /// the tdsb block, per py-aep's TdsbChunk (not bit 1 of byte 3: that is the Timeline's hidden flag, also set on
-    /// the unseparated Position of an ambient or environment light).
+    /// the tdsb block, per py-aep's TdsbChunk (not bit 1 of byte 3: that marks a record still at its default, which the
+    /// Timeline hides among the modified properties, and is also set on the unseparated Position of an ambient or
+    /// environment light).
     /// </summary>
     public bool DimensionsSeparated { get; internal set; }
 
@@ -173,6 +174,12 @@ public class AepProperty
     /// <summary>The layer's width over its height (its source's, or the comp's), which a point's record holds.</summary>
     internal double LayerAspect { get; set; } = 1;
 
+    /// <summary>
+    /// True in a project of 32 bits per channel, whose colour picker allows an effect colour beyond white (a channel
+    /// above 255 in the units <see cref="Value"/> uses), so <see cref="CheckRange"/> caps a channel only below.
+    /// </summary>
+    internal bool OverbrightColors { get; set; }
+
     /// <summary>Per-component factors from stored to exposed units (an anchor point's source size); null for 1.</summary>
     internal double[]? ValueScale { get; set; }
 
@@ -195,9 +202,9 @@ public class AepProperty
     /// <exception cref="ArgumentException">The number of components differs from <see cref="Value"/>'s, or a component is
     /// not a finite number.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A component is outside the range After Effects allows the property: a
-    /// mask's feather, opacity or expansion beyond its panel's range, an effect colour's channel outside 0 to 255, a
-    /// checkbox other than 0 or 1, a popup choice that is not one of its items, or an integer slider's value that is
-    /// not whole.</exception>
+    /// mask's feather, opacity or expansion beyond its panel's range, an effect colour's channel outside 0 to 255 (below
+    /// 0 in a project of 32 bits per channel), a checkbox other than 0 or 1, a popup choice that is not one of its
+    /// items, or an integer slider's value that is not whole.</exception>
     public void SetValue(params double[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -262,6 +269,12 @@ public class AepProperty
 
         var bytes = stored.ToArray();
         BinaryPrimitives.WriteUInt32BigEndian(bytes, layer?.Id ?? 0);
+        if (!bytes.AsSpan().SequenceEqual(stored))
+        {
+            // A changed choice is no longer the default's, as a changed value is not.
+            KeyframeList.MarkWritten(ValueList);
+            defaultMarkClearedByExpression = false;
+        }
         tdpi.SetBytes(bytes);
         LayerReferenceId = layer?.Id is { } id and not 0 ? id : null;
     }
@@ -307,10 +320,14 @@ public class AepProperty
                     throw new InvalidOperationException($"The expression of '{MatchName}' is stored in a form this library cannot write");
             }
             stored.SetBytes(bytes);
+            // A record with an expression is marked written, a replaced one too: a project saved before this was kept
+            // may hold an expression whose record is still marked at its default. Only an expression added here puts
+            // the mark back when it is removed.
+            var cleared = KeyframeList.MarkWritten(MetadataList);
             if (Expression is null)
             {
                 WriteExpressionFlags(present: true, disabled: false);
-                defaultMarkClearedByExpression |= KeyframeList.MarkWritten(MetadataList);
+                defaultMarkClearedByExpression |= cleared;
                 ExpressionEnabled = true;
             }
             Expression = expression;
@@ -712,7 +729,8 @@ public class AepProperty
     // Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue,
     // Saturation and Lightness: After Effects keeps their values in the effect's data (its Histogram or Channel Range
     // parameter), never in a value record of their own (EffectCraft's aep-format.md, section 3.7; none of the 12 Levels
-    // of a private set of 128 projects has one). A record written for one would change nothing.
+    // of a private set of 128 projects has one). A record written for one would change nothing. A record After Effects
+    // did write for one (keys or an expression, which no file has) is its own, and stays editable.
     private static readonly HashSet<string> KeptInEffectData =
     [
         "ADBE Easy Levels2-0003", "ADBE Easy Levels2-0004", "ADBE Easy Levels2-0005", "ADBE Easy Levels2-0006",
@@ -722,15 +740,16 @@ public class AepProperty
 
     private void RefuseIfKeptInEffectData()
     {
-        if (Definition is not null && KeptInEffectData.Contains(MatchName))
+        if (Definition is not null && KeptInEffectData.Contains(MatchName) && ValueList is null && MetadataList is null)
             throw new InvalidOperationException($"'{MatchName}' is kept in its effect's data, not in a value record of its own: an edit to it would change nothing");
     }
 
     /// <summary>
     /// Refuses a value outside the range After Effects allows the property: a mask's feather (0 to 32,000 pixels per
     /// component), opacity (0 to 1) or expansion (-32,000 to 32,000 pixels), as its panel allows them; an effect
-    /// colour's channels (0 to 255); a checkbox other than 0 or 1; a popup choice that is not a whole number from 1 to
-    /// its number of items, or that names one of its separators; an integer slider's value that is not a whole number.
+    /// colour's channels (0 to 255, or from 0 in a project of 32 bits per channel); a checkbox other than 0 or 1; a popup
+    /// choice that is not a whole number from 1 to its number of items, or that names one of its separators; an integer
+    /// slider's value that is not a whole number.
     /// </summary>
     internal void CheckRange(double[] value)
     {
@@ -742,14 +761,19 @@ public class AepProperty
             return;
         switch (PropertyType)
         {
-            case PropertyType.Color when value.Any(v => v is < 0 or > 255):
-                throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' takes colour channels from 0 to 255");
+            case PropertyType.Color when value.Any(v => v < 0 || (!OverbrightColors && v > 255)):
+                throw new ArgumentOutOfRangeException(nameof(value), OverbrightColors
+                    ? $"'{MatchName}' takes colour channels from 0"
+                    : $"'{MatchName}' takes colour channels from 0 to 255 in a project of 8 or 16 bits per channel");
             case PropertyType.Boolean when value.Any(v => v is not (0 or 1)):
                 throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' is a checkbox: it takes 0 or 1");
             case PropertyType.Select:
                 // The item count is the u16 at pard byte 60 (EffectCraft's aep-format.md, section 3.7), the popup's
                 // own definition even where its names (pdnm) are missing.
                 var count = pard.Length >= 62 ? BinaryPrimitives.ReadUInt16BigEndian(pard.AsSpan(60)) : SelectOptions.Count;
+                // A count the definition does not give is not checked.
+                if (count == 0)
+                    break;
                 if (value.Any(v => v != Math.Floor(v) || v < 1 || v > count))
                     throw new ArgumentOutOfRangeException(nameof(value), $"'{MatchName}' is a popup of {count} items: it takes a whole number from 1 to {count}");
                 if (value.Any(v => v <= SelectOptions.Count && SelectOptions[(int)v - 1] == "(-"))

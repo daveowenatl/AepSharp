@@ -56,7 +56,8 @@ A value After Effects would not accept is refused with `ArgumentOutOfRangeExcept
 by `SetValue`, `AddKeyframe` and a key's `SetValue`:
 - a mask's feather below 0 or above 32,000, an opacity outside 0 to 1, or an expansion beyond 32,000 either way, as
   the mask's panel allows them;
-- an effect colour's channel outside 0 to 255;
+- an effect colour's channel outside 0 to 255, or below 0 in a project of 32 bits per channel, whose colour picker
+  allows colours beyond white;
 - a checkbox other than 0 or 1;
 - a popup choice that is not a whole number from 1 to its number of items, or that names one of its separators
   (the `(-` items of Invert's Channel);
@@ -65,14 +66,16 @@ by `SetValue`, `AddKeyframe` and a key's `SetValue`:
 A slider's own range is not checked yet. Every value the corpus and the private set store passes these checks.
 
 Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue, Master
-Saturation and Master Lightness, refuse every edit. After Effects keeps their values in the effect's data (its
-Histogram or Channel Range parameter), never in a value record of their own, so a record written for one would
-change nothing. Their `Value` is the default from the effect's definition, not the value After Effects shows.
+Saturation and Master Lightness, refuse every edit while they have no record. After Effects keeps their values in the
+effect's data (its Histogram or Channel Range parameter), never in a value record of their own, so a record written
+for one would change nothing. A record After Effects did write for one (keys or an expression, which no file has) stays
+editable. Their `Value` is the default from the effect's definition, not the value After Effects shows.
 
 A record still at its default carries a mark saying so (the `tdsb` chunk). A changed value, the first key or an
 added expression clears it, because After Effects saves every record it changed that way. That holds for all 8,914
 expressions of the private set, and for every static effect value that differs from its default. A value passed back
-as read changes nothing, and removing an expression that was a record's only change puts the mark back.
+as read changes nothing, and removing an expression that was a record's only change puts the mark back. Replacing an
+expression, and choosing another layer for a layer parameter, clear the mark too.
 
 A mask's properties are in `AepMask.Properties`: Mask Path (`ADBE Mask Shape`), Mask Feather (`ADBE Mask
 Feather`, two values in pixels), Mask Opacity (`ADBE Mask Opacity`, a fraction: 0.5 is 50%) and Mask Expansion

@@ -54,6 +54,20 @@ public class ValueRangeTests
         Assert.Equal([2.0], Parameter(reread, "ADBE Easy Levels2-0008").Value);
     }
 
+    // A record After Effects did write for one of them is its own: the refusal is for creating one.
+    [SkippableFact]
+    public void AParameterKeptInItsEffectsDataWithARecordIsNotRefusedForIt()
+    {
+        var project = AepProject.Open(CorpusFile("effects.aep"));
+        var parameter = Parameter(project, "ADBE Easy Levels2-0003");
+        var recorded = First(project, p => p.Definition is not null && p.PropertyType == PropertyType.OneD && p.ValueList is not null);
+        parameter.ValueList = recorded.ValueList;
+        parameter.MetadataList = recorded.MetadataList;
+
+        parameter.RefuseEdit(AepProperty.Edit.Value);
+        parameter.RefuseEdit(AepProperty.Edit.Expression);
+    }
+
     [SkippableFact]
     public void ACheckboxTakesZeroOrOne()
     {
@@ -72,11 +86,27 @@ public class ValueRangeTests
     {
         var project = AepProject.Open(CorpusFile("effects.aep"));
         var colour = First(project, p => p.Definition is not null && p.PropertyType == PropertyType.Color);
+        // As in a project of 8 or 16 bits per channel (this one has 32).
+        colour.OverbrightColors = false;
 
         AssertRefused<ArgumentOutOfRangeException>(project, () => colour.SetValue(255, 256, 0, 0));
         AssertRefused<ArgumentOutOfRangeException>(project, () => colour.SetValue(255, 0, -1, 0));
         colour.SetValue(255, 0, 128, 255);
         Assert.Equal([255.0, 0, 128, 255], Parameter(Reopen(project), colour.MatchName).Value);
+    }
+
+    // A project of 32 bits per channel allows colours beyond white.
+    [SkippableFact]
+    public void AColourOfA32BitProjectTakesChannelsBeyond255()
+    {
+        var project = AepProject.Open(CorpusFile("effects.aep"));
+        var colour = First(project, p => p.Definition is not null && p.PropertyType == PropertyType.Color);
+        Assert.Equal(BitsPerChannel.Bpc32, project.Depth);
+        Assert.True(colour.OverbrightColors);
+
+        AssertRefused<ArgumentOutOfRangeException>(project, () => colour.SetValue(255, -1, 0, 0));
+        colour.SetValue(255, 400, 0, 0);
+        Assert.Equal([255.0, 400, 0, 0], colour.Value);
     }
 
     [SkippableFact]
@@ -95,6 +125,19 @@ public class ValueRangeTests
         AssertRefused<ArgumentOutOfRangeException>(project, () => channel.AddKeyframe(0, count + 1));
         channel.SetValue(count);
         Assert.Equal([(double)count], Parameter(Reopen(project), "ADBE Invert-0001").Value);
+    }
+
+    // A popup whose definition gives no item count is not checked against one.
+    [SkippableFact]
+    public void APopupWithoutAnItemCountIsNotCheckedAgainstOne()
+    {
+        var project = AepProject.Open(CorpusFile("effects.aep"));
+        var channel = Parameter(project, "ADBE Invert-0001");
+        channel.Definition!.SetBytes(channel.Definition.GetBytes().AsSpan(0, 60).ToArray());
+        channel.SelectOptions = [];
+
+        channel.SetValue(40);
+        Assert.Equal([40.0], channel.Value);
     }
 
     [SkippableFact]

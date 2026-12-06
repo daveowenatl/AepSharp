@@ -59,15 +59,82 @@ public class WrittenMarkTests
     [SkippableFact]
     public void AValuePassedBackAsReadKeepsTheMark()
     {
+        var passed = 0;
         foreach (var file in CorpusAndPrivateFiles())
         {
             var original = File.ReadAllBytes(file);
             var project = AepProject.FromStream(new MemoryStream(original));
             var properties = AllProperties(project);
             foreach (var i in AtDefault(properties))
+            {
                 properties[i].SetValue(properties[i].Value!.ToArray());
+                passed++;
+            }
             Assert.Equal(original, Saved(project));
         }
+        Assert.True(passed > 0);
+    }
+
+    private static void MarkAtDefault(AepProperty p)
+    {
+        var tdsb = p.MetadataList!.FindByType("tdsb")!;
+        var flags = tdsb.GetBytes().ToArray();
+        flags[3] |= 2;
+        tdsb.SetBytes(flags);
+    }
+
+    // A project saved before the mark was kept can hold an expression whose record is still marked at its default:
+    // replacing the expression marks it written, and removing it afterwards does not put the mark back.
+    [SkippableFact]
+    public void AReplacedExpressionIsMarkedWritten()
+    {
+        var file = CorpusAndPrivateFiles().First(f => AllProperties(AepProject.Open(f)).Any(p => p.Expression is not null && p.MetadataList?.FindByType("tdsb") is not null));
+        var project = AepProject.Open(file);
+        var properties = AllProperties(project);
+        var i = properties.FindIndex(p => p.Expression is not null && p.MetadataList?.FindByType("tdsb") is not null);
+        MarkAtDefault(properties[i]);
+
+        properties[i].SetExpression("value * 2");
+        Assert.False(MarkedAtDefault(AllProperties(Reopen(project))[i]));
+
+        properties[i].SetExpression(null);
+        Assert.False(MarkedAtDefault(AllProperties(Reopen(project))[i]));
+    }
+
+    // A key added while the expression was on: removing the expression leaves the record written.
+    [SkippableFact]
+    public void AKeyAddedUnderAnExpressionStaysWrittenWhenTheExpressionIsRemoved()
+    {
+        var file = CorpusAndPrivateFiles().First(f => AtDefault(AllProperties(AepProject.Open(f))).Count > 0);
+        var project = AepProject.Open(file);
+        var properties = AllProperties(project);
+        var i = AtDefault(properties)[0];
+
+        properties[i].SetExpression("value");
+        properties[i].AddKeyframe(0, Changed(properties[i]));
+        properties[i].SetExpression(null);
+
+        Assert.False(MarkedAtDefault(AllProperties(Reopen(project))[i]));
+    }
+
+    // A layer parameter given another layer is marked written, and stays so when an expression added before is removed.
+    [Fact]
+    public void AChangedLayerReferenceIsMarkedWritten()
+    {
+        var project = AepProject.Open(Fixture("Property-01.aep"));
+        var properties = AllProperties(project);
+        var i = properties.FindIndex(p => p.PropertyType == PropertyType.LayerSelect && p.KeyframeCount == 0);
+        var control = properties[i];
+        var other = control.LayerScope!.First(l => l.Id != 0 && l.Id != control.LayerReferenceId);
+        MarkAtDefault(control);
+
+        control.SetExpression("value");
+        control.SetLayerReference(other);
+        control.SetExpression(null);
+
+        var read = AllProperties(Reopen(project))[i];
+        Assert.False(MarkedAtDefault(read));
+        Assert.Equal(other.Id, read.LayerReferenceId);
     }
 
     [SkippableFact]
