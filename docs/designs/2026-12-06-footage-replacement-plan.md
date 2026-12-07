@@ -487,7 +487,7 @@ the layer work depends on both.
   *Cost if wrong:* an exempted field that does matter goes unchecked until the trial's open in AE.
 - **T2: Ruling: a TIFF or Photoshop file's embedded profile is written with its own bytes, not AE's catalogued copy.** py-aep says the two copies differ only in rendering intent, which the profile ID leaves out, so `epid` comes out the same.
 
-  An untagged RGB TIFF or PSD, which AE records as carrying its sRGB copy, is recorded without an embedded profile, and the item's assigned profile stays. A non-RGB profile in a TIFF or PSD, which AE records by name (`empd`), is also left out. AepSharp bundles no ICC profiles, because their licences are unclear.
+  An untagged RGB TIFF or PSD, which AE records as carrying its sRGB copy, is recorded without an embedded profile, and the item's assigned profile stays. This overrides "What gets written" (`CLRS` from the embedded profile *or the format's default*) for that case: writing the default would mean bundling AE's sRGB profile bytes. A non-RGB profile in a TIFF or PSD, which AE records by name (`empd`), is also left out. AepSharp bundles no ICC profiles, because their licences are unclear.
 
   *Cost if wrong:* an untagged TIFF or PSD replacing an item that had no assignment is read in the working space rather than as sRGB.
 - **T2: Ruling: the tests are named `FootageWriteTests`, not `FootageSourceTests`.** They test what gets written, as `MediaProbeTests` tests what gets probed.
@@ -554,6 +554,10 @@ the layer work depends on both.
 - **Review: Ruling: left as they are, for After Effects to settle.** A TIFF with Photoshop data (tag 37724) reads as having alpha even without a layer block, as py-aep does. `SetSource` on a null layer keeps the null switch. A re-scaled animated anchor keeps its cached segment lengths, which are in the stored fractions' units if After Effects caches them that way.
 
   *Cost if wrong:* each is a trial measure, not a crash.
+
+- **CodeRabbit: Ruling: a file cut short is refused, as far as the format allows without decoding.** The probe walks a PNG's chunks to IEND (with an IDAT), a GIF's blocks to its trailer, a BigTIFF's whole directory, and checks that a BMP holds its pixel array; JPEG, TIFF pixel data and PSD stay header-only. A profile over 16 MiB in a TIFF or PSD is skipped unread, and a PSD's resources are walked rather than read whole. The 1-bit data size stays a ruling for After Effects to settle (above).
+
+  *Cost if wrong:* a PNG without IEND or a GIF without its trailer that After Effects would have opened is refused.
 
 ## Implementation Tasks
 

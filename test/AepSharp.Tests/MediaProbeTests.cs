@@ -171,6 +171,11 @@ public class MediaProbeTests
                 U32(ifd, (uint)(dataAt + data.Count));
                 data.AddRange(d);
             }
+            else if (t.Type == 3 && t.Count == 2) // two SHORTs inline, the first in the high half
+            {
+                U16(ifd, (ushort)(t.Value >> 16));
+                U16(ifd, (ushort)t.Value);
+            }
             else if (t.Type == 3)
             {
                 U16(ifd, (ushort)t.Value);
@@ -246,25 +251,30 @@ public class MediaProbeTests
         Assert.Equal((true, 32, 3, 4), (info.HasAlpha, info.Depth, info.LayerCount, info.PixelChannels));
     }
 
-    [Fact]
-    public void BigTiffIsRead()
+    // A big-endian BigTIFF whose directory holds these SHORT tags.
+    private static byte[] BigTiff(params (ushort Tag, ushort Value)[] tags)
     {
-        var b = new byte[16 + 8 + 5 * 20 + 8];
+        var b = new byte[16 + 8 + tags.Length * 20 + 8];
         "MM"u8.CopyTo(b);
         BinaryPrimitives.WriteUInt16BigEndian(b.AsSpan(2), 43);
         BinaryPrimitives.WriteUInt16BigEndian(b.AsSpan(4), 8);
         BinaryPrimitives.WriteUInt64BigEndian(b.AsSpan(8), 16);
-        BinaryPrimitives.WriteUInt64BigEndian(b.AsSpan(16), 5);
-        (ushort tag, ushort value)[] tags = [(0x100, 70), (0x101, 50), (0x102, 8), (0x106, 2), (0x115, 3)];
+        BinaryPrimitives.WriteUInt64BigEndian(b.AsSpan(16), (ulong)tags.Length);
         for (var i = 0; i < tags.Length; i++)
         {
             var e = b.AsSpan(24 + 20 * i);
-            BinaryPrimitives.WriteUInt16BigEndian(e, tags[i].tag);
+            BinaryPrimitives.WriteUInt16BigEndian(e, tags[i].Tag);
             BinaryPrimitives.WriteUInt16BigEndian(e[2..], 3);
             BinaryPrimitives.WriteUInt64BigEndian(e[4..], 1);
-            BinaryPrimitives.WriteUInt16BigEndian(e[12..], tags[i].value);
+            BinaryPrimitives.WriteUInt16BigEndian(e[12..], tags[i].Value);
         }
-        var info = Probe(".tif", b);
+        return b;
+    }
+
+    [Fact]
+    public void BigTiffIsRead()
+    {
+        var info = Probe(".tif", BigTiff((0x100, 70), (0x101, 50), (0x102, 8), (0x106, 2), (0x115, 3)));
         Assert.Equal((70, 50, 24), (info.Width, info.Height, info.Depth));
     }
 
@@ -295,23 +305,21 @@ public class MediaProbeTests
     [Fact]
     public void BmpIsAlwaysRgbaAndATopDownHeightIsPositive()
     {
-        var b = new byte[14 + 40];
-        "BM"u8.CopyTo(b);
-        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(14), 40);
-        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(18), 90);
-        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(22), -45);
-        var info = Probe(".bmp", b);
+        var info = Probe(".bmp", Bmp(90, -45));
         Assert.Equal((MediaFormat.Bmp, 90, 45, true, 32), (info.Format, info.Width, info.Height, info.HasAlpha, info.Depth));
     }
 
     [Fact]
     public void BmpCoreHeader()
     {
-        var b = new byte[14 + 12];
+        var b = new byte[14 + 12 + 24 * 5]; // 7 pixels of 24 bits: 21 bytes a row, padded to 24
         "BM"u8.CopyTo(b);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(10), 26);
         BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(14), 12);
         BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(18), 7);
         BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(20), 5);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(22), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(24), 24);
         Assert.Equal((7, 5), (Probe(".bmp", b).Width, Probe(".bmp", b).Height));
     }
 
@@ -490,11 +498,10 @@ public class MediaProbeTests
     [Fact]
     public void ACorruptLengthDoesNotAllocateIt()
     {
-        // An iCCP chunk claiming 4 GB in a tiny file: the read is clamped to what the file holds.
+        // An iCCP chunk claiming 4 GB in a tiny file runs past its end: refused, without reading it.
         var bytes = Png(8, 8, 8, 2, Chunk("iCCP", [1, 2, 3]));
         BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(33), 0xFFFFFFF0);
-        var info = Probe(".png", bytes);
-        Assert.Null(info.IccProfile);
+        Assert.Throws<InvalidDataException>(() => Probe(".png", bytes));
     }
 
     // ---- damaged and hostile headers ----
@@ -506,13 +513,20 @@ public class MediaProbeTests
         Assert.Equal(MediaProbe.MaxProfile, Probe(".png", Png(8, 8, 8, 2, Iccp(new byte[MediaProbe.MaxProfile]))).IccProfile!.Length);
     }
 
-    private static byte[] Bmp(int width, int height, string signature = "BM")
+    /// <summary>An uncompressed BMP (BITMAPINFOHEADER) with its pixel array, rows padded to four bytes; a negative height
+    /// is top-down.</summary>
+    internal static byte[] Bmp(int width, int height, string signature = "BM", ushort bits = 24)
     {
-        var b = new byte[54];
+        var row = (Math.Abs(width) * bits + 31) / 32 * 4;
+        var b = new byte[54 + row * Math.Abs(height)];
         Encoding.ASCII.GetBytes(signature).CopyTo(b, 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(2), (uint)b.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(10), 54);
         BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(14), 40);
         BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(18), width);
         BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(22), height);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(26), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(28), bits);
         return b;
     }
 
@@ -554,4 +568,75 @@ public class MediaProbeTests
     [InlineData("/Volumes/m/cta", null)]
     [InlineData("/Volumes/m/cta.mov", null)]
     public void TheFormatFollowsTheExtension(string path, string? format) => Assert.Equal(format, MediaProbe.FormatOf(path)?.ToString());
+
+    // ---- files cut short, and headers that name no image (PR #58 review) ----
+
+    public static TheoryData<string, byte[]> TruncatedFiles()
+    {
+        var png = Png(8, 8, 8, 2);
+        var gif = Gif(1, 0);
+        var bmp = Bmp(8, 6);
+        return new()
+        {
+            { ".png", png[..33] },                        // ends after IHDR, before any image data
+            { ".png", png[..^12] },                       // no IEND
+            { ".bmp", bmp[..54] },                        // the header without its pixels
+            { ".bmp", bmp[..^1] },                        // one byte short
+            { ".gif", gif[..^1] },                        // no trailer
+            { ".gif", gif[..(gif.Length - 4)] },          // cut inside the frame's image data
+            { ".gif", gif[..(13 + 6 + 8 + 1)] },          // ends just after the image separator
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(TruncatedFiles))]
+    public void AFileCutShortIsMalformed(string extension, byte[] bytes) =>
+        Assert.Throws<InvalidDataException>(() => Probe(extension, bytes));
+
+    [Fact]
+    public void APngWithoutImageDataIsMalformed()
+    {
+        byte[] png = [.. Png(8, 8, 8, 2)[..33], .. Chunk("IEND", [])];
+        Assert.Throws<InvalidDataException>(() => Probe(".png", png));
+    }
+
+    [Fact]
+    public void ABigTiffDirectoryThatRunsOffTheEndIsMalformed()
+    {
+        var b = BigTiff((0x100, 70), (0x101, 50), (0x102, 8), (0x106, 2), (0x115, 3));
+        BinaryPrimitives.WriteUInt64BigEndian(b.AsSpan(16), 6); // six entries declared, five present
+        Assert.Throws<InvalidDataException>(() => Probe(".tif", b[..^8]));
+    }
+
+    [Theory]
+    [InlineData(0)]  // no image data
+    [InlineData(32)] // a compressed colour-mapped type After Effects doesn't list
+    public void ATargaOfNoSupportedTypeIsMalformed(byte imageType) =>
+        Assert.Throws<InvalidDataException>(() => Probe(".tga", Tga(imageType, 24)));
+
+    [Fact]
+    public void AGifWithoutAnImageIsMalformed() =>
+        Assert.Throws<InvalidDataException>(() => Probe(".gif", Gif(0, 0)));
+
+    // ExtraSamples lists one value per extra sample: an alpha among them counts, wherever it falls.
+    [Theory]
+    [InlineData(5, new ushort[] { 0, 2 })]    // inline (two SHORTs)
+    [InlineData(6, new ushort[] { 0, 0, 1 })] // stored by offset
+    public void ATiffAlphaAmongItsExtraSamplesCounts(int samples, ushort[] extra)
+    {
+        var data = extra.SelectMany(v => new byte[] { (byte)(v >> 8), (byte)v }).ToArray();
+        Tag tag = extra.Length <= 2 ? new(0x152, 3, (uint)extra.Length, (uint)(extra[0] << 16 | extra[1])) : new(0x152, 3, (uint)extra.Length, 0, data);
+        var info = Probe(".tif", Tiff(false, [.. RgbTags(samples), tag]));
+        Assert.Equal((true, 4, 1), (info.HasAlpha, info.PixelChannels, info.LayerCount));
+    }
+
+    [Fact]
+    public void AProfilePastTheCapInATiffOrPhotoshopFileIsLeftOut()
+    {
+        var big = new byte[MediaProbe.MaxProfile + 1];
+        Assert.Null(Probe(".tif", Tiff(false, [.. RgbTags(3), new(34675, 7, (uint)big.Length, 0, big)])).IccProfile);
+        Assert.Null(Probe(".psd", Psd(1, 3, 8, 3, Resource(1039, big), Flattened)).IccProfile);
+        var max = new byte[MediaProbe.MaxProfile];
+        Assert.Equal(max.Length, Probe(".psd", Psd(1, 3, 8, 3, Resource(1039, max), Flattened)).IccProfile!.Length);
+    }
 }

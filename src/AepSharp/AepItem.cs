@@ -86,7 +86,7 @@ public class AepItem
         DurationSeconds = 0;
         Framerate = 0;
         SourcePath = path;
-        if (NameBlock is null || Text(NameBlock.GetBytes()).Length == 0)
+        if (string.IsNullOrEmpty(NameBlock?.ToAsciiString())) // as Parse reads it
             Name = FileNameOf(path);
         SourceReplaced = true;
         if (Project is not null)

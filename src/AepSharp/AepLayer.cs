@@ -184,6 +184,18 @@ public class AepLayer
         }
     }
 
+    /// <summary>What the layer's effect parameters, those inside groups included, read and write with: the layer's
+    /// aspect (null when it has no size) and whether colours may go past 255.</summary>
+    internal void SetEffectContext(double? aspect, bool overbrightColors)
+    {
+        foreach (var parameter in Descendants(Effects))
+        {
+            if (aspect is { } a)
+                parameter.LayerAspect = a;
+            parameter.OverbrightColors = overbrightColors;
+        }
+    }
+
     // A point parameter's record holds the layer's aspect (tdb4 @24, a double; EffectValueRecord): rewritten in place
     // when the source's aspect changes (D12).
     private void SetLayerAspect(double aspect)

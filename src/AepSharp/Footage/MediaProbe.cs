@@ -7,8 +7,10 @@ namespace AepSharp.Footage;
 /// <summary>
 /// Reads a still image's header as After Effects describes the file in a footage item's <c>sspc</c>, <c>opti</c> and
 /// <c>CLRS</c>: size, alpha, the pixel depth After Effects caches, and the embedded colour profile. Ported from py-aep's
-/// <c>resolvers/media_probe.py</c> (MIT), whose rules were measured on After Effects 2026 imports. Only headers are
-/// read, and every read is clamped to the bytes the file holds, so a corrupt length can't allocate it.
+/// <c>resolvers/media_probe.py</c> (MIT), whose rules were measured on After Effects 2026 imports. Pixels are never
+/// decoded, but a PNG's chunks, a GIF's blocks and a BMP's pixel array must all be in the file, so a file cut short
+/// (an interrupted copy) is refused; a JPEG, TIFF or Photoshop file is checked only as far as its header. Every read is
+/// clamped to the bytes the file holds, and a profile larger than <see cref="MaxProfile"/> is skipped unread.
 /// </summary>
 internal static class MediaProbe
 {
@@ -114,27 +116,34 @@ internal static class MediaProbe
         return new MediaInfo(MediaFormat.Png) { Width = Size(width), Height = Size(height), HasAlpha = alpha || trns, Depth = depth, IccProfile = icc };
     }
 
-    // The tRNS presence and the iCCP profile, both of which come before the image data.
+    // The tRNS presence and the iCCP profile, both of which come before the image data. Every chunk is walked to IEND
+    // (bodies skipped): one that runs past the end of the file, or a file without image data or IEND, is cut short.
     private static (bool Trns, byte[]? Icc) PngColorChunks(Reader r)
     {
-        bool trns = false;
+        bool trns = false, image = false;
         byte[]? icc = null;
-        while (r.Left >= 8)
+        while (true)
         {
             var length = r.U32();
             var type = r.Ascii(4);
-            if (type is "IDAT" or "IEND")
+            if (length + 4L > r.Left)
+                throw new InvalidDataException($"A PNG file cut short in its {type} chunk");
+            if (type == "IEND")
                 break;
-            if (type == "tRNS")
+            if (type == "IDAT")
+                image = true;
+            else if (type == "tRNS" && !image)
                 trns = true;
-            else if (type == "iCCP")
+            else if (type == "iCCP" && !image && length <= MaxProfile)
             {
-                icc = Iccp(r.UpTo(length));
+                icc = Iccp(r.Bytes((int)length));
                 r.Skip(4);
                 continue;
             }
             r.Skip(length + 4L);
         }
+        if (!image)
+            throw new InvalidDataException("A PNG file without image data (IDAT)");
         return (trns, icc);
     }
 
@@ -227,6 +236,7 @@ internal static class MediaProbe
         public int Samples = 1, Bits = 1, Photometric = 2;
         public bool ExtraAlpha;
         public long? BitsOffset;
+        public (long Offset, long Count)? ExtraSamples;
         public (long Offset, long Length)? Icc, Photoshop;
     }
 
@@ -268,7 +278,10 @@ internal static class MediaProbe
                     break;
                 case 0x106: t.Photometric = (int)value; break;
                 case 0x115: t.Samples = (int)value; break;
-                case 0x152: t.ExtraAlpha = length <= 2 && value is 1 or 2; break; // (un)associated alpha
+                case 0x152: // ExtraSamples, one SHORT each: 1 and 2 are (un)associated alpha
+                    if (length > 2) t.ExtraSamples = (r.U32(entry, 8), length);
+                    else t.ExtraAlpha = InlineShorts(r, entry, 8, (int)length).Any(v => v is 1 or 2);
+                    break;
                 case TiffPhotoshopTag: t.Photoshop = (value, length); break;
                 case TiffIccTag when length > 4: t.Icc = (value, length); break;
             }
@@ -285,9 +298,7 @@ internal static class MediaProbe
         var count = r.U64();
         for (ulong i = 0; i < count; i++)
         {
-            if (r.Left < 20)
-                break;
-            var entry = r.Bytes(20);
+            var entry = r.Bytes(20); // a directory that runs past the end of the file is cut short
             var tag = r.U16(entry, 0);
             var type = r.U16(entry, 2);
             var length = (long)r.U64(entry, 4);
@@ -319,10 +330,16 @@ internal static class MediaProbe
                     break;
                 case 0x106: t.Photometric = (int)value; break;
                 case 0x115: t.Samples = (int)value; break;
-                case 0x152: t.ExtraAlpha = length <= 4 && value is 1 or 2; break;
+                case 0x152:
+                    if (length > 4) t.ExtraSamples = ((long)r.U64(entry, 12), length);
+                    else t.ExtraAlpha = InlineShorts(r, entry, 12, (int)length).Any(v => v is 1 or 2);
+                    break;
             }
         }
     }
+
+    private static IEnumerable<ushort> InlineShorts(Reader r, byte[] entry, int at, int count) =>
+        Enumerable.Range(0, count).Select(i => r.U16(entry, at + 2 * i));
 
     // After Effects gives a TIFF alpha for a sample beyond its colour channels, or for Photoshop layer data. CMYK and
     // YCbCr read as RGB. A palette's alpha sample isn't counted in the channels or layers.
@@ -334,8 +351,14 @@ internal static class MediaProbe
             r.Seek(at);
             bits = r.U16();
         }
+        if (t.ExtraSamples is { } extra)
+        {
+            r.Seek(extra.Offset);
+            var values = r.Bytes((int)Math.Min(extra.Count, 64) * 2);
+            t.ExtraAlpha = Enumerable.Range(0, values.Length / 2).Any(i => r.U16(values, 2 * i) is 1 or 2);
+        }
         byte[]? icc = null;
-        if (t.Icc is { } span)
+        if (t.Icc is { } span && span.Length <= MaxProfile)
         {
             r.Seek(span.Offset);
             icc = r.UpTo(span.Length);
@@ -405,6 +428,8 @@ internal static class MediaProbe
         var header = r.Bytes(18);
         r.Little = true;
         var imageType = header[2];
+        if (imageType is not (1 or 2 or 3 or 9 or 10 or 11))
+            throw new InvalidDataException(imageType == 0 ? "A Targa file with no image" : $"A Targa image of type {imageType}, which isn't read");
         var bits = header[16];
         var alpha = bits == 32;
         var depth = imageType switch { 1 or 9 => bits, 3 or 11 => GrayDepth(bits), _ => ColorDepth(alpha, 8) };
@@ -417,18 +442,29 @@ internal static class MediaProbe
         if (r.Ascii(2) != "BM")
             throw new InvalidDataException("Not a BMP file (bad signature)");
         r.Little = true;
-        r.Skip(12);
-        long width, height;
+        r.Skip(8);
+        var pixelsAt = r.U32();
+        long width, height, bits, compression = 0, imageSize = 0;
         if (r.U32() == 12) // OS/2 BITMAPCOREHEADER
         {
             width = r.U16();
             height = r.U16();
+            r.Skip(2);
+            bits = r.U16();
         }
         else
         {
             width = r.U32();
             height = Math.Abs((long)(int)r.U32()); // negative: top-down
+            r.Skip(2);
+            bits = r.U16();
+            compression = r.U32();
+            imageSize = r.U32();
         }
+        // Uncompressed rows are padded to four bytes; a compressed image gives its size (0 when it doesn't).
+        var pixels = compression is 0 or 3 or 6 ? (width * bits + 31) / 32 * 4 * height : imageSize;
+        if (pixelsAt + pixels > r.Position + r.Left)
+            throw new InvalidDataException($"A BMP file cut short: {pixels} bytes of pixels from byte {pixelsAt}, in {r.Position + r.Left}");
         return new MediaInfo(MediaFormat.Bmp) { Width = Size(width), Height = Size(height), HasAlpha = true, Depth = ColorDepth(true, 8) };
     }
 
@@ -446,6 +482,8 @@ internal static class MediaProbe
         if ((packed & 0x80) != 0)
             r.Skip(3 * (1 << ((packed & 7) + 1)));
         var (frames, delay) = GifTiming(r);
+        if (frames == 0)
+            throw new InvalidDataException("A GIF file without an image");
         var info = new MediaInfo(MediaFormat.Gif) { Width = Size(width), Height = Size(height), HasAlpha = true, Depth = ColorDepth(true, 8) };
         if (frames < 2)
             return info;
@@ -456,12 +494,13 @@ internal static class MediaProbe
         return info with { DurationSeconds = duration, FrameRate = Math.Round(frames / duration, 3) };
     }
 
-    // The image count and the summed Graphic Control delays, in hundredths of a second.
+    // The image count and the summed Graphic Control delays, in hundredths of a second. Every block is walked to the
+    // trailer: a file that ends before it, or holds something that isn't a block, is cut short.
     private static (int Frames, long Delay) GifTiming(Reader r)
     {
         int frames = 0;
         long delay = 0;
-        while (r.Left > 0)
+        while (true)
         {
             var block = r.U8();
             if (block == 0x3B) // trailer
@@ -478,29 +517,27 @@ internal static class MediaProbe
             }
             else if (block == 0x2C) // image descriptor
             {
-                frames++;
-                r.Skip(8);
-                if (r.Left == 0)
-                    break;
+                r.Bytes(8);
                 var packed = r.U8();
                 if ((packed & 0x80) != 0)
-                    r.Skip(3 * (1 << ((packed & 7) + 1)));
-                r.Skip(1); // LZW minimum code size
+                    r.Bytes(3 * (1 << ((packed & 7) + 1)));
+                r.U8(); // LZW minimum code size
                 SkipSubBlocks(r);
+                frames++;
             }
             else
-                break; // not a block: the stream can't be walked further
+                throw new InvalidDataException($"A GIF file with 0x{block:X2} where a block belongs");
         }
         return (frames, delay);
     }
 
+    // Data sub-blocks up to their terminator, each of which must be in the file.
     private static void SkipSubBlocks(Reader r)
     {
-        while (r.Left > 0)
+        for (int size; (size = r.U8()) != 0;)
         {
-            var size = r.U8();
-            if (size == 0)
-                return;
+            if (size > r.Left)
+                throw new EndOfStreamException("A GIF data block past the end of the file");
             r.Skip(size);
         }
     }
@@ -556,21 +593,28 @@ internal static class MediaProbe
         double aspect = 1;
         byte[]? icc = null;
         r.Skip(r.U32()); // colour mode data
-        var section = r.UpTo(r.U32());
-        var at = 0;
-        while (at + 10 <= section.Length && section.AsSpan(at, 4).SequenceEqual("8BIM"u8))
+        var sectionLength = r.U32();
+        var end = r.Position + Math.Min(sectionLength, r.Left);
+        // Each resource: 8BIM, its id, a Pascal name padded to even, and a body padded to even. Bodies are skipped
+        // unless kept, so a large section is never read whole.
+        while (r.Position + 10 <= end)
         {
-            var id = BinaryPrimitives.ReadUInt16BigEndian(section.AsSpan(at + 4));
-            at += 6 + ((section[at + 6] + 2) & ~1); // the Pascal name, padded to even
-            if (at + 4 > section.Length)
+            if (r.Ascii(4) != "8BIM")
                 break;
-            var size = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(section.AsSpan(at)), (uint)(section.Length - at - 4));
-            var body = section.AsSpan(at + 4, size);
+            var id = r.U16();
+            r.Skip((r.U8() + 2 & ~1) - 1);
+            if (r.Position + 4 > end)
+                break;
+            var size = Math.Min(r.U32(), end - r.Position);
+            var next = r.Position + size + (size & 1);
             if (id == 1064 && size >= 12)
-                aspect = BinaryPrimitives.ReadDoubleBigEndian(body[4..]);
-            else if (id == 1039)
-                icc = body.ToArray();
-            at += 4 + size + (size & 1);
+            {
+                r.Skip(4);
+                aspect = BitConverter.Int64BitsToDouble((long)r.U64());
+            }
+            else if (id == 1039 && size <= MaxProfile)
+                icc = r.Bytes((int)size);
+            r.Seek(Math.Min(next, end));
         }
         return (aspect > 0 && double.IsFinite(aspect) ? LimitDenominator(aspect, 100) : 1, icc);
     }

@@ -198,9 +198,12 @@ relative to the saved project, which After Effects falls back to when the absolu
 stores none. A merged Photoshop file reads back as `Photoshop` footage, as After Effects' own do; other stills read as
 `Image`. These are refused: a path that isn't absolute (a Windows device path such as `\\?\C:\…` included), a path
 whose extension names another format than the file read (After Effects picks the importer by the extension), an item
-that isn't a file or has a proxy, an audio-only item, a file that is missing, damaged, without a size or of an
-unsupported kind (movies, an animated GIF, which After Effects reads as one, image sequences and one layer of a
-Photoshop file aren't supported yet), and an image more than 32,767 pixels wide or tall. An embedded colour profile
+that isn't a file or has a proxy, an audio-only item, a file that is missing, damaged, cut short, without a size or of
+an unsupported kind (movies, an animated GIF, which After Effects reads as one, image sequences and one layer of a
+Photoshop file aren't supported yet), and an image more than 32,767 pixels wide or tall. A file counts as cut short
+when a PNG's chunks, a GIF's blocks or a BMP's pixels don't all fit in it (a PNG without IEND or a GIF without its
+trailer included); a JPEG, TIFF or Photoshop file is checked only as far as its header. An item that held a movie or a
+sequence can still take a still. An embedded colour profile
 larger than 16 MiB, which no real profile is, is left out. Expressions that refer to an item or layer by a name that
 follows the new file are not updated.
 

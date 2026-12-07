@@ -19,6 +19,9 @@ public class AliasTests
         """{"ascendcount_base":0,"ascendcount_target":0,"fullpath":"D:\\media\\cta.png","platform":1,"server_name":"","server_volume_name":"","target_is_folder":false}""")]
     [InlineData(@"\\render\jobs\a\cta.png",
         """{"ascendcount_base":0,"ascendcount_target":0,"fullpath":"\\\\render\\jobs\\a\\cta.png","platform":1,"server_name":"render","server_volume_name":"jobs","target_is_folder":false}""")]
+    // Windows takes either slash in a UNC path: the share ends at the first of them.
+    [InlineData(@"\\render\jobs/a/cta.png",
+        """{"ascendcount_base":0,"ascendcount_target":0,"fullpath":"\\\\render\\jobs/a/cta.png","platform":1,"server_name":"render","server_volume_name":"jobs","target_is_folder":false}""")]
     public void TheRecordFollowsThePathsStyle(string path, string json) =>
         Assert.Equal(json, Encoding.UTF8.GetString(FootageSource.Alias(path, 0, 0)));
 
@@ -44,6 +47,8 @@ public class AliasTests
     [InlineData(@"\\s\one\p.aep", @"\\s\two\x.png", 0, 0)] // another share
     [InlineData(@"\\s\one\a\p.aep", @"\\S\ONE\b\x.png", 2, 2)]
     [InlineData("/Users/me/p.aep", @"C:\Users\me\x.png", 0, 0)] // another style
+    [InlineData("/Volumes/Media/p.aep", "/./Volumes/Media/x.png", 1, 1)] // "." names the folder it's in, as in PurePath
+    [InlineData(@"\\s\one\a\p.aep", @"\\s\one/b/x.png", 2, 2)]
     public void RelativeCounts(string project, string target, int toProject, int toTarget) =>
         Assert.Equal((toProject, toTarget), FootageSource.RelativeCounts(project, target));
 
@@ -81,7 +86,8 @@ public class AliasTests
         item.ReplaceSource(media);
         var inTree = Alas(project, item.Id);
         Assert.Contains("\"ascendcount_base\":0,\"ascendcount_target\":0,", inTree);
-        Assert.Contains($"\"fullpath\":{System.Text.Json.JsonSerializer.Serialize(media)}", inTree);
+        using (var json = System.Text.Json.JsonDocument.Parse(inTree))
+            Assert.Equal(media, json.RootElement.GetProperty("fullpath").GetString());
 
         var saved = Path.Combine(scratch.Folder, "projects", "job.aep");
         Directory.CreateDirectory(Path.GetDirectoryName(saved)!);

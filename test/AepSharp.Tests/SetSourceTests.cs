@@ -175,6 +175,28 @@ public class SetSourceTests
         Assert.All(reread.Effects.SelectMany(e => e.Properties).Where(p => PointRecord(p) is not null), p => Assert.Equal(1.0, Aspect(p), 9));
     }
 
+    // A point inside an effect's group holds the layer's aspect as a direct one does: read with it, and rewritten.
+    [SkippableFact]
+    public void APointInsideAnEffectGroupFollowsTheLayersAspect()
+    {
+        var project = AepProject.Open(CorpusFile("effects.aep"));
+        var layer = Comp(project, "218-fx-point").CompositionLayers.Single(l => l.SourceId == 26); // 1920x1080
+        var effect = layer.Effects.First(e => e.Properties.Any(p => PointRecord(p) is not null));
+        var point = effect.Properties.First(p => PointRecord(p) is not null);
+        var group = new AepProperty { MatchName = "ADBE Group", PropertyType = PropertyType.Group };
+        effect.PropertyList.Remove(point);
+        group.PropertyList.Add(point);
+        effect.PropertyList.Add(group);
+        point.LayerAspect = 1;
+        point.OverbrightColors = false;
+
+        layer.SetEffectContext(1920.0 / 1080, overbrightColors: true);
+        Assert.Equal((1920.0 / 1080, true), (point.LayerAspect, point.OverbrightColors));
+
+        layer.SetSource(project.Items[186]); // 100x100
+        Assert.Equal(1.0, Aspect(point), 9);
+    }
+
     private static byte[]? PointRecord(AepProperty p) =>
         p.ValueList?.FindByType("tdb4")?.GetBytes() is { Length: >= 32 } tdb4 && tdb4[7] == 3 ? tdb4 : null;
 

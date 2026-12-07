@@ -12,13 +12,13 @@ public class ReplaceSourceTests
 {
     private static RifxBlock Block(string type, byte[] data) => new() { Type = type, Size = (uint)data.Length, Data = data };
 
-    private static AepItem Footage(string name = "", RifxList? pin = null, bool proxy = false)
+    private static AepItem Footage(string name = "", RifxList? pin = null, bool proxy = false, byte[]? nameBytes = null)
     {
         var idta = new byte[20];
         BinaryPrimitives.WriteUInt16BigEndian(idta, 0x07);
         BinaryPrimitives.WriteUInt32BigEndian(idta.AsSpan(16), 42);
         var item = new RifxList { Identifier = "Item" };
-        item.Blocks.Add(Block("Utf8", Encoding.UTF8.GetBytes(name)));
+        item.Blocks.Add(Block("Utf8", nameBytes ?? Encoding.UTF8.GetBytes(name)));
         item.Blocks.Add(Block("idta", idta));
         item.Blocks.Add(new RifxBlock { Type = "LIST", Data = pin ?? FootageWriteTests.MoviePin() });
         if (proxy)
@@ -39,19 +39,7 @@ public class ReplaceSourceTests
 
     private static byte[] Png(int width = 320, int height = 200) => MediaProbeTests.Png(width, height, 8, 6);
 
-    private static byte[] Bmp(int width, int height)
-    {
-        var b = new byte[54];
-        "BM"u8.CopyTo(b);
-        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(2), 54);
-        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(10), 54);
-        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(14), 40);
-        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(18), width);
-        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(22), height);
-        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(26), 1);
-        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(28), 24);
-        return b;
-    }
+    private static byte[] Bmp(int width, int height) => MediaProbeTests.Bmp(width, height);
 
     private static string Code(AepItem item) => Encoding.ASCII.GetString(item.SourcePin!.FindByType("sspc")!.GetBytes(), 0x16, 4);
 
@@ -100,6 +88,28 @@ public class ReplaceSourceTests
         Assert.Equal("IMIO", Code(item));
         item.ReplaceSource(@"D:\media\cta.bmp", bmp.Path);
         Assert.Equal("STIL", Code(item));
+    }
+
+    // A file cut short (an interrupted download) is refused before the item changes.
+    [Fact]
+    public void AFileCutShortIsRefusedAndTheItemKeepsItsSource()
+    {
+        using var bmp = new TempFile(".bmp", Bmp(8, 6)[..54]);
+        var item = Footage();
+        var (path, width, height) = (item.SourcePath, item.Width, item.Height);
+        Assert.Throws<InvalidDataException>(() => item.ReplaceSource("/Volumes/media/cta.bmp", bmp.Path));
+        Assert.Equal((path, width, height), (item.SourcePath, item.Width, item.Height));
+    }
+
+    // A name record holding an empty wrapped string reads as no name, here as when the project is parsed.
+    [Fact]
+    public void AnEmptyWrappedNameIsNoName()
+    {
+        using var png = new TempFile(".png", Png());
+        var item = Footage(nameBytes: [.. "Utf8"u8, 0, 0, 0, 0]);
+        Assert.Equal("", item.Name);
+        item.ReplaceSource("/Volumes/media/cta.png", png.Path);
+        Assert.Equal("cta.png", item.Name);
     }
 
     public static TheoryData<string> PathsOfNoStyle => new() { "cta.png", @"media\cta.png", "./cta.png", "C:cta.png", @"\\server", "",

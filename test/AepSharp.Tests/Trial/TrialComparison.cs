@@ -79,13 +79,16 @@ internal static class TrialComparison
     /// <summary>The error <paramref name="dump"/> recorded reading what <paramref name="o"/> observes, if any.</summary>
     private static string? ReferenceError(Observation o, TrialDump dump)
     {
-        if (o.Kind is ObservationKind.SampleAt or ObservationKind.LayerName or ObservationKind.LayerEnabled or ObservationKind.MarkerComment or ObservationKind.LayerSource)
+        if (o.Kind is ObservationKind.SampleAt or ObservationKind.LayerName or ObservationKind.LayerEnabled or ObservationKind.MarkerComment)
             return null;
         if (o.Kind is ObservationKind.ItemName or ObservationKind.ItemColor or ObservationKind.ItemSource)
             return dump.Items.Where(i => i.Name == o.Text).ToList() is [var item] ? item.Error : null;
         var layer = dump.Comps.Where(x => x.Name == o.Comp).ToList() is [var comp] ? comp.Layers.FirstOrDefault(l => l.Index == o.Layer) : null;
         if (layer is null) return null;
         if (o.Kind == ObservationKind.TextRuns) return TextReadFailed(layer.Error) ? layer.Error : null;
+        // dump.jsx records a source it couldn't read as null, with a "source: …" error.
+        if (o.Kind == ObservationKind.LayerSource)
+            return layer.Error?.Split("; ").Any(e => e.StartsWith("source:", StringComparison.Ordinal)) == true ? layer.Error : null;
         return layer.Props.FirstOrDefault(p => p.Path == o.Path)?.Error;
     }
 

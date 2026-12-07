@@ -36,11 +36,15 @@ internal sealed class FootageSource(RifxList pin)
         if (path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/')
             return PathStyle.Drive;
         // A UNC path names a server and a share; a device path (\\?\ or \\.\) names neither.
-        if (path.StartsWith(@"\\", StringComparison.Ordinal) && path[2..].Split('\\') is [{ Length: > 0 } server, { Length: > 0 }, ..]
-            && server is not ("?" or "."))
+        if (UncShare(path) is ({ } server, _) && server is not ("?" or "."))
             return PathStyle.Unc;
         return null;
     }
+
+    // The server and share of a path that starts \\server\share, either slash separating them as Windows allows.
+    private static (string Server, string Share)? UncShare(string path) =>
+        path.StartsWith(@"\\", StringComparison.Ordinal) && path[2..].Split(['\\', '/']) is [{ Length: > 0 } server, { Length: > 0 } share, ..]
+            ? (server, share) : null;
 
     /// <summary>
     /// The path record (<c>alas</c>) of a single file, as After Effects writes it: compact JSON with sorted keys (py-aep's
@@ -52,9 +56,7 @@ internal sealed class FootageSource(RifxList pin)
     internal static byte[] Alias(string path, int toProject, int toTarget)
     {
         var style = StyleOf(path) ?? throw new ArgumentException($"\"{path}\" is not an absolute path", nameof(path));
-        var (server, share) = ("", "");
-        if (style == PathStyle.Unc && path[2..].Split('\\') is [var s, var v, ..])
-            (server, share) = (s, v);
+        var (server, share) = style == PathStyle.Unc ? UncShare(path)!.Value : ("", "");
         var json = $"{{\"ascendcount_base\":{toProject},\"ascendcount_target\":{toTarget},\"fullpath\":{JsonString(path)},"
             + $"\"platform\":{(style == PathStyle.Posix ? 2 : 1)},\"server_name\":{JsonString(server)},\"server_volume_name\":{JsonString(share)},"
             + "\"target_is_folder\":false}";
@@ -82,13 +84,14 @@ internal sealed class FootageSource(RifxList pin)
         return (a.Parts.Count - common, b.Parts.Count - common);
     }
 
-    // A path's components, its anchor first ("/", "C:", or "\\server\share"), as Python's PurePath.parts.
+    // A path's components, its anchor first ("/", "C:", or "\\server\share"), as Python's PurePath.parts: "." components
+    // drop out, ".." ones stay.
     private static (PathStyle Style, List<string> Parts)? Parts(string path)
     {
         if (StyleOf(path) is not { } style)
             return null;
         var separators = style == PathStyle.Posix ? new[] { '/' } : ['/', '\\'];
-        var parts = path.Split(separators, StringSplitOptions.RemoveEmptyEntries).ToList();
+        var parts = path.Split(separators, StringSplitOptions.RemoveEmptyEntries).Where(p => p != ".").ToList();
         switch (style)
         {
             case PathStyle.Posix:
