@@ -30,14 +30,15 @@ public class FootageSourceTests
         return opti;
     }
 
-    private static AepItem Footage(string name, byte[]? alas, byte[] opti)
+    private static AepItem Footage(string name, byte[]? alas, byte[] opti, byte[]? sspcBytes = null)
     {
         var idta = new byte[20];
         BinaryPrimitives.WriteUInt16BigEndian(idta, 0x07);
         BinaryPrimitives.WriteUInt32BigEndian(idta.AsSpan(16), 42);
 
-        var sspc = new byte[64];
-        BinaryPrimitives.WriteUInt32BigEndian(sspc.AsSpan(42), 1);
+        var sspc = sspcBytes ?? new byte[64];
+        if (sspcBytes is null)
+            BinaryPrimitives.WriteUInt32BigEndian(sspc.AsSpan(42), 1);
 
         var pin = new List<RifxBlock> { Block("sspc", sspc) };
         if (alas is not null)
@@ -53,6 +54,27 @@ public class FootageSourceTests
 
     private static byte[] Alas(string fullPath) => Encoding.UTF8.GetBytes(
         $$"""{"ascendcount_base":2,"ascendcount_target":3,"fullpath":{{System.Text.Json.JsonSerializer.Serialize(fullPath)}},"platform":2,"target_is_folder":false}""");
+
+    // A still from a still importer reads as Image whatever its record's kind word (5 for the media importers' record,
+    // 0x2E for the plug-in one, 0x0109 for TIFF's Photoshop one); an animated GIF has a duration and a PSD stays.
+    [Theory]
+    [InlineData("ZPEG", 0x05, 0u, FootageType.Image)]
+    [InlineData("IMIO", 0x05, 0u, FootageType.Image)]
+    [InlineData("STIL", 0x05, 0u, FootageType.Image)]
+    [InlineData("TPIC", 0x2E, 0u, FootageType.Image)]
+    [InlineData("TIF ", 0x0109, 0u, FootageType.Image)]
+    [InlineData("png!", 0x05, 0u, FootageType.Image)]
+    [InlineData("IMIO", 0x05, 3u, FootageType.AudioVideo)]
+    [InlineData("8BPS", 0x0109, 0u, FootageType.Photoshop)]
+    public void AStillFromAStillImporterIsAnImage(string code, ushort kind, uint duration, FootageType expected)
+    {
+        var sspc = new byte[222];
+        Encoding.ASCII.GetBytes(code).CopyTo(sspc, 0x16);
+        BinaryPrimitives.WriteUInt32BigEndian(sspc.AsSpan(0x26), duration);
+        BinaryPrimitives.WriteUInt32BigEndian(sspc.AsSpan(0x2A), 600);
+        var item = Footage("", Alas("/x/a"), Opti(code, kind, 58), sspc);
+        Assert.Equal(expected, item.FootageType);
+    }
 
     [Fact]
     public void ReadsTheFullPathAndFallsBackToTheFileNameForUnnamedFootage()

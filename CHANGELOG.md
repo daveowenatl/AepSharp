@@ -59,6 +59,7 @@ Values read from the same file can differ, because these readings were corrected
 | Unreleased | `AepItem.Name` of one layer of a Photoshop file without a name of its own | the file's name | `layer/file`, as for a layer of an Illustrator file |
 | Unreleased | `AepProperty.Value` and `Dimensions` of a layer's Orientation, and its keys' `Value` | null, 0, null | the X, Y and Z degrees, 3 |
 | Unreleased | `AepProperty.Value` of Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue, Saturation and Lightness | the default in the effect's definition (for an instance whose definitions are another's copy, often that instance's value) | the value After Effects shows, from the effect's data (Levels: the RGB channel's) |
+| Unreleased | `AepItem.FootageType` of a JPEG, BMP, GIF (not animated), Targa or TIFF still | `AudioVideo` (JPEG, BMP, GIF), an undefined value 46 (Targa), `Photoshop` (TIFF): its importer record's kind | `Image` |
 
 **`FromStream` reads its stream to the end** (0.8.1). Bytes after the project are kept, so that `Save` writes them
 back, and more than 16 MiB of them is refused with `InvalidDataException` (0.9.0). Pass a stream that ends where the
@@ -74,6 +75,17 @@ size of the project: a large file still makes a large model.
 
 ### Added
 
+- `AepItem.ReplaceSource` points a file footage item at another still image (PNG, JPEG, TIFF, Targa, BMP, GIF, or a
+  Photoshop file merged), as Replace Footage does: it reads the image's header for its size, depth, alpha and colour
+  profile, and keeps the item's Interpret Footage and colour settings. The path may name another machine's file
+  (`ReplaceSource(path, mediaFile)`), and `Save` to a path stores the relative path After Effects falls back to.
+  `AepLayer.SetSource` shows another footage item or composition in a layer, as Replace Layer Source does; the
+  anchor keeps its fraction of the source, so in pixels it follows the new size. An item that held a movie or a
+  sequence can take a still. A movie (an animated GIF included), an image sequence or one layer of a Photoshop file
+  can't yet be the new file, and a file cut short is refused; so are an item with a proxy and a stored path whose
+  extension names another format than the file read. Every still of the corpus written back gives After
+  Effects' bytes, apart from the file's date and the PNG importer's record; a replaced file has not yet been opened
+  in After Effects.
 - `AepProperty.SetExpression` replaces, adds or (with null) removes a property's expression, Source Text's
   included, and `AepProperty.SetExpressionEnabled` switches one on or off. An effect parameter at its default
   first gets its value record, holding the default. Groups, an effect's group markers, properties After Effects
@@ -123,6 +135,9 @@ size of the project: a large file still makes a large model.
 
 ### Fixed
 
+- `AepItem.FootageType` of a still read through After Effects' still importers (JPEG, BMP, GIF, Targa, TIFF) is
+  `Image`. It was taken from the kind word of the importer's record, which those importers share with movies and
+  Photoshop files. An animated GIF stays `AudioVideo`, a Photoshop file `Photoshop`.
 - An image sequence without a name of its own is named as After Effects shows it, `prefix[first-last]suffix` with the
   frame numbers padded to the sequence's digits, rather than after its folder; one imported with Force alphabetical
   order takes its first file's name. One layer of a Photoshop file is named `layer/file`, as a layer of an

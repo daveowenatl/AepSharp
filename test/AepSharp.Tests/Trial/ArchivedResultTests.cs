@@ -96,6 +96,22 @@ public class ArchivedResultTests(ITestOutputHelper output)
         Assert.All(onPath, m => Assert.Equal(("reference-host-error", true), (m.Reason, m.Actual.Contains("boom"))));
     }
 
+    // A layer whose source the reference failed to read gives no expectation: its null is the fallback, not a reading.
+    [Fact]
+    public void AReferenceSourceReadErrorIsNoExpectation()
+    {
+        var (_, dump) = OpacityArchive();
+        var comp = dump.Comps[0];
+        var layer = comp.Layers[0];
+        var c = new TrialCase("t/source", "none.aep", "t", _ => { }, [new(comp.Name, layer.Index, "", ObservationKind.LayerSource, Text: "x.png")]);
+        var broken = dump with { Comps = [comp with { Layers = [layer with { Source = null, Error = "source: boom" }] }] };
+        var read = dump with { Comps = [comp with { Layers = [layer with { Source = "x.png" }] }] };
+        var m = Assert.Single(TrialComparison.CompareDumps(c, reference: broken, actual: read));
+        Assert.Equal(("reference-host-error", true), (m.Reason, m.Actual.Contains("boom")));
+        var none = dump with { Comps = [comp with { Layers = [layer with { Source = null }] }] };
+        Assert.Empty(TrialComparison.CompareDumps(c, reference: none, actual: none)); // a source that reads as none is a reading
+    }
+
     // A sample read at another time, or in the other expression mode, is not the observation's sample.
     [Fact]
     public void ASampleTakenAtAnotherTimeOrModeIsReported()

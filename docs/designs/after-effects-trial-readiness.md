@@ -193,6 +193,20 @@ check.
 **Gate:** round trips on every footage item of the corpus and the private set, EffectCraft reading the new file, and
 probe files for a still, a sequence, a video, a Photoshop layer, and a path from the other platform.
 
+**PR 1a (stills; plan `docs/designs/2026-12-06-footage-replacement-plan.md`):** `AepItem.ReplaceSource` and
+`AepLayer.SetSource`. Each still the corpus stores is described and written back as After Effects wrote it, with the
+exemptions the plan rules. EffectCraft reads each catalogue case back with its new file, size and layer source
+(`footage/replace-still`, `footage/replace-movie-with-still`, `layer/set-source`). Because the file's date is left
+unstored, After Effects reads the image again, so this is a consistency check, not proof that After Effects agrees.
+Measurements it adds:
+
+- `measure/replace-anchor`: whether After Effects keeps a replaced layer's anchor at the same fraction of its source
+- `measure/replace-aspect`: whether After Effects reads an effect point's stored aspect after a source change
+- `measure/stamp-zero`: whether After Effects re-reads an unstamped still on open and takes its own size
+- `measure/server-name`: whether an empty `server_name` on a drive path changes anything
+- `measure/replaced-footage-opens`: each replaced kind opens found, at the probed size, on both machines, and with a
+  path written on the other platform
+
 ### Phase 2: The remaining key and text gaps
 
 In this order (cheapest to verify first):

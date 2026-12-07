@@ -164,7 +164,87 @@ internal static class TrialCatalogue
         new("mask/expansion", "masks.aep", "edit",
             p => Mask(p, "091-mask-rect-props", 1, 1, "ADBE Mask Offset").SetValue(10),
             [new("091-mask-rect-props", 1, "ADBE Mask Parade/#1/ADBE Mask Offset", ObservationKind.Value, [10])]),
+
+        // ---- footage (650: still.tga 64x48 as layer 1; 645: clip.mp4 64x48, conformed, as layer 1; 212: S400 400x300,
+        // anchor 100,50; normal: a 300x300 solid) ----
+        new("footage/replace-still", "footage-precomp.aep", "edit",
+            p => Item(p, "still.tga").ReplaceSource(Media(128, 24)),
+            [
+                new("", 0, Media(128, 24), ObservationKind.ItemSource, [128, 24], Text: Path.GetFileName(Media(128, 24))),
+                new("650-footage-tga-still-as-layer", 1, "", ObservationKind.LayerName, Text: Path.GetFileName(Media(128, 24))),
+            ]),
+        new("footage/replace-movie-with-still", "footage-precomp.aep", "edit",
+            p => Item(p, "clip.mp4").ReplaceSource(Media(96, 96)),
+            [
+                new("", 0, Media(96, 96), ObservationKind.ItemSource, [96, 96], Text: Path.GetFileName(Media(96, 96))),
+                new("645-footage-mp4-conform-30", 1, "", ObservationKind.LayerSource, Text: Path.GetFileName(Media(96, 96))),
+            ]),
+        new("layer/set-source", "layers-comps.aep", "edit",
+            p => Layer(p, "212-anchor-400x300-solid-100-50", 1).SetSource(Item(p, "normal")),
+            [
+                new("212-anchor-400x300-solid-100-50", 1, "", ObservationKind.LayerSource, Text: "normal"),
+                new("212-anchor-400x300-solid-100-50", 1, TransformPath + "ADBE Anchor Point", ObservationKind.Value, [75, 50, 0]),
+            ]),
     ];
+
+    /// <summary>A gray RGB PNG of this size that any decoder opens, at a fixed path in the temporary folder for the
+    /// footage cases; a different file left there (an earlier run's) is replaced.</summary>
+    internal static string Media(int width, int height)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "aepsharp-trial", $"replace-{width}x{height}.png");
+        var png = Png(width, height);
+        if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(png))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, png);
+        }
+        return path;
+    }
+
+    // Signature, IHDR (8-bit RGB), one IDAT of unfiltered mid-gray rows, IEND; each chunk with its CRC.
+    private static byte[] Png(int width, int height)
+    {
+        var ihdr = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(ihdr, (uint)width);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(ihdr.AsSpan(4), (uint)height);
+        (ihdr[8], ihdr[9]) = (8, 2);
+        var rows = new byte[height * (1 + width * 3)];
+        for (var y = 0; y < height; y++)
+            Array.Fill(rows, (byte)128, y * (1 + width * 3) + 1, width * 3); // filter byte 0, then the pixels
+        using var deflated = new MemoryStream();
+        using (var z = new System.IO.Compression.ZLibStream(deflated, System.IO.Compression.CompressionLevel.Optimal))
+            z.Write(rows);
+        return [137, 80, 78, 71, 13, 10, 26, 10, .. Chunk("IHDR", ihdr), .. Chunk("IDAT", deflated.ToArray()), .. Chunk("IEND", [])];
+    }
+
+    private static byte[] Chunk(string type, byte[] body)
+    {
+        var chunk = new byte[12 + body.Length];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(chunk, (uint)body.Length);
+        System.Text.Encoding.ASCII.GetBytes(type).CopyTo(chunk, 4);
+        body.CopyTo(chunk, 8);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(8 + body.Length), Crc(chunk.AsSpan(4, 4 + body.Length)));
+        return chunk;
+    }
+
+    // Built on first use: All, a static field initialised before this one, writes the footage PNGs.
+    private static uint[] CrcTable => crcTable ??= [.. Enumerable.Range(0, 256).Select(n =>
+    {
+        var c = (uint)n;
+        for (var k = 0; k < 8; k++)
+            c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+        return c;
+    })];
+
+    private static uint[]? crcTable;
+
+    private static uint Crc(ReadOnlySpan<byte> bytes)
+    {
+        var crc = 0xFFFFFFFFu;
+        foreach (var b in bytes)
+            crc = CrcTable[(crc ^ b) & 0xFF] ^ (crc >> 8);
+        return ~crc;
+    }
 
     /// <summary>The only composition with this name.</summary>
     internal static AepItem Comp(AepProject project, string name) =>

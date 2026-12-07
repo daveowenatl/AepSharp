@@ -72,7 +72,7 @@ public class AepProject
         {
             using (var stream = new FileStream(temp, options))
             {
-                Save(stream);
+                RifxWriter.Write(Tree, stream, RelativeCounts(full));
                 stream.Flush(flushToDisk: true);
             }
             if (replacing)
@@ -89,6 +89,22 @@ public class AepProject
         {
             File.Delete(temp);
         }
+    }
+
+    // The path records of replaced sources with the relative counts for a project saved at projectFile, for the written
+    // file only: the tree keeps 0/0, which a save to a stream writes (D5).
+    private Dictionary<RifxBlock, byte[]>? RelativeCounts(string projectFile)
+    {
+        Dictionary<RifxBlock, byte[]>? records = null;
+        foreach (var item in Items.Values.Where(i => i.SourceReplaced && i.SourcePath is not null))
+        {
+            if (item.SourcePin?.SublistFind("Als2")?.FindByType("alas") is not { } alas)
+                continue;
+            var (toProject, toTarget) = Footage.FootageSource.RelativeCounts(projectFile, item.SourcePath!);
+            records ??= new Dictionary<RifxBlock, byte[]>(ReferenceEqualityComparer.Instance);
+            records[alas] = Footage.FootageSource.Alias(item.SourcePath!, toProject, toTarget);
+        }
+        return records;
     }
 
     public static AepProject Open(string path)
@@ -219,12 +235,7 @@ public class AepProject
                     var (width, height) = project.Items.TryGetValue(layer.SourceId, out var sized) && layer.SourceId != 0 && sized.Width > 0 && sized.Height > 0
                         ? (sized.Width, sized.Height)
                         : (item.Width, item.Height);
-                    foreach (var parameter in layer.Effects.SelectMany(e => e.Properties))
-                    {
-                        if (width > 0 && height > 0)
-                            parameter.LayerAspect = (double)width / height;
-                        parameter.OverbrightColors = project.Depth == BitsPerChannel.Bpc32;
-                    }
+                    layer.SetEffectContext(width > 0 && height > 0 ? (double)width / height : null, project.Depth == BitsPerChannel.Bpc32);
 
                     if (!project.Items.TryGetValue(layer.SourceId, out var source) || layer.SourceId == 0)
                         continue;

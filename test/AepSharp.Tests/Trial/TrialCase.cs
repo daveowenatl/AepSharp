@@ -31,6 +31,11 @@ internal enum ObservationKind
     MarkerComment,
     /// <summary>A text layer's string (<see cref="Observation.Text"/>) and its style runs' lengths (<see cref="Observation.Numbers"/>).</summary>
     TextRuns,
+    /// <summary>The file (<see cref="Observation.Path"/>) and the width and height (<see cref="Observation.Numbers"/>) of the one
+    /// item named <see cref="Observation.Text"/>.</summary>
+    ItemSource,
+    /// <summary>The name of the item a layer shows, in <see cref="Observation.Text"/>.</summary>
+    LayerSource,
 }
 
 /// <summary>

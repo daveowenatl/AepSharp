@@ -3,7 +3,7 @@
 > The editing and saving API is a preview, published in the `-preview` versions of the package
 > (`dotnet add package AepSharp --prerelease`). It may change before it is final.
 
-Names, static property values, keyframes, expressions, a text layer's text, a layer's video switch, a solid's colour, a mask's feather, opacity and expansion and marker comments can be changed and the project saved as a binary `.aep`.
+Names, static property values, keyframes, expressions, a text layer's text, a layer's video switch, a solid's colour, a mask's feather, opacity and expansion, marker comments, a footage item's image and a layer's source can be changed and the project saved as a binary `.aep`.
 When the project was read from an `.aep`, everything you don't edit is written back byte for byte; a project read
 from an `.aepx` is converted to the binary form.
 
@@ -19,6 +19,8 @@ comp.CompositionLayers[0].SetSourceText("Spring Sale\nUp to 50% off");   // a li
 comp.CompositionLayers[0].FindTransformProperty("ADBE Opacity")?.SetValue(0.8);   // as stored: 80% is 0.8
 comp.CompositionLayers[0].Effects[0].Properties.First(p => p.Name == "Slider").SetValue(42);
 comp.Markers[0].SetComment("Swap the product shot here");
+project.Items.Values.First(i => i.Name == "product.png").ReplaceSource("/Volumes/media/spring/product.png");
+comp.CompositionLayers[3].SetSource(project.Items.Values.First(i => i.Name == "Logo"));
 
 var position = comp.CompositionLayers[0].FindTransformProperty("ADBE Position")!;
 position.Keyframes[1].SetValue(960, 300, 0);   // an existing key's value
@@ -184,3 +186,37 @@ default the project does not store (its effect borrows its definitions from anot
 value is set. A group, an effect's group start or end marker, and a property After Effects ignores (`IsIgnored`) are refused, and so is
 adding an expression to a path (no file has one to compare with). After Effects compiles the expression when it
 opens the project; this library does not check it.
+
+`AepItem.ReplaceSource` points a file footage item at another still image (PNG, JPEG, TIFF, Targa, BMP, GIF, or a
+Photoshop file, merged), as Replace Footage does in After Effects. It reads the image's header for its size, depth,
+alpha and colour profile and writes them with the path. The item keeps its Interpret Footage and colour settings,
+except what a still has no use for: a movie's conformed rate, looping, fields and pulldown. An item with no name of
+its own takes the new file's name. `ReplaceSource(path, mediaFile)` stores `path`, which may name the file on another
+machine (a Windows drive or UNC path, or a macOS path), and reads the image from `mediaFile`. The file's date isn't
+stored, so After Effects reads the image again when it opens the project. `Save` to a path also stores the path
+relative to the saved project, which After Effects falls back to when the absolute one is gone; a save to a stream
+stores none. A merged Photoshop file reads back as `Photoshop` footage, as After Effects' own do; other stills read as
+`Image`. These are refused: a path that isn't absolute (a Windows device path such as `\\?\C:\…` included), a path
+whose extension names another format than the file read (After Effects picks the importer by the extension), an item
+that isn't a file or has a proxy, an audio-only item, a file that is missing, damaged, cut short, without a size or of
+an unsupported kind (movies, an animated GIF, which After Effects reads as one, image sequences and one layer of a
+Photoshop file aren't supported yet), and an image more than 32,767 pixels wide or tall. A file counts as cut short
+when a PNG's chunks, a GIF's blocks or a BMP's pixels don't all fit in it (a PNG without IEND or a GIF without its
+trailer included); a JPEG, TIFF or Photoshop file is checked only as far as its header. An item that held a movie or a
+sequence can still take a still. An embedded colour profile
+larger than 16 MiB, which no real profile is, is left out. Expressions that refer to an item or layer by a name that
+follows the new file are not updated.
+
+`AepLayer.SetSource` shows another footage item or composition of the project in a layer, as Replace Layer Source
+does. The layer keeps its transform, effects, masks, switches, time remapping and timing. After Effects stores a
+sourced layer's Anchor Point as a fraction of its source's size, and that fraction stays, so in pixels the anchor
+moves with the new size (a centred anchor stays centred). The aspect an effect's point parameter keeps follows the
+source too. Collapse Transformations is turned off when footage replaces a composition, and a layer showing its
+source's name shows the new one's. These are refused: a layer with no source (text, shape, camera or light), a
+folder, another project's item, a composition that is or contains the layer's own, and a swap between an audio-only
+source and one with a picture. The layers that show a replaced item follow it the same way.
+
+Describing every still of the corpus and writing it back gives After Effects' bytes, apart from the file's date
+and the PNG importer's record (AepSharp writes the generic one, as py-aep measured that After Effects needs).
+EffectCraft reads each replaced item back with its new file and size, and each layer with its new source. A
+replaced file has not yet been opened in After Effects.
