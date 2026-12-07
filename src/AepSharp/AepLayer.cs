@@ -92,7 +92,8 @@ public class AepLayer
     /// Source does: the layer keeps its transform, effects, masks, switches, time remapping and timing. Its Anchor Point
     /// stays at the same fraction of its source (After Effects stores it that way), so in pixels it follows the new
     /// source's size; the aspect its effects' point parameters keep follows too. Collapse Transformations, which only a
-    /// composition has, is turned off when footage replaces one. A layer showing its source's name shows the new one's.
+    /// composition has, is turned off when footage replaces one. A layer showing its source's name shows the new one's;
+    /// expressions that refer to the layer by its old name are not updated.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="item"/> is null.</exception>
     /// <exception cref="ArgumentException">The item is a folder, or belongs to another project.</exception>

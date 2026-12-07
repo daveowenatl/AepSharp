@@ -540,6 +540,21 @@ the layer work depends on both.
 
   *Cost if wrong:* a regression only the private set shows would surface at that run rather than here.
 
+- **Review: Ruling: a damaged or hostile image is refused or trimmed, never trusted.** /review (PR #58) found five defects and fixed each test-first:
+  - a PNG's compressed profile inflates to at most 16 MiB, and a larger one counts as absent;
+  - a profile name whose offset or length runs past the profile is no name;
+  - a header that gives no size (0 wide or tall), or a JPEG or BMP without its signature, is `InvalidDataException`;
+  - an animated GIF is refused as a movie;
+  - a merged PSD is `FootageType.Photoshop`, as it reads back.
+
+  *Cost if wrong:* a real profile over 16 MiB would lose its embedding (After Effects falls back to the item's assigned profile).
+- **Review: Ruling: the stored path must name the probed file's format, and a device path is no path.** After Effects picks the importer by the extension, so a `.jpg` path over a PNG description would open wrong. `\\?\` and `\\.\` paths name no share and are refused.
+
+  *Cost if wrong:* a pipeline that stores renamed files would have to keep their extensions.
+- **Review: Ruling: left as they are, for After Effects to settle.** A TIFF with Photoshop data (tag 37724) reads as having alpha even without a layer block, as py-aep does. `SetSource` on a null layer keeps the null switch. A re-scaled animated anchor keeps its cached segment lengths, which are in the stored fractions' units if After Effects caches them that way.
+
+  *Cost if wrong:* each is a trial measure, not a crash.
+
 ## Implementation Tasks
 
 - [x] **T1 (P1, human: ~3d / CC: ~1h)** — MediaProbe — port the eight still probes and iCCP from py-aep

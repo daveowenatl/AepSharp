@@ -32,6 +32,19 @@ internal static class MediaProbe
         [".psb"] = MediaFormat.Photoshop,
     };
 
+    /// <summary>The largest embedded profile read, 16 MiB: far beyond any real ICC profile, and a bound on what a
+    /// compressed one may inflate to.</summary>
+    internal const int MaxProfile = 16 << 20;
+
+    /// <summary>The format a file's extension names, as After Effects picks its importer; null for one AepSharp doesn't
+    /// read. The path may be another platform's.</summary>
+    internal static MediaFormat? FormatOf(string path)
+    {
+        var name = path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
+        var dot = name.LastIndexOf('.');
+        return dot >= 0 && Extensions.TryGetValue(name[dot..], out var format) ? format : null;
+    }
+
     /// <summary>Reads the header of the file at <paramref name="path"/>; the format follows its extension, as in After
     /// Effects.</summary>
     /// <exception cref="NotSupportedException">The extension names no format AepSharp reads.</exception>
@@ -125,7 +138,8 @@ internal static class MediaProbe
         return (trns, icc);
     }
 
-    // A name, NUL, the compression method (0, deflate) and the deflated profile; one that doesn't inflate is absent.
+    // A name, NUL, the compression method (0, deflate) and the deflated profile; one that doesn't inflate, or inflates past
+    // the cap, is absent.
     private static byte[]? Iccp(byte[] body)
     {
         var nul = Array.IndexOf(body, (byte)0);
@@ -134,8 +148,15 @@ internal static class MediaProbe
         try
         {
             using var z = new ZLibStream(new MemoryStream(body, nul + 2, body.Length - nul - 2), CompressionMode.Decompress);
+            // Inflated no further than the cap: a few bytes of deflate can expand a thousandfold.
             using var profile = new MemoryStream();
-            z.CopyTo(profile);
+            var buffer = new byte[81920];
+            for (int read; (read = z.Read(buffer)) > 0;)
+            {
+                if (profile.Length + read > MaxProfile)
+                    return null;
+                profile.Write(buffer, 0, read);
+            }
             return profile.ToArray();
         }
         catch (InvalidDataException)
@@ -148,7 +169,8 @@ internal static class MediaProbe
 
     private static MediaInfo Jpeg(Reader r)
     {
-        r.Skip(2); // SOI
+        if (r.U16() != 0xFFD8)
+            throw new InvalidDataException("Not a JPEG file (no start of image)");
         uint width = 0, height = 0;
         var icc = new SortedDictionary<int, byte[]>();
         while (r.Left > 0)
@@ -386,14 +408,16 @@ internal static class MediaProbe
         var bits = header[16];
         var alpha = bits == 32;
         var depth = imageType switch { 1 or 9 => bits, 3 or 11 => GrayDepth(bits), _ => ColorDepth(alpha, 8) };
-        return new MediaInfo(MediaFormat.Targa) { Width = r.U16(header, 12), Height = r.U16(header, 14), HasAlpha = alpha, Depth = depth };
+        return new MediaInfo(MediaFormat.Targa) { Width = Size(r.U16(header, 12)), Height = Size(r.U16(header, 14)), HasAlpha = alpha, Depth = depth };
     }
 
     // After Effects gives every BMP an alpha channel.
     private static MediaInfo Bmp(Reader r)
     {
+        if (r.Ascii(2) != "BM")
+            throw new InvalidDataException("Not a BMP file (bad signature)");
         r.Little = true;
-        r.Skip(14);
+        r.Skip(12);
         long width, height;
         if (r.U32() == 12) // OS/2 BITMAPCOREHEADER
         {
@@ -422,7 +446,7 @@ internal static class MediaProbe
         if ((packed & 0x80) != 0)
             r.Skip(3 * (1 << ((packed & 7) + 1)));
         var (frames, delay) = GifTiming(r);
-        var info = new MediaInfo(MediaFormat.Gif) { Width = width, Height = height, HasAlpha = true, Depth = ColorDepth(true, 8) };
+        var info = new MediaInfo(MediaFormat.Gif) { Width = Size(width), Height = Size(height), HasAlpha = true, Depth = ColorDepth(true, 8) };
         if (frames < 2)
             return info;
         // With no delays After Effects stretches the GIF to about two seconds, floor(200 / frames) hundredths a frame.
@@ -433,9 +457,10 @@ internal static class MediaProbe
     }
 
     // The image count and the summed Graphic Control delays, in hundredths of a second.
-    private static (int Frames, int Delay) GifTiming(Reader r)
+    private static (int Frames, long Delay) GifTiming(Reader r)
     {
-        int frames = 0, delay = 0;
+        int frames = 0;
+        long delay = 0;
         while (r.Left > 0)
         {
             var block = r.U8();
@@ -631,10 +656,10 @@ internal static class MediaProbe
         return firstCloser ? (double)bp / (double)bq : (double)p1 / (double)q1;
     }
 
-    // After Effects' largest footage is 30,000 pixels a side; the model holds a size as ushort. Larger sizes are refused
-    // where the footage is written; here anything that can't be a size is malformed.
+    // A size of no pixels, or one that can't be a size, is malformed (a header without its size reads as 0). Sizes too
+    // large for After Effects (FootageSource.MaxSize) are refused where the footage is written.
     private static int Size(long value) =>
-        value is >= 0 and <= int.MaxValue ? (int)value : throw new InvalidDataException($"An image size of {value} pixels");
+        value is >= 1 and <= int.MaxValue ? (int)value : throw new InvalidDataException($"An image size of {value} pixels");
 
     /// <summary>Header reads over a stream, every read clamped to the bytes left, in the byte order set.</summary>
     private sealed class Reader(Stream stream)

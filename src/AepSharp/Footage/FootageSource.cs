@@ -6,14 +6,6 @@ using AepSharp.Rifx;
 
 namespace AepSharp.Footage;
 
-/// <summary>
-/// A footage item's source, its <c>LIST:Pin</c>: the cached media description (<c>sspc</c>), the importer's record
-/// (<c>opti</c>), the path (<c>LIST:Als2</c>) and the colour settings (<c>LIST:CLRS</c>). Writes a still the way After
-/// Effects' Replace Footage does, per py-aep's <c>docs/file_format.md</c> and <c>models/sources/file.py</c> (MIT,
-/// measured on After Effects 2026): the media fields are re-measured from the file, and the user's Interpret Footage
-/// and colour choices that After Effects keeps on a replace (alpha interpretation, pixel-aspect-independent settings,
-/// the assigned profile, Linear Light, working-space and Preserve RGB) stay.
-/// </summary>
 /// <summary>The platform a stored path belongs to, which After Effects records in <c>alas</c>.</summary>
 internal enum PathStyle
 {
@@ -25,6 +17,14 @@ internal enum PathStyle
     Unc,
 }
 
+/// <summary>
+/// A footage item's source, its <c>LIST:Pin</c>: the cached media description (<c>sspc</c>), the importer's record
+/// (<c>opti</c>), the path (<c>LIST:Als2</c>) and the colour settings (<c>LIST:CLRS</c>). Writes a still the way After
+/// Effects' Replace Footage does, per py-aep's <c>docs/file_format.md</c> and <c>models/sources/file.py</c> (MIT,
+/// measured on After Effects 2026): the media fields are re-measured from the file, and the user's Interpret Footage
+/// and colour choices that After Effects keeps on a replace (alpha interpretation, pixel-aspect-independent settings,
+/// the assigned profile, Linear Light, working-space and Preserve RGB) stay.
+/// </summary>
 internal sealed class FootageSource(RifxList pin)
 {
     /// <summary>The style of an absolute path, or null for a path of neither platform (relative, drive-relative, a bare
@@ -35,7 +35,9 @@ internal sealed class FootageSource(RifxList pin)
             return PathStyle.Posix;
         if (path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/')
             return PathStyle.Drive;
-        if (path.StartsWith(@"\\", StringComparison.Ordinal) && path[2..].Split('\\') is [{ Length: > 0 }, { Length: > 0 }, ..])
+        // A UNC path names a server and a share; a device path (\\?\ or \\.\) names neither.
+        if (path.StartsWith(@"\\", StringComparison.Ordinal) && path[2..].Split('\\') is [{ Length: > 0 } server, { Length: > 0 }, ..]
+            && server is not ("?" or "."))
             return PathStyle.Unc;
         return null;
     }
@@ -434,28 +436,27 @@ internal sealed class FootageSource(RifxList pin)
     {
         if (d.Length < 132)
             return null;
-        var count = U32(d, 128);
+        // Offsets and lengths are read as longs: a damaged profile's can't wrap past the checks. A name out of bounds is
+        // no name.
+        long count = U32(d, 128);
         for (long i = 0, at = 132; i < count && at + 12 <= d.Length; i++, at += 12)
         {
             if (!d.AsSpan((int)at, 4).SequenceEqual("desc"u8))
                 continue;
-            var tag = U32(d, (int)at + 4);
+            long tag = U32(d, (int)at + 4);
             if (tag + 12 > d.Length)
                 return null;
             var type = Encoding.ASCII.GetString(d, (int)tag, 4);
             if (type == "desc")
             {
-                var end = (int)Math.Min(tag + 12 + U32(d, (int)tag + 8), d.Length);
-                return Encoding.ASCII.GetString(d, (int)tag + 12, end - (int)tag - 12).TrimEnd('\0');
+                var end = tag + 12 + U32(d, (int)tag + 8);
+                return end > d.Length ? null : Encoding.ASCII.GetString(d, (int)tag + 12, (int)(end - tag - 12)).TrimEnd('\0');
             }
             if (type == "mluc" && tag + 28 <= d.Length && U32(d, (int)tag + 8) > 0)
             {
-                var length = U32(d, (int)tag + 20);
+                long length = U32(d, (int)tag + 20);
                 var start = tag + U32(d, (int)tag + 24);
-                if (start > d.Length)
-                    return null;
-                var end = Math.Min(start + length, d.Length);
-                return Encoding.BigEndianUnicode.GetString(d, (int)start, (int)(end - start)).TrimEnd('\0');
+                return start + length > d.Length ? null : Encoding.BigEndianUnicode.GetString(d, (int)start, (int)length).TrimEnd('\0');
             }
             return null;
         }

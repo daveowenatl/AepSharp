@@ -38,13 +38,16 @@ public class AepItem
     /// pulldown). An item with no name of its own takes the new file's name. The layers that show the item follow it, as
     /// after <see cref="AepLayer.SetSource"/>. The file's date isn't stored, so After Effects reads the image again when it
     /// opens the project; <see cref="AepProject.Save(string)"/> stores the path relative to the saved project too, which
-    /// After Effects falls back to when the absolute one is gone (a save to a stream stores none).
+    /// After Effects falls back to when the absolute one is gone (a save to a stream stores none). Expressions that refer to
+    /// the item or its layers by a name this changes are not updated.
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="path"/> is not an absolute path of either platform.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is not an absolute path of either platform, or its
+    /// extension names another format than <paramref name="mediaFile"/>'s.</exception>
     /// <exception cref="InvalidOperationException">The item is not file footage, has a proxy, or is audio only.</exception>
     /// <exception cref="FileNotFoundException"><paramref name="mediaFile"/> does not exist.</exception>
-    /// <exception cref="NotSupportedException">The file is not a still image of a supported format.</exception>
-    /// <exception cref="InvalidDataException">The file is damaged.</exception>
+    /// <exception cref="NotSupportedException">The file is not a still image of a supported format (an animated GIF is a
+    /// movie).</exception>
+    /// <exception cref="InvalidDataException">The file is damaged, or its header gives no size.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The image is larger than After Effects holds (32767 pixels a
     /// side).</exception>
     public void ReplaceSource(string path, string mediaFile)
@@ -53,6 +56,8 @@ public class AepItem
         ArgumentException.ThrowIfNullOrEmpty(mediaFile);
         var style = Footage.FootageSource.StyleOf(path)
             ?? throw new ArgumentException($"\"{path}\" is not an absolute path: a drive or UNC path (Windows) or one from the root (macOS)", nameof(path));
+        if (Footage.MediaProbe.FormatOf(mediaFile) is { } format && Footage.MediaProbe.FormatOf(path) != format)
+            throw new ArgumentException($"\"{path}\" does not name a {format} file, as \"{mediaFile}\" is; After Effects picks the importer by the extension", nameof(path));
         if (ItemType != ItemType.Footage || SourcePin?.SublistFind("Als2") is null)
             throw new InvalidOperationException($"\"{Name}\" is not file footage; only a file's source can be replaced");
         if (HasProxy)
@@ -64,6 +69,8 @@ public class AepItem
             throw new InvalidOperationException($"\"{Name}\" has no path record (alas) to write");
 
         var info = Footage.MediaProbe.Probe(mediaFile);
+        if (info.DurationSeconds > 0)
+            throw new NotSupportedException($"\"{mediaFile}\" is an animated GIF, which After Effects reads as a movie; replacing a source with a movie is not supported");
         var dataSize = Footage.FootageSource.DataSize(info, new FileInfo(mediaFile).Length);
         // The counts are 0 until a save to a path computes them for the written file (D5).
         var record = Footage.FootageSource.Alias(path, 0, 0);
@@ -73,7 +80,9 @@ public class AepItem
         var (oldWidth, oldHeight) = (Width, Height);
         Width = (ushort)info.Width;
         Height = (ushort)info.Height;
-        FootageType = FootageType.Image;
+        // As the written record reads back: a merged Photoshop file keeps Photoshop's record (0x0109), other stills read
+        // as images.
+        FootageType = info.Format == Footage.MediaFormat.Photoshop ? FootageType.Photoshop : FootageType.Image;
         DurationSeconds = 0;
         Framerate = 0;
         SourcePath = path;

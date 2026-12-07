@@ -102,7 +102,8 @@ public class ReplaceSourceTests
         Assert.Equal("STIL", Code(item));
     }
 
-    public static TheoryData<string> PathsOfNoStyle => new() { "cta.png", @"media\cta.png", "./cta.png", "C:cta.png", @"\\server", "" };
+    public static TheoryData<string> PathsOfNoStyle => new() { "cta.png", @"media\cta.png", "./cta.png", "C:cta.png", @"\\server", "",
+        @"\\?\C:\media\cta.png", @"\\.\pipe\cta.png", @"\\?\UNC\render\media\cta.png" }; // device paths name no file share
 
     [Theory]
     [MemberData(nameof(PathsOfNoStyle))]
@@ -129,6 +130,108 @@ public class ReplaceSourceTests
         Assert.Equal(before, Snapshot(item));
         Assert.Equal((1920, 1080, "a layer"), (item.Width, item.Height, Encoding.UTF8.GetString(item.SourcePin!.Blocks[1].GetBytes())));
         Assert.False(item.SourceReplaced);
+    }
+
+    [Fact]
+    public void ANullPathOrAMissingPathRecordIsRefused()
+    {
+        using var png = new TempFile(".png", Png());
+        Assert.Throws<ArgumentNullException>(() => Footage().ReplaceSource(null!, png.Path));
+
+        var pin = FootageWriteTests.MoviePin();
+        pin.SublistFind("Als2")!.Blocks.RemoveAll(b => b.Type == "alas");
+        var item = Footage(pin: pin);
+        var before = Snapshot(item);
+        var e = Assert.Throws<InvalidOperationException>(() => item.ReplaceSource(png.Path));
+        Assert.Contains("path record", e.Message);
+        Assert.Equal(before, Snapshot(item));
+    }
+
+    [Fact]
+    public void AnAnimatedGifIsRefusedAsAMovieIs()
+    {
+        using var gif = new TempFile(".gif", MediaProbeTests.Gif(3, 5));
+        var item = Footage();
+        var before = Snapshot(item);
+        var e = Assert.Throws<NotSupportedException>(() => item.ReplaceSource(gif.Path));
+        Assert.Contains("animated", e.Message);
+        Assert.Equal(before, Snapshot(item));
+
+        using var still = new TempFile(".gif", MediaProbeTests.Gif(1, 0));
+        item.ReplaceSource(still.Path);
+        Assert.Equal((20, 10, FootageType.Image), (item.Width, item.Height, item.FootageType));
+    }
+
+    [Fact]
+    public void TheStoredPathMustNameTheProbedFilesFormat()
+    {
+        using var png = new TempFile(".png", Png());
+        var item = Footage();
+        var before = Snapshot(item);
+        Assert.Throws<ArgumentException>(() => item.ReplaceSource("/Volumes/media/cta.jpg", png.Path));
+        Assert.Throws<ArgumentException>(() => item.ReplaceSource("/Volumes/media/cta", png.Path));
+        Assert.Equal(before, Snapshot(item));
+        item.ReplaceSource(@"D:\media\CTA.PNG", png.Path); // the extension's case doesn't matter
+        Assert.Equal("png!", Code(item));
+    }
+
+    [Fact]
+    public void AMergedPhotoshopFileIsPhotoshopFootage()
+    {
+        using var psd = new TempFile(".psd", MediaProbeTests.Psd(1, 3, 8, 3, [], MediaProbeTests.Flattened));
+        var item = Footage();
+        item.ReplaceSource(psd.Path);
+        Assert.Equal((250, 150, FootageType.Photoshop), (item.Width, item.Height, item.FootageType));
+    }
+
+    [SkippableFact]
+    public void AReplacedPhotoshopStillReadsBackAsItsModelSays()
+    {
+        var project = AepProject.Open(CorpusFile("footage-precomp.aep"));
+        var item = project.Items.Values.Single(i => i.Name == "still.tga");
+        using var psd = new TempFile(".psd", MediaProbeTests.Psd(1, 3, 8, 3, [], MediaProbeTests.Flattened));
+        item.ReplaceSource(psd.Path);
+        using var saved = new MemoryStream();
+        project.Save(saved);
+        saved.Position = 0;
+        var reread = AepProject.FromStream(saved).Items[item.Id];
+        Assert.Equal((item.Width, item.Height, item.FootageType), (reread.Width, reread.Height, reread.FootageType));
+    }
+
+    // An embedded profile whose desc tag points or measures past its end: the profile is kept, with no name.
+    public static TheoryData<uint, uint, string> DamagedDescriptions => new()
+    {
+        { 0xFFFFFFF8, 10, "desc" }, // the tag's offset wraps past the end
+        { 150, 0xFFFFFFFF, "desc" }, // the text's length wraps
+        { 150, 0xFFFFFFFF, "mluc" }, // a record's length wraps
+    };
+
+    private static byte[] Profile(uint tag, uint length, string type)
+    {
+        var icc = new byte[200];
+        "RGB "u8.CopyTo(icc.AsSpan(16));
+        BinaryPrimitives.WriteUInt32BigEndian(icc.AsSpan(128), 1);
+        "desc"u8.CopyTo(icc.AsSpan(132));
+        BinaryPrimitives.WriteUInt32BigEndian(icc.AsSpan(136), tag);
+        if (tag != 150)
+            return icc;
+        Encoding.ASCII.GetBytes(type).CopyTo(icc, 150);
+        BinaryPrimitives.WriteUInt32BigEndian(icc.AsSpan(158), type == "mluc" ? 1 : length);
+        BinaryPrimitives.WriteUInt32BigEndian(icc.AsSpan(170), length); // mluc: the record's length
+        BinaryPrimitives.WriteUInt32BigEndian(icc.AsSpan(174), 28); // and its offset
+        return icc;
+    }
+
+    [Theory]
+    [MemberData(nameof(DamagedDescriptions))]
+    public void ADamagedProfileNameIsNoName(uint tag, uint length, string type)
+    {
+        var icc = Profile(tag, length, type);
+        Assert.Null(AepSharp.Footage.FootageSource.ProfileDescription(icc));
+        using var png = new TempFile(".png", MediaProbeTests.Png(8, 8, 8, 2, MediaProbeTests.Iccp(icc)));
+        var item = Footage();
+        item.ReplaceSource(png.Path);
+        Assert.Equal(8, item.Width);
     }
 
     private static string Snapshot(AepItem item) => string.Join("|", item.SourcePin!.Blocks.Select(b => b.Data is byte[] d ? Convert.ToHexString(d) : b.Type));

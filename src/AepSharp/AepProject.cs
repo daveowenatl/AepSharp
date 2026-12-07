@@ -53,22 +53,6 @@ public class AepProject
     /// only.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="InvalidOperationException">The project was not read from a file.</exception>
-    // The path records of replaced sources with the relative counts for a project saved at projectFile, for the written
-    // file only: the tree keeps 0/0, which a save to a stream writes (D5).
-    private Dictionary<RifxBlock, byte[]>? RelativeCounts(string projectFile)
-    {
-        Dictionary<RifxBlock, byte[]>? records = null;
-        foreach (var item in Items.Values.Where(i => i.SourceReplaced && i.SourcePath is not null))
-        {
-            if (item.SourcePin?.SublistFind("Als2")?.FindByType("alas") is not { } alas)
-                continue;
-            var (toProject, toTarget) = Footage.FootageSource.RelativeCounts(projectFile, item.SourcePath!);
-            records ??= new Dictionary<RifxBlock, byte[]>(ReferenceEqualityComparer.Instance);
-            records[alas] = Footage.FootageSource.Alias(item.SourcePath!, toProject, toTarget);
-        }
-        return records;
-    }
-
     public void Save(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -105,6 +89,22 @@ public class AepProject
         {
             File.Delete(temp);
         }
+    }
+
+    // The path records of replaced sources with the relative counts for a project saved at projectFile, for the written
+    // file only: the tree keeps 0/0, which a save to a stream writes (D5).
+    private Dictionary<RifxBlock, byte[]>? RelativeCounts(string projectFile)
+    {
+        Dictionary<RifxBlock, byte[]>? records = null;
+        foreach (var item in Items.Values.Where(i => i.SourceReplaced && i.SourcePath is not null))
+        {
+            if (item.SourcePin?.SublistFind("Als2")?.FindByType("alas") is not { } alas)
+                continue;
+            var (toProject, toTarget) = Footage.FootageSource.RelativeCounts(projectFile, item.SourcePath!);
+            records ??= new Dictionary<RifxBlock, byte[]>(ReferenceEqualityComparer.Instance);
+            records[alas] = Footage.FootageSource.Alias(item.SourcePath!, toProject, toTarget);
+        }
+        return records;
     }
 
     public static AepProject Open(string path)

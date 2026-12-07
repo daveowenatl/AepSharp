@@ -80,8 +80,9 @@ size of the project: a large file still makes a large model.
   profile, and keeps the item's Interpret Footage and colour settings. The path may name another machine's file
   (`ReplaceSource(path, mediaFile)`), and `Save` to a path stores the relative path After Effects falls back to.
   `AepLayer.SetSource` shows another footage item or composition in a layer, as Replace Layer Source does; the
-  anchor keeps its fraction of the source, so in pixels it follows the new size. Movies, image sequences, one layer
-  of a Photoshop file, and items with a proxy are refused. Every still of the corpus written back gives After
+  anchor keeps its fraction of the source, so in pixels it follows the new size. Movies (an animated GIF included),
+  image sequences, one layer of a Photoshop file, items with a proxy, and a stored path whose extension names another
+  format than the file read are refused. Every still of the corpus written back gives After
   Effects' bytes, apart from the file's date and the PNG importer's record; a replaced file has not yet been opened
   in After Effects.
 - `AepProperty.SetExpression` replaces, adds or (with null) removes a property's expression, Source Text's

@@ -119,6 +119,43 @@ public class SetSourceTests
         Assert.Equal(Path.GetFileName(png), Same(Reopen(project), layer).Name);
     }
 
+    // No layer of the corpus that shows file footage stores its anchor, so the 400x300 layer is moved onto the PNG first.
+    [SkippableFact]
+    public void ReplacingAnItemRescalesItsLayersStoredAnchor()
+    {
+        var project = AepProject.Open(CorpusFile("layers-comps.aep"));
+        var layer = Comp(project, "212-anchor-400x300").CompositionLayers.Single(l => l.SourceId == 396); // anchor 1/4, 1/6
+        layer.SetSource(project.Items[726]); // steps.png, 1920x1080
+        project = Reopen(project);
+        layer = Same(project, layer);
+        Near([480, 180, 0], layer.AnchorPoint);
+
+        var png = Path.Combine(Path.GetTempPath(), $"aepsharp-anchor-{Guid.NewGuid():N}.png");
+        File.WriteAllBytes(png, MediaProbeTests.Png(200, 120, 8, 2));
+        try
+        {
+            project.Items[726].ReplaceSource(png);
+        }
+        finally
+        {
+            File.Delete(png);
+        }
+
+        Near([50, 20, 0], layer.AnchorPoint);
+        Near([50, 20, 0], Same(Reopen(project), layer).AnchorPoint);
+    }
+
+    [SkippableFact]
+    public void ALayerWhoseHeaderCannotHoldASourceIsRefused()
+    {
+        var project = AepProject.Open(CorpusFile("layers-comps.aep"));
+        var layer = Comp(project, "212-anchor-400x300").CompositionLayers.Single(l => l.SourceId == 396);
+        layer.HeaderBlock!.SetBytes(layer.HeaderBlock.GetBytes()[..40]);
+        var e = Assert.Throws<InvalidOperationException>(() => layer.SetSource(project.Items[381]));
+        Assert.Contains("header", e.Message);
+        Assert.Equal(396u, layer.SourceId);
+    }
+
     // ---- aspect records (D12) ----
 
     [SkippableFact]

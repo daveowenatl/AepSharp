@@ -43,7 +43,7 @@ public class MediaProbeTests
             .. chunks.SelectMany(c => c), .. Chunk("IDAT", [0]), .. Chunk("IEND", [])];
     }
 
-    private static byte[] Iccp(byte[] profile)
+    internal static byte[] Iccp(byte[] profile)
     {
         using var deflated = new MemoryStream();
         using (var z = new ZLibStream(deflated, CompressionLevel.Optimal))
@@ -102,7 +102,7 @@ public class MediaProbeTests
 
     // ---- JPEG ----
 
-    private static byte[] Segment(byte marker, byte[] body)
+    internal static byte[] Segment(byte marker, byte[] body)
     {
         var b = new byte[4 + body.Length];
         b[0] = 0xFF;
@@ -112,7 +112,7 @@ public class MediaProbeTests
         return b;
     }
 
-    private static byte[] Sof(byte marker, int width, int height)
+    internal static byte[] Sof(byte marker, int width, int height)
     {
         var body = new byte[6];
         body[0] = 8;
@@ -125,7 +125,7 @@ public class MediaProbeTests
     private static byte[] IccSegment(int index, int count, byte[] part) =>
         Segment(0xE2, [.. "ICC_PROFILE"u8, 0, (byte)index, (byte)count, .. part]);
 
-    private static byte[] Jpeg(params byte[][] segments) =>
+    internal static byte[] Jpeg(params byte[][] segments) =>
         [0xFF, 0xD8, .. segments.SelectMany(s => s), 0xFF, 0xDA, 0, 2, 0xFF, 0xD9];
 
     [Fact]
@@ -270,7 +270,7 @@ public class MediaProbeTests
 
     // ---- TGA, BMP, GIF ----
 
-    private static byte[] Tga(byte imageType, byte bits)
+    internal static byte[] Tga(byte imageType, byte bits)
     {
         var b = new byte[18];
         b[2] = imageType;
@@ -315,7 +315,7 @@ public class MediaProbeTests
         Assert.Equal((7, 5), (Probe(".bmp", b).Width, Probe(".bmp", b).Height));
     }
 
-    private static byte[] Gif(int frames, ushort delay)
+    internal static byte[] Gif(int frames, ushort delay)
     {
         var b = new List<byte>("GIF89a"u8.ToArray()) { 20, 0, 10, 0, 0x80, 0, 0 };
         b.AddRange(new byte[6]); // a two-entry global colour table
@@ -362,7 +362,7 @@ public class MediaProbeTests
         return b;
     }
 
-    private static byte[] Psd(ushort version, ushort channels, ushort bits, ushort mode, byte[] resources, byte[] layerSection)
+    internal static byte[] Psd(ushort version, ushort channels, ushort bits, ushort mode, byte[] resources, byte[] layerSection)
     {
         var head = new byte[26];
         "8BPS"u8.CopyTo(head);
@@ -394,7 +394,7 @@ public class MediaProbeTests
         return [.. Len(section.Length), .. section];
     }
 
-    private static readonly byte[] Flattened = [0, 0, 0, 0];
+    internal static readonly byte[] Flattened = [0, 0, 0, 0];
 
     [Fact]
     public void PsdFlattenedRgb()
@@ -496,4 +496,62 @@ public class MediaProbeTests
         var info = Probe(".png", bytes);
         Assert.Null(info.IccProfile);
     }
+
+    // ---- damaged and hostile headers ----
+
+    [Fact]
+    public void AnInflatedProfilePastTheCapCountsAsAbsent()
+    {
+        Assert.Null(Probe(".png", Png(8, 8, 8, 2, Iccp(new byte[MediaProbe.MaxProfile + 1]))).IccProfile);
+        Assert.Equal(MediaProbe.MaxProfile, Probe(".png", Png(8, 8, 8, 2, Iccp(new byte[MediaProbe.MaxProfile]))).IccProfile!.Length);
+    }
+
+    private static byte[] Bmp(int width, int height, string signature = "BM")
+    {
+        var b = new byte[54];
+        Encoding.ASCII.GetBytes(signature).CopyTo(b, 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(14), 40);
+        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(18), width);
+        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(22), height);
+        return b;
+    }
+
+    public static TheoryData<string, byte[]> ImagesWithoutASize()
+    {
+        var tga = Tga(2, 32);
+        tga[12] = tga[13] = 0;
+        var gif = Gif(1, 0);
+        gif[8] = gif[9] = 0;
+        return new()
+        {
+            { ".png", Png(0, 5, 8, 2) },
+            { ".png", Png(5, 0, 8, 2) },
+            { ".jpg", Jpeg(Segment(0xE0, new byte[14])) }, // no frame header
+            { ".bmp", Bmp(0, 5) },
+            { ".tga", tga },
+            { ".gif", gif },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(ImagesWithoutASize))]
+    public void AnImageWithoutASizeIsMalformed(string extension, byte[] bytes) =>
+        Assert.Throws<InvalidDataException>(() => Probe(extension, bytes));
+
+    [Fact]
+    public void AJpegOrBmpWithoutItsSignatureIsMalformed()
+    {
+        var jpeg = Jpeg(Sof(0xC0, 8, 8));
+        jpeg[0] = jpeg[1] = 0;
+        Assert.Throws<InvalidDataException>(() => Probe(".jpg", jpeg));
+        Assert.Throws<InvalidDataException>(() => Probe(".bmp", Bmp(8, 6, "XX")));
+        Assert.Equal((8, 6), (Probe(".bmp", Bmp(8, 6)).Width, Probe(".bmp", Bmp(8, 6)).Height));
+    }
+
+    [Theory]
+    [InlineData("/Volumes/m/cta.JPEG", "Jpeg")]
+    [InlineData(@"C:\m\cta.psb", "Photoshop")]
+    [InlineData("/Volumes/m/cta", null)]
+    [InlineData("/Volumes/m/cta.mov", null)]
+    public void TheFormatFollowsTheExtension(string path, string? format) => Assert.Equal(format, MediaProbe.FormatOf(path)?.ToString());
 }
