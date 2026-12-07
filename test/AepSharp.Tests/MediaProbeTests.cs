@@ -630,6 +630,56 @@ public class MediaProbeTests
         Assert.Equal((true, 4, 1), (info.HasAlpha, info.PixelChannels, info.LayerCount));
     }
 
+    // Every ExtraSamples value is read, not the first 64 (PR #58 review).
+    [Fact]
+    public void ATiffAlphaAfterSixtyFourExtraSamplesCounts()
+    {
+        var extra = new ushort[66];
+        extra[^1] = 2;
+        var data = extra.SelectMany(v => new byte[] { (byte)(v >> 8), (byte)v }).ToArray();
+        var info = Probe(".tif", Tiff(false, [.. RgbTags(3 + extra.Length), new(0x152, 3, (uint)extra.Length, 0, data)]));
+        Assert.Equal((true, 4, 1), (info.HasAlpha, info.PixelChannels, info.LayerCount));
+    }
+
+    // ExtraSamples names at most one value per sample (SamplesPerPixel), so a longer list is malformed and isn't scanned.
+    [Fact]
+    public void ATiffWithMoreExtraSamplesThanSamplesIsMalformed()
+    {
+        ushort[] extra = [0, 0, 0, 0, 2];
+        var data = extra.SelectMany(v => new byte[] { (byte)(v >> 8), (byte)v }).ToArray();
+        Assert.Throws<InvalidDataException>(() => Probe(".tif", Tiff(false, [.. RgbTags(4), new(0x152, 3, (uint)extra.Length, 0, data)])));
+    }
+
+    // A count past the samples a pixel has is refused before anything is read.
+    [Fact]
+    public void ATiffClaimingMoreExtraSamplesThanItHoldsIsMalformed() =>
+        Assert.Throws<InvalidDataException>(() => Probe(".tif", Tiff(false, [.. RgbTags(4), new(0x152, 3, uint.MaxValue, 0, new byte[4])])));
+
+    // A compressed BMP may leave its image size 0; it still needs pixels after its header (PR #58 review).
+    [Theory]
+    [InlineData(1u)] // RLE8
+    [InlineData(2u)] // RLE4
+    public void ACompressedBmpWithNoSizeAndNoPixelsIsMalformed(uint compression)
+    {
+        var bmp = CompressedBmp(compression, []);
+        Assert.Throws<InvalidDataException>(() => Probe(".bmp", bmp));
+    }
+
+    [Fact]
+    public void ACompressedBmpWithNoSizeButItsPixelsIsRead() =>
+        Assert.Equal((8, 6), (Probe(".bmp", CompressedBmp(1, [0, 1])).Width, Probe(".bmp", CompressedBmp(1, [0, 1])).Height));
+
+    // An 8-bit BMP header naming a compression and image size 0, followed by the given pixel bytes (00 01 ends an RLE
+    // bitmap).
+    private static byte[] CompressedBmp(uint compression, byte[] pixels)
+    {
+        byte[] b = [.. Bmp(8, 6, bits: 8)[..54], .. pixels];
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(2), (uint)b.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(30), compression);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(34), 0);
+        return b;
+    }
+
     [Fact]
     public void AProfilePastTheCapInATiffOrPhotoshopFileIsLeftOut()
     {
