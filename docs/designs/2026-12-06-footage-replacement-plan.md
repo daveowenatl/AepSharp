@@ -513,6 +513,13 @@ the layer work depends on both.
   *Cost if wrong:* the graft is shaped by hand rather than by AE, though it goes through the same reader code an AE `.aepx` does.
 - **T3: Ruling: `MediaProbe` reports a missing folder as `FileNotFoundException`, as it does a missing file.**
 
+- **T4: Ruling: `alas` writes non-ASCII characters as raw UTF-8.** py-aep's `dump_alas` escapes them as `\uXXXX`, because Python's `ensure_ascii` is on by default. The two forms are the same JSON, and raw UTF-8 matches how AE writes its other JSON chunks.
+
+  *Cost if wrong:* a non-ASCII path would differ in bytes from AE's own record. It would still parse to the same path.
+- **T4: Ruling: the counts go into the written file through a substitution map on `RifxWriter.Write`, keyed by block reference.** `Save(path)` computes the counts for replaced items against the path it saves to. The tree keeps 0/0, so `Save(Stream)` writes 0/0, and a second `Save(path)` somewhere else gets its own counts.
+
+  *Cost if wrong:* none known.
+
 ## Implementation Tasks
 
 - [x] **T1 (P1, human: ~3d / CC: ~1h)** — MediaProbe — port the eight still probes and iCCP from py-aep
@@ -527,7 +534,7 @@ the layer work depends on both.
   - Surfaced by: D8, D9, D11, D13, D15·9/10/12
   - Files: src/AepSharp/AepItem.cs, Footage/FootageSource.cs, tests
   - Verify: `dotnet test`
-- [ ] **T4 (P1, human: ~1d / CC: ~30min)** — alas — path styles, server_name, counts at Save(path) into the output
+- [x] **T4 (P1, human: ~1d / CC: ~30min)** — alas — path styles, server_name, counts at Save(path) into the output
   - Surfaced by: D5, D7, D15·8
   - Files: Footage/FootageSource.cs, src/AepSharp/AepProject.cs, tests
   - Verify: `dotnet test --filter Alias`

@@ -55,9 +55,15 @@ public class AepItem
         if (HasProxy)
             throw new InvalidOperationException($"\"{Name}\" has a proxy; replacing the source of an item with a proxy is not supported");
 
+        if (SourcePin.SublistFind("Als2")!.FindByType("alas") is not { } alas)
+            throw new InvalidOperationException($"\"{Name}\" has no path record (alas) to write");
+
         var info = Footage.MediaProbe.Probe(mediaFile);
         var dataSize = Footage.FootageSource.DataSize(info, new FileInfo(mediaFile).Length);
+        // The counts are 0 until a save to a path computes them for the written file (D5).
+        var record = Footage.FootageSource.Alias(path, 0, 0);
         new Footage.FootageSource(SourcePin).WriteStill(info, dataSize, style != Footage.PathStyle.Posix);
+        alas.SetBytes(record);
 
         Width = (ushort)info.Width;
         Height = (ushort)info.Height;

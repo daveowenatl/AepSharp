@@ -175,6 +175,8 @@ public class ReplaceSourceTests
         var reread = AepProject.FromStream(saved).Items[tga.Id];
         Assert.Equal((100, 50, FootageType.Image), (reread.Width, reread.Height, reread.FootageType));
         Assert.Equal("png!", Code(reread));
+        Assert.Equal(png.Path, reread.SourcePath);
+        Assert.Equal(Path.GetFileName(png.Path), reread.Name);
     }
 
     // An .aepx keeps the path as <fileReference> attributes; the reader turns them into alas JSON (D15·12).
@@ -204,5 +206,6 @@ public class ReplaceSourceTests
         saved.Position = 0;
         var reread = AepProject.FromStream(saved).Items[item.Id];
         Assert.Equal((64, 32, FootageType.Image), (reread.Width, reread.Height, reread.FootageType));
+        Assert.Equal(png.Path, reread.SourcePath);
     }
 }

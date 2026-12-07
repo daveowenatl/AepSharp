@@ -40,6 +40,66 @@ internal sealed class FootageSource(RifxList pin)
         return null;
     }
 
+    /// <summary>
+    /// The path record (<c>alas</c>) of a single file, as After Effects writes it: compact JSON with sorted keys (py-aep's
+    /// <c>dump_alas</c>). The platform follows the path's style (1 for a drive or UNC path, 2 for macOS); a UNC path
+    /// names its server and share, and every other path leaves them empty (D7: After Effects writes the saving machine's
+    /// name for a drive path, which no reader needs). The counts are After Effects' fallback, the path relative to the
+    /// project file (<see cref="RelativeCounts"/>).
+    /// </summary>
+    internal static byte[] Alias(string path, int toProject, int toTarget)
+    {
+        var style = StyleOf(path) ?? throw new ArgumentException($"\"{path}\" is not an absolute path", nameof(path));
+        var (server, share) = ("", "");
+        if (style == PathStyle.Unc && path[2..].Split('\\') is [var s, var v, ..])
+            (server, share) = (s, v);
+        var json = $"{{\"ascendcount_base\":{toProject},\"ascendcount_target\":{toTarget},\"fullpath\":{JsonString(path)},"
+            + $"\"platform\":{(style == PathStyle.Posix ? 2 : 1)},\"server_name\":{JsonString(server)},\"server_volume_name\":{JsonString(share)},"
+            + "\"target_is_folder\":false}";
+        return Encoding.UTF8.GetBytes(json);
+    }
+
+    /// <summary>
+    /// The relative path After Effects falls back to when the absolute one is gone: the components of the project file
+    /// and of the target below the deepest folder they share (py-aep's <c>relative_path_counts</c>, measured on After
+    /// Effects 2026). Paths in different styles, or on different drives, shares or macOS volumes, have none: (0, 0).
+    /// Windows paths compare without case.
+    /// </summary>
+    internal static (int ToProject, int ToTarget) RelativeCounts(string project, string target)
+    {
+        if (Parts(project) is not { } a || Parts(target) is not { } b || a.Style == PathStyle.Posix != (b.Style == PathStyle.Posix))
+            return (0, 0);
+        var comparison = a.Style == PathStyle.Posix ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        int Volume(List<string> parts, PathStyle style) => style == PathStyle.Posix && parts.Count > 2 && parts[1] == "Volumes" ? 3 : 1;
+        var (va, vb) = (Volume(a.Parts, a.Style), Volume(b.Parts, b.Style));
+        if (va != vb || !a.Parts.Take(va).SequenceEqual(b.Parts.Take(vb), StringComparer.FromComparison(comparison)))
+            return (0, 0);
+        var common = 0;
+        while (common < Math.Min(a.Parts.Count, b.Parts.Count) && string.Equals(a.Parts[common], b.Parts[common], comparison))
+            common++;
+        return (a.Parts.Count - common, b.Parts.Count - common);
+    }
+
+    // A path's components, its anchor first ("/", "C:", or "\\server\share"), as Python's PurePath.parts.
+    private static (PathStyle Style, List<string> Parts)? Parts(string path)
+    {
+        if (StyleOf(path) is not { } style)
+            return null;
+        var separators = style == PathStyle.Posix ? new[] { '/' } : ['/', '\\'];
+        var parts = path.Split(separators, StringSplitOptions.RemoveEmptyEntries).ToList();
+        switch (style)
+        {
+            case PathStyle.Posix:
+                parts.Insert(0, "/");
+                break;
+            case PathStyle.Unc:
+                parts[0] = $@"\\{parts[0]}\{parts[1]}";
+                parts.RemoveAt(1);
+                break;
+        }
+        return (style, parts);
+    }
+
     /// <summary>What a stored still says about its file, for writing it back unchanged.</summary>
     internal sealed record Stored(MediaInfo Info, long DataSize, bool WindowsPath);
 

@@ -18,12 +18,16 @@ internal static class RifxWriter
         return stream.ToArray();
     }
 
-    public static void Write(RifxList root, Stream output)
+    public static void Write(RifxList root, Stream output) => Write(root, output, null);
+
+    /// <summary>Writes the tree with <paramref name="replacements"/>' bytes in place of their blocks' own (by reference):
+    /// a change to the written file that leaves the tree as it was.</summary>
+    public static void Write(RifxList root, Stream output, IReadOnlyDictionary<RifxBlock, byte[]>? replacements)
     {
         var buffer = output as MemoryStream ?? new MemoryStream();
         var start = buffer.Position;
         buffer.Write("RIFX"u8);
-        WriteSizedList(buffer, root, depth: 0);
+        WriteSizedList(buffer, root, depth: 0, replacements);
         if (root.TrailingBytes is { } trailing)
             buffer.Write(trailing);
         if (!ReferenceEquals(buffer, output))
@@ -38,18 +42,18 @@ internal static class RifxWriter
     internal static byte[] ChunkBytes(IEnumerable<RifxBlock> blocks)
     {
         using var buffer = new MemoryStream();
-        WriteBlocks(buffer, blocks.ToList(), depth: 0);
+        WriteBlocks(buffer, blocks.ToList(), depth: 0, null);
         return buffer.ToArray();
     }
 
-    private static void WriteBlocks(MemoryStream buffer, List<RifxBlock> blocks, int depth)
+    private static void WriteBlocks(MemoryStream buffer, List<RifxBlock> blocks, int depth, IReadOnlyDictionary<RifxBlock, byte[]>? replacements)
     {
         for (var i = 0; i < blocks.Count; i++)
-            WriteBlock(buffer, blocks[i], depth, isLast: i == blocks.Count - 1);
+            WriteBlock(buffer, blocks[i], depth, isLast: i == blocks.Count - 1, replacements);
     }
 
     // A u32 size, then the list's identifier and body; the size is patched once the body is written.
-    private static void WriteSizedList(MemoryStream buffer, RifxList list, int depth)
+    private static void WriteSizedList(MemoryStream buffer, RifxList list, int depth, IReadOnlyDictionary<RifxBlock, byte[]>? replacements)
     {
         if (depth > RifxReader.MaxDepth)
             throw new InvalidOperationException($"RIFX lists nest deeper than {RifxReader.MaxDepth} levels");
@@ -59,11 +63,11 @@ internal static class RifxWriter
         if (list.RawPayload is { } raw)
             buffer.Write(raw);
         else
-            WriteBlocks(buffer, list.Blocks, depth);
+            WriteBlocks(buffer, list.Blocks, depth, replacements);
         PatchSize(buffer, sizeAt);
     }
 
-    private static void WriteBlock(MemoryStream buffer, RifxBlock block, int depth, bool isLast)
+    private static void WriteBlock(MemoryStream buffer, RifxBlock block, int depth, bool isLast, IReadOnlyDictionary<RifxBlock, byte[]>? replacements)
     {
         if (block.IsAnomalous)
         {
@@ -81,12 +85,12 @@ internal static class RifxWriter
         if (block.Data is RifxList list)
         {
             var bodyStart = buffer.Position + 4;
-            WriteSizedList(buffer, list, depth + 1);
+            WriteSizedList(buffer, list, depth + 1, replacements);
             bodySize = buffer.Position - bodyStart;
         }
         else
         {
-            var data = block.GetBytes();
+            var data = replacements is not null && replacements.TryGetValue(block, out var replaced) ? replaced : block.GetBytes();
             Span<byte> size = stackalloc byte[4];
             BinaryPrimitives.WriteUInt32BigEndian(size, (uint)data.Length);
             buffer.Write(size);
