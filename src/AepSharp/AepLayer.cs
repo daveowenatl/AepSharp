@@ -99,7 +99,7 @@ public class AepLayer
     /// <exception cref="InvalidOperationException">The layer has no source (a text, shape, camera or light layer); the
     /// item is the layer's composition or contains it; or one of the two sources is audio only and the other has a
     /// picture.</exception>
-    internal void SetSource(AepItem item)
+    public void SetSource(AepItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
         if (item.ItemType is not (ItemType.Footage or ItemType.Composition))

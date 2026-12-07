@@ -79,9 +79,9 @@ internal static class TrialComparison
     /// <summary>The error <paramref name="dump"/> recorded reading what <paramref name="o"/> observes, if any.</summary>
     private static string? ReferenceError(Observation o, TrialDump dump)
     {
-        if (o.Kind is ObservationKind.SampleAt or ObservationKind.LayerName or ObservationKind.LayerEnabled or ObservationKind.MarkerComment)
+        if (o.Kind is ObservationKind.SampleAt or ObservationKind.LayerName or ObservationKind.LayerEnabled or ObservationKind.MarkerComment or ObservationKind.LayerSource)
             return null;
-        if (o.Kind is ObservationKind.ItemName or ObservationKind.ItemColor)
+        if (o.Kind is ObservationKind.ItemName or ObservationKind.ItemColor or ObservationKind.ItemSource)
             return dump.Items.Where(i => i.Name == o.Text).ToList() is [var item] ? item.Error : null;
         var layer = dump.Comps.Where(x => x.Name == o.Comp).ToList() is [var comp] ? comp.Layers.FirstOrDefault(l => l.Index == o.Layer) : null;
         if (layer is null) return null;
@@ -94,10 +94,15 @@ internal static class TrialComparison
     {
         if (o.Kind == ObservationKind.SampleAt)
             return sample < dump.Samples.Count && dump.Samples[sample].Value is { } value ? o with { Numbers = value } : null;
-        if (o.Kind is ObservationKind.ItemName or ObservationKind.ItemColor)
+        if (o.Kind is ObservationKind.ItemName or ObservationKind.ItemColor or ObservationKind.ItemSource)
         {
             var items = dump.Items.Where(i => i.Name == o.Text).ToList();
-            return items.Count != 1 ? null : o.Kind == ObservationKind.ItemName ? o : o with { Numbers = items[0].SolidColor };
+            return items.Count != 1 ? null : o.Kind switch
+            {
+                ObservationKind.ItemName => o,
+                ObservationKind.ItemColor => o with { Numbers = items[0].SolidColor },
+                _ => o with { Path = items[0].SourcePath ?? "", Numbers = items[0].Size },
+            };
         }
         var named = dump.Comps.Where(x => x.Name == o.Comp).ToList();
         if (named.Count != 1) return null;
@@ -108,6 +113,7 @@ internal static class TrialComparison
         switch (o.Kind)
         {
             case ObservationKind.LayerName: return o with { Text = layer.Name };
+            case ObservationKind.LayerSource: return o with { Text = layer.Source };
             case ObservationKind.LayerEnabled: return o with { Numbers = [layer.Enabled ? 1 : 0] };
             case ObservationKind.MarkerComment: return MarkerReading(layer.Markers);
             case ObservationKind.TextRuns:
@@ -321,7 +327,8 @@ internal static class TrialComparison
                 if (layer.LightOptions is { } light) Add(light.MatchName, light);
                 layers.Add(new DumpLayer(i + 1, layer.Name, layer.VideoEnabled, layer.StartTime, layer.Stretch * 100,
                     layer.Markers.Select(m => new DumpMarker(layer.ToCompositionTime(m.Time), m.Duration, m.Comment)).ToList(),
-                    layer.SourceText is null ? null : SelfText(layer), props));
+                    layer.SourceText is null ? null : SelfText(layer), props,
+                    Source: layer.SourceId != 0 && project.Items.TryGetValue(layer.SourceId, out var source) ? source.Name : null));
             }
             comps.Add(new DumpComp(comp.Name, comp.Width, comp.Height,
                 comp.Markers.Select(m => new DumpMarker(m.Time, m.Duration, m.Comment)).ToList(), layers));
@@ -342,7 +349,8 @@ internal static class TrialComparison
         }).ToList();
 
         var items = project.Items.Values
-            .Select(i => new DumpItem((int)i.Id, i.Name, i.ItemType.ToString(), i.SolidColor, i.SourcePath)).ToList();
+            .Select(i => new DumpItem((int)i.Id, i.Name, i.ItemType.ToString(), i.SolidColor, i.SourcePath,
+                Size: i.ItemType is ItemType.Footage or ItemType.Composition ? [i.Width, i.Height] : null)).ToList();
         var version = typeof(AepProject).Assembly.GetName().Version?.ToString() ?? "";
         return (new TrialDump(SelfHost, version, [], items, comps, samples), ignored);
     }
@@ -447,13 +455,18 @@ internal static class TrialComparison
 
         public void Run(int sample)
         {
-            if (o.Kind is ObservationKind.ItemName or ObservationKind.ItemColor)
+            if (o.Kind is ObservationKind.ItemName or ObservationKind.ItemColor or ObservationKind.ItemSource)
             {
                 var items = dump.Items.Where(i => i.Name == o.Text).ToList();
                 if (items.Count != 1)
                     Miss(o.Kind == ObservationKind.ItemName ? "item-name" : "absent", $"one item named {Quote(o.Text)}", $"{items.Count}");
                 else if (o.Kind == ObservationKind.ItemColor)
                     Numbers("item-color", items[0].SolidColor);
+                else if (o.Kind == ObservationKind.ItemSource)
+                {
+                    if (o.Path != items[0].SourcePath) Miss("item-source", Quote(o.Path), Quote(items[0].SourcePath));
+                    Numbers("item-size", items[0].Size);
+                }
                 return;
             }
             if (o.Kind == ObservationKind.SampleAt)
@@ -489,6 +502,7 @@ internal static class TrialComparison
             switch (o.Kind)
             {
                 case ObservationKind.LayerName: Text("layer-name", layer.Name); return;
+                case ObservationKind.LayerSource: Text("layer-source", layer.Source); return;
                 case ObservationKind.LayerEnabled: Numbers("layer-enabled", [layer.Enabled ? 1 : 0]); return;
                 case ObservationKind.MarkerComment: Marker(layer.Markers); return;
                 case ObservationKind.TextRuns: Runs(layer.Text); return;

@@ -154,11 +154,12 @@
     }
 
     function layerOf(layer) {
-        var rec = { index: layer.index, name: layer.name, enabled: true, startTime: null, stretch: null, markers: [],
-                    text: null, props: [] };
+        var rec = { index: layer.index, name: layer.name, enabled: true, startTime: null, stretch: null, source: null,
+                    markers: [], text: null, props: [] };
         rec.enabled = attempt(function () { return layer.enabled; }, rec, 'enabled') !== false;
         rec.startTime = attempt(function () { return layer.startTime; }, rec, 'startTime');
         rec.stretch = attempt(function () { return layer.stretch; }, rec, 'stretch');
+        rec.source = attempt(function () { return layer.source ? layer.source.name : null; }, rec, 'source');
         rec.markers = attempt(function () { return markers(layer.property('ADBE Marker')); }, rec, 'markers') || [];
         if (layer.matchName === 'ADBE Text Layer') rec.text = attempt(function () { return textOf(layer, rec); }, rec, 'text');
         walk(layer, '', rec.props, rec);
@@ -166,9 +167,10 @@
     }
 
     function itemOf(item) {
-        var rec = { id: item.id, name: item.name, type: item.typeName, solidColor: null, sourcePath: null };
+        var rec = { id: item.id, name: item.name, type: item.typeName, solidColor: null, sourcePath: null, size: null };
         rec.solidColor = attempt(function () { return item.mainSource && item.mainSource.color ? plain(item.mainSource.color) : null; }, rec, 'solidColor');
         rec.sourcePath = attempt(function () { return item.file ? item.file.fsName : null; }, rec, 'sourcePath');
+        rec.size = attempt(function () { return item instanceof FolderItem ? null : [item.width, item.height]; }, rec, 'size');
         return rec;
     }
 

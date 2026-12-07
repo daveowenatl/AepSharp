@@ -27,7 +27,7 @@ public class AepItem
 
     /// <summary>Replaces a file footage item's source with the still image at <paramref name="path"/>; see
     /// <see cref="ReplaceSource(string, string)"/>.</summary>
-    internal void ReplaceSource(string path) => ReplaceSource(path, path);
+    public void ReplaceSource(string path) => ReplaceSource(path, path);
 
     /// <summary>
     /// Replaces a file footage item's source with a still image (PNG, JPEG, TIFF, Targa, BMP, GIF, or a Photoshop file
@@ -35,16 +35,19 @@ public class AepItem
     /// description; <paramref name="path"/> is the path stored for After Effects to find it, which may be another
     /// machine's (a Windows drive or UNC path, or a macOS path), and is checked for its style only. The item's
     /// Interpret Footage and colour choices stay, except those a still has no use for (a conformed rate, looping, fields,
-    /// pulldown). An item with no name of its own takes the new file's name.
+    /// pulldown). An item with no name of its own takes the new file's name. The layers that show the item follow it, as
+    /// after <see cref="AepLayer.SetSource"/>. The file's date isn't stored, so After Effects reads the image again when it
+    /// opens the project; <see cref="AepProject.Save(string)"/> stores the path relative to the saved project too, which
+    /// After Effects falls back to when the absolute one is gone (a save to a stream stores none).
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="path"/> is not an absolute path of either platform.</exception>
-    /// <exception cref="InvalidOperationException">The item is not file footage, or has a proxy.</exception>
+    /// <exception cref="InvalidOperationException">The item is not file footage, has a proxy, or is audio only.</exception>
     /// <exception cref="FileNotFoundException"><paramref name="mediaFile"/> does not exist.</exception>
     /// <exception cref="NotSupportedException">The file is not a still image of a supported format.</exception>
     /// <exception cref="InvalidDataException">The file is damaged.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The image is larger than After Effects holds (32767 pixels a
     /// side).</exception>
-    internal void ReplaceSource(string path, string mediaFile)
+    public void ReplaceSource(string path, string mediaFile)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentException.ThrowIfNullOrEmpty(mediaFile);

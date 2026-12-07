@@ -28,7 +28,7 @@ internal sealed record DumpRun(int Start, int Length, string? Font, double? Size
 internal sealed record DumpText(string String, string RunsSource, IReadOnlyList<DumpRun> Runs);
 
 internal sealed record DumpLayer(int Index, string Name, bool Enabled, double? StartTime, double? Stretch,
-    IReadOnlyList<DumpMarker> Markers, DumpText? Text, IReadOnlyList<DumpProp> Props, string? Error = null)
+    IReadOnlyList<DumpMarker> Markers, DumpText? Text, IReadOnlyList<DumpProp> Props, string? Error = null, string? Source = null)
 {
     /// <summary>The property at <paramref name="path"/>; throws naming the path when the dump has none.</summary>
     public DumpProp Prop(string path) =>
@@ -37,7 +37,9 @@ internal sealed record DumpLayer(int Index, string Name, bool Enabled, double? S
 
 internal sealed record DumpComp(string Name, int Width, int Height, IReadOnlyList<DumpMarker> Markers, IReadOnlyList<DumpLayer> Layers, string? Error = null);
 
-internal sealed record DumpItem(int Id, string Name, string Type, IReadOnlyList<double>? SolidColor, string? SourcePath, string? Error = null);
+/// <summary>An item; <see cref="Size"/> is footage's or a composition's width and height (absent from dumps before phase 1).</summary>
+internal sealed record DumpItem(int Id, string Name, string Type, IReadOnlyList<double>? SolidColor, string? SourcePath, string? Error = null,
+    IReadOnlyList<double>? Size = null);
 
 /// <summary>A sample's answer; <see cref="DumpSample.Time"/> is in composition time, as the host read it.</summary>
 internal sealed record DumpSample(string Comp, int Layer, string Path, double Time, string Mode, IReadOnlyList<double>? Value, string? Error);
@@ -59,6 +61,7 @@ internal sealed record TrialDump(string Host, string Version, IReadOnlyList<stri
             ["type"] = i.Type,
             ["solidColor"] = i.SolidColor,
             ["sourcePath"] = i.SourcePath,
+            ["size"] = i.Size,
         }, i.Error)),
         ["comps"] = Comps.Select(c => WithError(new Dictionary<string, object?>
         {
@@ -73,6 +76,7 @@ internal sealed record TrialDump(string Host, string Version, IReadOnlyList<stri
                 ["enabled"] = l.Enabled,
                 ["startTime"] = l.StartTime,
                 ["stretch"] = l.Stretch,
+                ["source"] = l.Source,
                 ["error"] = l.Error,
                 ["markers"] = l.Markers.Select(MarkerJson),
                 ["text"] = l.Text is null ? null : new Dictionary<string, object?>
@@ -152,7 +156,8 @@ internal sealed record TrialDump(string Host, string Version, IReadOnlyList<stri
 
     private static DumpItem ParseItem(JsonElement e) => new(
         e.GetProperty("id").GetInt32(), e.GetProperty("name").GetString()!, e.GetProperty("type").GetString() ?? "",
-        Numbers(e.GetProperty("solidColor")), NullableString(e.GetProperty("sourcePath")), Error(e));
+        Numbers(e.GetProperty("solidColor")), NullableString(e.GetProperty("sourcePath")), Error(e),
+        e.TryGetProperty("size", out var size) ? Numbers(size) : null);
 
     private static DumpComp ParseComp(JsonElement e) => new(
         e.GetProperty("name").GetString()!, e.GetProperty("width").GetInt32(), e.GetProperty("height").GetInt32(),
@@ -170,7 +175,8 @@ internal sealed record TrialDump(string Host, string Version, IReadOnlyList<stri
         e.GetProperty("markers").EnumerateArray().Select(ParseMarker).ToList(),
         e.GetProperty("text").ValueKind == JsonValueKind.Null ? null : ParseText(e.GetProperty("text")),
         e.GetProperty("props").EnumerateArray().Select(ParseProp).ToList(),
-        e.TryGetProperty("error", out var error) ? NullableString(error) : null);
+        e.TryGetProperty("error", out var error) ? NullableString(error) : null,
+        e.TryGetProperty("source", out var source) ? NullableString(source) : null);
 
     private static DumpText ParseText(JsonElement e) => new(
         e.GetProperty("string").GetString()!, e.GetProperty("runsSource").GetString()!,

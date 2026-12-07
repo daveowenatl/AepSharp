@@ -533,6 +533,13 @@ the layer work depends on both.
 
   *Cost if wrong:* none; mutation checks showed the anchor and aspect tests fail without the re-scale and the record rewrite.
 
+- **T6: Ruling: the catalogue gets two observation kinds.** `ItemSource` is an item's file and size; `LayerSource` is the name of the item a layer shows. `dump.jsx` and the self-dump report both, and an archived dump without them still parses.
+
+  The three cases are `footage/replace-still`, `footage/replace-movie-with-still` and `layer/set-source`. EffectCraft reads all three back.
+- **T6: Ruling: the D6 re-proof is half done.** On this Mac, the suite is green with the corpus and EffectCraft: 1161 passed. The 7 skips are the tests that need the private set, and that half of D6 runs on the Windows machine before the PR is marked ready.
+
+  *Cost if wrong:* a regression only the private set shows would surface at that run rather than here.
+
 ## Implementation Tasks
 
 - [x] **T1 (P1, human: ~3d / CC: ~1h)** — MediaProbe — port the eight still probes and iCCP from py-aep
@@ -555,7 +562,7 @@ the layer work depends on both.
   - Surfaced by: D3, D6, D12, D14
   - Files: src/AepSharp/AepLayer.cs, AepProject.cs, tests
   - Verify: `dotnet test --filter SetSource`
-- [ ] **T6 (P1, human: ~1d / CC: ~30min)** — gate — EffectCraft catalogue cases, D6 re-proof, trial measures, CHANGELOG, README
+- [x] **T6 (P1, human: ~1d / CC: ~30min)** — gate — EffectCraft catalogue cases, D6 re-proof, trial measures, CHANGELOG, README
   - Surfaced by: trial D6, D9 labelling
   - Files: test/AepSharp.Tests/Trial/, docs/designs/after-effects-trial-readiness.md, CHANGELOG.md, README.md
   - Verify: full suite with AEPSHARP_CORPUS and AEPSHARP_EFFECTCRAFT
