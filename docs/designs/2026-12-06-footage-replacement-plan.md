@@ -494,6 +494,25 @@ the layer work depends on both.
 
   *Cost if wrong:* none.
 
+- **T3: Ruling: `FootageType` reads a still from a still importer as `Image`.** That covers `png!`, `ZPEG`, `TIF `, `TPIC`, `IMIO` and `STIL` with no duration.
+
+  The reader used to take the type from the importer record's kind word. That word is 5 for the media importers' record, which AE writes for JPEG, BMP and GIF and AepSharp writes for PNG. It is 0x2E for Targa, and 0x0109 for TIFF. So a replaced PNG would have reopened as `AudioVideo`, and AE's own JPEGs, Targas and TIFFs already read wrong.
+
+  This is a public reading change: it goes in the CHANGELOG's Fixed section and its upgrade table.
+
+  *Cost if wrong:* code that tells stills from movies by `FootageType` sees a different answer for those formats.
+- **T3: Ruling: `ReplaceSource` changes only the item; the layers that show it are refreshed in T5.** T5 owns every effect a source change has on a layer, for `SetSource` and `ReplaceSource` alike: an unnamed layer's name, the clamp, the anchor, and the aspect records.
+
+  *Cost if wrong:* none once T5 lands. Until then the in-memory layers lag behind, but it's all internal.
+- **T3: Ruling: until T4, the stored path isn't written.** `ReplaceSource` sets `SourcePath` and the pending flag, and T4 writes `alas` from them. The save tests in T3 check size and type; T4 adds the path.
+
+  *Cost if wrong:* none; T3 and T4 ship in the same PR.
+- **T3: Ruling: `PathStyle` and `StyleOf` live in `FootageSource.cs`.** That keeps D1's three files.
+- **T3: Ruling: the .aepx round trip grafts a file footage item into the corpus `aepx-pair.aepx`.** The file holds only a solid, so the test puts in the corpus PNG's `sspc` and `opti` and a `<fileReference>`.
+
+  *Cost if wrong:* the graft is shaped by hand rather than by AE, though it goes through the same reader code an AE `.aepx` does.
+- **T3: Ruling: `MediaProbe` reports a missing folder as `FileNotFoundException`, as it does a missing file.**
+
 ## Implementation Tasks
 
 - [x] **T1 (P1, human: ~3d / CC: ~1h)** — MediaProbe — port the eight still probes and iCCP from py-aep
@@ -504,7 +523,7 @@ the layer work depends on both.
   - Surfaced by: D4
   - Files: src/AepSharp/Footage/FootageSource.cs, test/AepSharp.Tests/FootageSourceTests.cs
   - Verify: decode-encode on every corpus and private footage item (hosts set)
-- [ ] **T3 (P1, human: ~2d / CC: ~45min)** — ReplaceSource — API, refusals, stamp 0, still over movie, build-then-write, aepx
+- [x] **T3 (P1, human: ~2d / CC: ~45min)** — ReplaceSource — API, refusals, stamp 0, still over movie, build-then-write, aepx
   - Surfaced by: D8, D9, D11, D13, D15·9/10/12
   - Files: src/AepSharp/AepItem.cs, Footage/FootageSource.cs, tests
   - Verify: `dotnet test`

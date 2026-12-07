@@ -18,6 +18,61 @@ public class AepItem
     /// <summary>The project the item was read into; its layers that show this item's name follow a rename.</summary>
     internal AepProject? Project { get; set; }
 
+    /// <summary>A footage item's source, its first <c>LIST:Pin</c>; null for compositions and folders.</summary>
+    internal RifxList? SourcePin { get; set; }
+
+    /// <summary>The item's source was replaced since it was read: <see cref="AepProject.Save(string)"/> writes its path's
+    /// relative counts against the saved file.</summary>
+    internal bool SourceReplaced { get; private set; }
+
+    /// <summary>Replaces a file footage item's source with the still image at <paramref name="path"/>; see
+    /// <see cref="ReplaceSource(string, string)"/>.</summary>
+    internal void ReplaceSource(string path) => ReplaceSource(path, path);
+
+    /// <summary>
+    /// Replaces a file footage item's source with a still image (PNG, JPEG, TIFF, Targa, BMP, GIF, or a Photoshop file
+    /// merged), as After Effects' Replace Footage does. <paramref name="mediaFile"/> is read for the image's
+    /// description; <paramref name="path"/> is the path stored for After Effects to find it, which may be another
+    /// machine's (a Windows drive or UNC path, or a macOS path), and is checked for its style only. The item's
+    /// Interpret Footage and colour choices stay, except those a still has no use for (a conformed rate, looping, fields,
+    /// pulldown). An item with no name of its own takes the new file's name.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is not an absolute path of either platform.</exception>
+    /// <exception cref="InvalidOperationException">The item is not file footage, or has a proxy.</exception>
+    /// <exception cref="FileNotFoundException"><paramref name="mediaFile"/> does not exist.</exception>
+    /// <exception cref="NotSupportedException">The file is not a still image of a supported format.</exception>
+    /// <exception cref="InvalidDataException">The file is damaged.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The image is larger than After Effects holds (32767 pixels a
+    /// side).</exception>
+    internal void ReplaceSource(string path, string mediaFile)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentException.ThrowIfNullOrEmpty(mediaFile);
+        var style = Footage.FootageSource.StyleOf(path)
+            ?? throw new ArgumentException($"\"{path}\" is not an absolute path: a drive or UNC path (Windows) or one from the root (macOS)", nameof(path));
+        if (ItemType != ItemType.Footage || SourcePin?.SublistFind("Als2") is null)
+            throw new InvalidOperationException($"\"{Name}\" is not file footage; only a file's source can be replaced");
+        if (HasProxy)
+            throw new InvalidOperationException($"\"{Name}\" has a proxy; replacing the source of an item with a proxy is not supported");
+
+        var info = Footage.MediaProbe.Probe(mediaFile);
+        var dataSize = Footage.FootageSource.DataSize(info, new FileInfo(mediaFile).Length);
+        new Footage.FootageSource(SourcePin).WriteStill(info, dataSize, style != Footage.PathStyle.Posix);
+
+        Width = (ushort)info.Width;
+        Height = (ushort)info.Height;
+        FootageType = FootageType.Image;
+        DurationSeconds = 0;
+        Framerate = 0;
+        SourcePath = path;
+        if (NameBlock is null || Text(NameBlock.GetBytes()).Length == 0)
+            Name = FileNameOf(path);
+        SourceReplaced = true;
+    }
+
+    /// <summary>The item has a proxy: a second <c>LIST:Pin</c>.</summary>
+    internal bool HasProxy { get; set; }
+
     // A solid's name field in opti: 255 bytes of UTF-8 and a NUL (EffectCraft's emit.rs, MAX_SOLID_NAME).
     private const int SolidNameOffset = 26;
     private const int SolidNameField = 256;
@@ -241,6 +296,8 @@ public class AepItem
                     var pinList = itemHead.SublistFind("Pin ");
                     if (pinList == null)
                         throw new InvalidDataException("Missing Pin list in footage item");
+                    item.SourcePin = pinList;
+                    item.HasProxy = itemHead.SublistFilter("Pin ").Count() > 1;
 
                     var sspcBlock = pinList.FindByType("sspc");
                     if (sspcBlock == null)
@@ -292,6 +349,13 @@ public class AepItem
                                 }
                         }
                     }
+
+                    // A still read through a still importer is an image whatever its record's kind word says (a
+                    // JPEG, BMP or GIF has the media importers' record, kind 5; a Targa the plug-in record; a TIFF the
+                    // Photoshop one); an animated GIF has a duration.
+                    if (secDividend == 0 && item.SourcePath is not null && sspc.Length >= 0x1A
+                        && Encoding.ASCII.GetString(sspc, 0x16, 4) is "png!" or "ZPEG" or "TIF " or "TPIC" or "IMIO" or "STIL")
+                        item.FootageType = FootageType.Image;
 
                     // After Effects leaves the item name empty for file footage that was
                     // never renamed and shows the source file name instead — prefixed with

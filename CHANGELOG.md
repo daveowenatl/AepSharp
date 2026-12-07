@@ -59,6 +59,7 @@ Values read from the same file can differ, because these readings were corrected
 | Unreleased | `AepItem.Name` of one layer of a Photoshop file without a name of its own | the file's name | `layer/file`, as for a layer of an Illustrator file |
 | Unreleased | `AepProperty.Value` and `Dimensions` of a layer's Orientation, and its keys' `Value` | null, 0, null | the X, Y and Z degrees, 3 |
 | Unreleased | `AepProperty.Value` of Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue, Saturation and Lightness | the default in the effect's definition (for an instance whose definitions are another's copy, often that instance's value) | the value After Effects shows, from the effect's data (Levels: the RGB channel's) |
+| Unreleased | `AepItem.FootageType` of a JPEG, BMP, GIF (not animated), Targa or TIFF still | `AudioVideo` (JPEG, BMP, GIF), an undefined value 46 (Targa), `Photoshop` (TIFF): its importer record's kind | `Image` |
 
 **`FromStream` reads its stream to the end** (0.8.1). Bytes after the project are kept, so that `Save` writes them
 back, and more than 16 MiB of them is refused with `InvalidDataException` (0.9.0). Pass a stream that ends where the
@@ -123,6 +124,9 @@ size of the project: a large file still makes a large model.
 
 ### Fixed
 
+- `AepItem.FootageType` of a still read through After Effects' still importers (JPEG, BMP, GIF, Targa, TIFF) is
+  `Image`. It was taken from the kind word of the importer's record, which those importers share with movies and
+  Photoshop files. An animated GIF stays `AudioVideo`, a Photoshop file `Photoshop`.
 - An image sequence without a name of its own is named as After Effects shows it, `prefix[first-last]suffix` with the
   frame numbers padded to the sequence's digits, rather than after its folder; one imported with Force alphabetical
   order takes its first file's name. One layer of a Photoshop file is named `layer/file`, as a layer of an

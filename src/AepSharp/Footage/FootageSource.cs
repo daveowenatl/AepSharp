@@ -14,8 +14,32 @@ namespace AepSharp.Footage;
 /// and colour choices that After Effects keeps on a replace (alpha interpretation, pixel-aspect-independent settings,
 /// the assigned profile, Linear Light, working-space and Preserve RGB) stay.
 /// </summary>
+/// <summary>The platform a stored path belongs to, which After Effects records in <c>alas</c>.</summary>
+internal enum PathStyle
+{
+    /// <summary>A path from the root, <c>/Volumes/media/cta.png</c> (macOS).</summary>
+    Posix,
+    /// <summary>A drive path, <c>D:\media\cta.png</c> (Windows).</summary>
+    Drive,
+    /// <summary>A UNC path, <c>\\server\share\cta.png</c> (Windows).</summary>
+    Unc,
+}
+
 internal sealed class FootageSource(RifxList pin)
 {
+    /// <summary>The style of an absolute path, or null for a path of neither platform (relative, drive-relative, a bare
+    /// server).</summary>
+    internal static PathStyle? StyleOf(string path)
+    {
+        if (path.Length >= 2 && path[0] == '/' && path[1] != '/')
+            return PathStyle.Posix;
+        if (path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/')
+            return PathStyle.Drive;
+        if (path.StartsWith(@"\\", StringComparison.Ordinal) && path[2..].Split('\\') is [{ Length: > 0 }, { Length: > 0 }, ..])
+            return PathStyle.Unc;
+        return null;
+    }
+
     /// <summary>What a stored still says about its file, for writing it back unchanged.</summary>
     internal sealed record Stored(MediaInfo Info, long DataSize, bool WindowsPath);
 

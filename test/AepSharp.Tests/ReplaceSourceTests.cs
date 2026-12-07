@@ -1,0 +1,208 @@
+using System.Buffers.Binary;
+using System.Text;
+using AepSharp.Rifx;
+
+namespace AepSharp.Tests;
+
+/// <summary>
+/// <c>AepItem.ReplaceSource</c>: a file footage item takes a new still, probed from the media file and written into its
+/// <c>Pin</c> (FootageWriteTests covers the bytes). The item's model follows; a refusal changes nothing.
+/// </summary>
+public class ReplaceSourceTests
+{
+    private static RifxBlock Block(string type, byte[] data) => new() { Type = type, Size = (uint)data.Length, Data = data };
+
+    private static AepItem Footage(string name = "", RifxList? pin = null, bool proxy = false)
+    {
+        var idta = new byte[20];
+        BinaryPrimitives.WriteUInt16BigEndian(idta, 0x07);
+        BinaryPrimitives.WriteUInt32BigEndian(idta.AsSpan(16), 42);
+        var item = new RifxList { Identifier = "Item" };
+        item.Blocks.Add(Block("Utf8", Encoding.UTF8.GetBytes(name)));
+        item.Blocks.Add(Block("idta", idta));
+        item.Blocks.Add(new RifxBlock { Type = "LIST", Data = pin ?? FootageWriteTests.MoviePin() });
+        if (proxy)
+            item.Blocks.Add(new RifxBlock { Type = "LIST", Data = FootageWriteTests.MoviePin() });
+        return AepItem.Parse(item, new AepProject());
+    }
+
+    private sealed class TempFile : IDisposable
+    {
+        public string Path { get; }
+        public TempFile(string extension, byte[] bytes)
+        {
+            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"aepsharp-replace-{Guid.NewGuid():N}{extension}");
+            File.WriteAllBytes(Path, bytes);
+        }
+        public void Dispose() => File.Delete(Path);
+    }
+
+    private static byte[] Png(int width = 320, int height = 200) => MediaProbeTests.Png(width, height, 8, 6);
+
+    private static byte[] Bmp(int width, int height)
+    {
+        var b = new byte[54];
+        "BM"u8.CopyTo(b);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(2), 54);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(10), 54);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(14), 40);
+        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(18), width);
+        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(22), height);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(26), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(28), 24);
+        return b;
+    }
+
+    private static string Code(AepItem item) => Encoding.ASCII.GetString(item.SourcePin!.FindByType("sspc")!.GetBytes(), 0x16, 4);
+
+    [Fact]
+    public void AMovieReplacedByAPngBecomesThatStill()
+    {
+        using var png = new TempFile(".png", Png());
+        var item = Footage();
+        Assert.Equal((1920, 1080), (item.Width, item.Height));
+
+        item.ReplaceSource(png.Path);
+
+        Assert.Equal((320, 200), (item.Width, item.Height));
+        Assert.Equal(FootageType.Image, item.FootageType);
+        Assert.Equal((0.0, 0.0), (item.DurationSeconds, item.Framerate));
+        Assert.Equal(png.Path, item.SourcePath);
+        Assert.Equal("png!", Code(item));
+        Assert.True(item.SourceReplaced);
+    }
+
+    [Fact]
+    public void AnUnnamedItemTakesTheNewFileNameAndANamedOneKeepsItsName()
+    {
+        using var png = new TempFile(".png", Png());
+        var unnamed = Footage();
+        unnamed.ReplaceSource(png.Path);
+        Assert.Equal(Path.GetFileName(png.Path), unnamed.Name);
+
+        var named = Footage("Hero");
+        named.ReplaceSource(png.Path);
+        Assert.Equal("Hero", named.Name);
+    }
+
+    [Fact]
+    public void TheStoredPathCanNameAnotherMachinesFile()
+    {
+        using var bmp = new TempFile(".bmp", Bmp(8, 6));
+        var item = Footage();
+        item.ReplaceSource(@"\\render\media\cta.bmp", bmp.Path);
+        Assert.Equal(@"\\render\media\cta.bmp", item.SourcePath);
+        Assert.Equal("STIL", Code(item)); // BMP on a Windows path: the Windows importer
+        Assert.Equal((8, 6), (item.Width, item.Height));
+        Assert.Equal("cta.bmp", item.Name);
+
+        item.ReplaceSource("/Volumes/media/cta.bmp", bmp.Path);
+        Assert.Equal("IMIO", Code(item));
+        item.ReplaceSource(@"D:\media\cta.bmp", bmp.Path);
+        Assert.Equal("STIL", Code(item));
+    }
+
+    public static TheoryData<string> PathsOfNoStyle => new() { "cta.png", @"media\cta.png", "./cta.png", "C:cta.png", @"\\server", "" };
+
+    [Theory]
+    [MemberData(nameof(PathsOfNoStyle))]
+    public void APathOfNoPlatformsStyleIsRefused(string path)
+    {
+        using var png = new TempFile(".png", Png());
+        var item = Footage();
+        Assert.ThrowsAny<ArgumentException>(() => item.ReplaceSource(path, png.Path));
+        Assert.Equal(1920, item.Width);
+    }
+
+    [Fact]
+    public void RefusalsChangeNothing()
+    {
+        var item = Footage();
+        var before = Snapshot(item);
+        Assert.Throws<FileNotFoundException>(() => item.ReplaceSource("/nowhere/" + Guid.NewGuid() + ".png"));
+        using (var mov = new TempFile(".mov", new byte[64]))
+            Assert.Throws<NotSupportedException>(() => item.ReplaceSource(mov.Path));
+        using (var bad = new TempFile(".png", [1, 2, 3]))
+            Assert.Throws<InvalidDataException>(() => item.ReplaceSource(bad.Path));
+        using (var huge = new TempFile(".png", Png(40000, 10)))
+            Assert.Throws<ArgumentOutOfRangeException>(() => item.ReplaceSource(huge.Path));
+        Assert.Equal(before, Snapshot(item));
+        Assert.Equal((1920, 1080, "a layer"), (item.Width, item.Height, Encoding.UTF8.GetString(item.SourcePin!.Blocks[1].GetBytes())));
+        Assert.False(item.SourceReplaced);
+    }
+
+    private static string Snapshot(AepItem item) => string.Join("|", item.SourcePin!.Blocks.Select(b => b.Data is byte[] d ? Convert.ToHexString(d) : b.Type));
+
+    [Fact]
+    public void AnItemWithAProxyIsRefused()
+    {
+        using var png = new TempFile(".png", Png());
+        var item = Footage(proxy: true);
+        var e = Assert.Throws<InvalidOperationException>(() => item.ReplaceSource(png.Path));
+        Assert.Contains("proxy", e.Message);
+    }
+
+    [Fact]
+    public void OnlyFileFootageCanBeReplaced()
+    {
+        using var png = new TempFile(".png", Png());
+        var project = AepProject.Open("data/Item-01.aep");
+        foreach (var item in project.Items.Values.Where(i => i.SourcePath is null))
+            Assert.Throws<InvalidOperationException>(() => item.ReplaceSource(png.Path));
+    }
+
+    // ---- through a whole project ----
+
+    private static string CorpusFile(string name)
+    {
+        var folder = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
+        Skip.If(string.IsNullOrEmpty(folder) || !Directory.Exists(folder), "AEPSHARP_CORPUS not set");
+        return Path.Combine(folder!, name);
+    }
+
+    [SkippableFact]
+    public void AReplacedStillIsReadBackFromTheSavedProject()
+    {
+        var file = CorpusFile("footage-precomp.aep");
+        using var png = new TempFile(".png", Png(100, 50));
+        var project = AepProject.Open(file);
+        var tga = project.Items.Values.Single(i => i.Name == "still.tga");
+        tga.ReplaceSource(png.Path);
+
+        using var saved = new MemoryStream();
+        project.Save(saved);
+        saved.Position = 0;
+        var reread = AepProject.FromStream(saved).Items[tga.Id];
+        Assert.Equal((100, 50, FootageType.Image), (reread.Width, reread.Height, reread.FootageType));
+        Assert.Equal("png!", Code(reread));
+    }
+
+    // An .aepx keeps the path as <fileReference> attributes; the reader turns them into alas JSON (D15·12).
+    [SkippableFact]
+    public void AnAepxFootageItemIsReplacedAndSavedAsAnAep()
+    {
+        var xml = File.ReadAllText(CorpusFile("aepx-pair.aepx"));
+        // Turn the solid into file footage: the PNG description of footage-precomp's still, and a path.
+        var source = AepProject.Open(CorpusFile("footage-precomp.aep")).Items.Values.Single(i => i.Name == "test8x8.png").SourcePin!;
+        string Hex(string type) => Convert.ToHexString(source.FindByType(type)!.GetBytes()).ToLowerInvariant();
+        var pinAt = xml.IndexOf("<Pin>", StringComparison.Ordinal);
+        var sspcAt = xml.IndexOf("<sspc bdata=\"", pinAt, StringComparison.Ordinal);
+        var sspcEnd = xml.IndexOf("/>", sspcAt, StringComparison.Ordinal) + 2;
+        var optiAt = xml.IndexOf("<opti bdata=\"", pinAt, StringComparison.Ordinal);
+        var optiEnd = xml.IndexOf("/>", optiAt, StringComparison.Ordinal) + 2;
+        xml = xml[..sspcAt] + $"<sspc bdata=\"{Hex("sspc")}\"/><string/><Als2><fileReference fullpath=\"/Users/x/old.png\" platform=\"2\" ascendcount_base=\"0\" ascendcount_target=\"0\" target_is_folder=\"0\"/></Als2>"
+            + xml[(xml.IndexOf("<string/>", sspcEnd, StringComparison.Ordinal) + "<string/>".Length)..optiAt]
+            + $"<opti bdata=\"{Hex("opti")}\"/>" + xml[optiEnd..];
+        using var aepx = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var project = AepProject.FromStream(aepx);
+        var item = project.Items.Values.Single(i => i.SourcePath == "/Users/x/old.png");
+
+        using var png = new TempFile(".png", Png(64, 32));
+        item.ReplaceSource(png.Path);
+        using var saved = new MemoryStream();
+        project.Save(saved);
+        saved.Position = 0;
+        var reread = AepProject.FromStream(saved).Items[item.Id];
+        Assert.Equal((64, 32, FootageType.Image), (reread.Width, reread.Height, reread.FootageType));
+    }
+}

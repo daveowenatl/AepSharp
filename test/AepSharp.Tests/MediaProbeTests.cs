@@ -23,7 +23,7 @@ public class MediaProbeTests
 
     // ---- PNG ----
 
-    private static byte[] Chunk(string type, byte[] body)
+    internal static byte[] Chunk(string type, byte[] body)
     {
         var b = new byte[12 + body.Length];
         BinaryPrimitives.WriteUInt32BigEndian(b, (uint)body.Length);
@@ -32,7 +32,7 @@ public class MediaProbeTests
         return b; // the CRC isn't checked
     }
 
-    private static byte[] Png(int width, int height, byte bitDepth, byte colorType, params byte[][] chunks)
+    internal static byte[] Png(int width, int height, byte bitDepth, byte colorType, params byte[][] chunks)
     {
         var ihdr = new byte[13];
         BinaryPrimitives.WriteUInt32BigEndian(ihdr, (uint)width);
@@ -484,6 +484,7 @@ public class MediaProbeTests
     public void AMissingFileIsRefused()
     {
         Assert.Throws<FileNotFoundException>(() => MediaProbe.Probe(Path.Combine(Path.GetTempPath(), $"none-{Guid.NewGuid():N}.png")));
+        Assert.Throws<FileNotFoundException>(() => MediaProbe.Probe(Path.Combine(Path.GetTempPath(), $"none-{Guid.NewGuid():N}", "a.png")));
     }
 
     [Fact]

@@ -29,7 +29,7 @@ public class FootageWriteTests
     private const string AssignedSrgb = "{\"baseColorProfile\":{\"colorProfileData\":\"AAAA\",\"colorProfileName\":\"sRGB IEC61966-2.1\"},\"baseProfileType\":2}";
 
     // A movie's Pin as After Effects stores one (conformed, looped, fields separated, audio), with an assigned profile.
-    private static RifxList MoviePin(bool sequence = false)
+    internal static RifxList MoviePin(bool sequence = false)
     {
         var sspc = new byte[222];
         "XCEX"u8.CopyTo(sspc.AsSpan(0x16));

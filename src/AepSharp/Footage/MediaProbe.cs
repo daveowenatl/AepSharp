@@ -43,6 +43,8 @@ internal static class MediaProbe
         if (!Extensions.TryGetValue(extension, out var format))
             throw new NotSupportedException(
                 $"Reading '{extension}' files is not supported; supported: {string.Join(", ", Extensions.Keys.Order())}");
+        if (!File.Exists(path))
+            throw new FileNotFoundException($"No file at '{path}'", path);
         using var stream = File.OpenRead(path);
         var r = new Reader(stream);
         try
