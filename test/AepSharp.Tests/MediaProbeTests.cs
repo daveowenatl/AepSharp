@@ -641,7 +641,16 @@ public class MediaProbeTests
         Assert.Equal((true, 4, 1), (info.HasAlpha, info.PixelChannels, info.LayerCount));
     }
 
-    // A count the file can't hold is read in bounded chunks and refused when they run past its end.
+    // ExtraSamples names at most one value per sample (SamplesPerPixel), so a longer list is malformed and isn't scanned.
+    [Fact]
+    public void ATiffWithMoreExtraSamplesThanSamplesIsMalformed()
+    {
+        ushort[] extra = [0, 0, 0, 0, 2];
+        var data = extra.SelectMany(v => new byte[] { (byte)(v >> 8), (byte)v }).ToArray();
+        Assert.Throws<InvalidDataException>(() => Probe(".tif", Tiff(false, [.. RgbTags(4), new(0x152, 3, (uint)extra.Length, 0, data)])));
+    }
+
+    // A count past the samples a pixel has is refused before anything is read.
     [Fact]
     public void ATiffClaimingMoreExtraSamplesThanItHoldsIsMalformed() =>
         Assert.Throws<InvalidDataException>(() => Probe(".tif", Tiff(false, [.. RgbTags(4), new(0x152, 3, uint.MaxValue, 0, new byte[4])])));

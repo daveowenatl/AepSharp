@@ -341,10 +341,10 @@ internal static class MediaProbe
     private static IEnumerable<ushort> InlineShorts(Reader r, byte[] entry, int at, int count) =>
         Enumerable.Range(0, count).Select(i => r.U16(entry, at + 2 * i));
 
-    // After Effects gives a TIFF alpha for a sample beyond its colour channels, or for Photoshop layer data. CMYK and
-    // YCbCr read as RGB. A palette's alpha sample isn't counted in the channels or layers.
     private const int ExtraSamplesChunk = 4096;
 
+    // After Effects gives a TIFF alpha for a sample beyond its colour channels, or for Photoshop layer data. CMYK and
+    // YCbCr read as RGB. A palette's alpha sample isn't counted in the channels or layers.
     private static MediaInfo TiffInfo(Reader r, TiffTags t)
     {
         var bits = t.Bits;
@@ -355,7 +355,10 @@ internal static class MediaProbe
         }
         if (t.ExtraSamples is { } extra)
         {
-            // Every value, read in bounded chunks: an alpha may come after any number of other samples.
+            // Every value, read in bounded chunks: an alpha may come after any number of other samples. There is one
+            // value per extra sample, so no more than SamplesPerPixel (a SHORT); a longer list is malformed.
+            if (extra.Count > Math.Min(t.Samples, ushort.MaxValue))
+                throw new InvalidDataException($"A TIFF listing {extra.Count} extra samples for {t.Samples} samples a pixel");
             r.Seek(extra.Offset);
             for (var left = extra.Count; left > 0 && !t.ExtraAlpha; left -= ExtraSamplesChunk)
             {
