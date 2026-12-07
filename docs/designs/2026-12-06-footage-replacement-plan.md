@@ -476,13 +476,31 @@ Critical gaps: 0.
 Sequential implementation, no parallelization opportunity: `FootageSource` depends on `MediaProbe` and `MediaInfo`, and
 the layer work depends on both.
 
+## Rulings during the build
+
+- **T2: Ruling: D4's byte-for-byte round trip has four exemptions.**
+  1. The stamp is 0 (D9).
+  2. A PNG gets the generic 58-byte record. py-aep measured that AE ignores alpha in a transplanted copy of its own 322-byte `png!` record.
+  3. AE rewrites a Targa record's bytes 0x0A–0x0D and 0x16–0x1D on every save, and they carry no meaning (py-aep), so the comparison skips them.
+  4. A stored profile that doesn't hash to its `epid` keeps its hash. The corpus PSD carries a 252-byte sRGB stub that EffectCraft wrote under AE's sRGB ID. That ID (`1d3fda2e…`) is the MD5 of the real 3144-byte profile; this was checked against the copy macOS ships.
+
+  *Cost if wrong:* an exempted field that does matter goes unchecked until the trial's open in AE.
+- **T2: Ruling: a TIFF or Photoshop file's embedded profile is written with its own bytes, not AE's catalogued copy.** py-aep says the two copies differ only in rendering intent, which the profile ID leaves out, so `epid` comes out the same.
+
+  An untagged RGB TIFF or PSD, which AE records as carrying its sRGB copy, is recorded without an embedded profile, and the item's assigned profile stays. A non-RGB profile in a TIFF or PSD, which AE records by name (`empd`), is also left out. AepSharp bundles no ICC profiles, because their licences are unclear.
+
+  *Cost if wrong:* an untagged TIFF or PSD replacing an item that had no assignment is read in the working space rather than as sRGB.
+- **T2: Ruling: the tests are named `FootageWriteTests`, not `FootageSourceTests`.** They test what gets written, as `MediaProbeTests` tests what gets probed.
+
+  *Cost if wrong:* none.
+
 ## Implementation Tasks
 
-- [ ] **T1 (P1, human: ~3d / CC: ~1h)** — MediaProbe — port the eight still probes and iCCP from py-aep
+- [x] **T1 (P1, human: ~3d / CC: ~1h)** — MediaProbe — port the eight still probes and iCCP from py-aep
   - Surfaced by: D1, D2, D10
   - Files: src/AepSharp/Footage/MediaProbe.cs, MediaInfo.cs, test/AepSharp.Tests/MediaProbeTests.cs, THIRD-PARTY-NOTICES.md
   - Verify: `dotnet test --filter MediaProbe`
-- [ ] **T2 (P1, human: ~2d / CC: ~45min)** — FootageSource — decode-encode the Pin byte for byte
+- [x] **T2 (P1, human: ~2d / CC: ~45min)** — FootageSource — decode-encode the Pin byte for byte
   - Surfaced by: D4
   - Files: src/AepSharp/Footage/FootageSource.cs, test/AepSharp.Tests/FootageSourceTests.cs
   - Verify: decode-encode on every corpus and private footage item (hosts set)
