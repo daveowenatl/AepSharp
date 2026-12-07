@@ -54,6 +54,8 @@ public class AepItem
             throw new InvalidOperationException($"\"{Name}\" is not file footage; only a file's source can be replaced");
         if (HasProxy)
             throw new InvalidOperationException($"\"{Name}\" has a proxy; replacing the source of an item with a proxy is not supported");
+        if (Width == 0 || Height == 0)
+            throw new InvalidOperationException($"\"{Name}\" is audio only; replacing it with a picture is not supported");
 
         if (SourcePin.SublistFind("Als2")!.FindByType("alas") is not { } alas)
             throw new InvalidOperationException($"\"{Name}\" has no path record (alas) to write");
@@ -65,6 +67,7 @@ public class AepItem
         new Footage.FootageSource(SourcePin).WriteStill(info, dataSize, style != Footage.PathStyle.Posix);
         alas.SetBytes(record);
 
+        var (oldWidth, oldHeight) = (Width, Height);
         Width = (ushort)info.Width;
         Height = (ushort)info.Height;
         FootageType = FootageType.Image;
@@ -74,6 +77,10 @@ public class AepItem
         if (NameBlock is null || Text(NameBlock.GetBytes()).Length == 0)
             Name = FileNameOf(path);
         SourceReplaced = true;
+        if (Project is not null)
+            foreach (var layer in Project.Items.Values.Where(i => i.ItemType == ItemType.Composition).SelectMany(c => c.CompositionLayers))
+                if (layer.SourceId == Id)
+                    layer.FollowSource(oldWidth, oldHeight, this);
     }
 
     /// <summary>The item has a proxy: a second <c>LIST:Pin</c>.</summary>
@@ -418,6 +425,7 @@ public class AepItem
                         layerIndex++;
                         var layer = AepLayer.Parse(layerList, project, fpsDividend);
                         layer.Index = (uint)layerIndex;
+                        layer.Composition = item;
                         item.LayerList.Add(layer);
                     }
                     AepLayer.ResolveTrackMattes(item.CompositionLayers);

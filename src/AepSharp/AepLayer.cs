@@ -80,6 +80,125 @@ public class AepLayer
     }
 
     public uint SourceId { get; internal set; }
+
+    /// <summary>The project the layer was read into.</summary>
+    internal AepProject? Project { get; set; }
+
+    /// <summary>The composition the layer belongs to.</summary>
+    internal AepItem? Composition { get; set; }
+
+    /// <summary>
+    /// Shows another footage item or composition of the same project in the layer, as After Effects' Replace Layer
+    /// Source does: the layer keeps its transform, effects, masks, switches, time remapping and timing. Its Anchor Point
+    /// stays at the same fraction of its source (After Effects stores it that way), so in pixels it follows the new
+    /// source's size; the aspect its effects' point parameters keep follows too. Collapse Transformations, which only a
+    /// composition has, is turned off when footage replaces one. A layer showing its source's name shows the new one's.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="item"/> is null.</exception>
+    /// <exception cref="ArgumentException">The item is a folder, or belongs to another project.</exception>
+    /// <exception cref="InvalidOperationException">The layer has no source (a text, shape, camera or light layer); the
+    /// item is the layer's composition or contains it; or one of the two sources is audio only and the other has a
+    /// picture.</exception>
+    internal void SetSource(AepItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (item.ItemType is not (ItemType.Footage or ItemType.Composition))
+            throw new ArgumentException($"'{item.Name}' is a folder; a layer's source is footage or a composition", nameof(item));
+        if (Project is null || !ReferenceEquals(item.Project, Project) || !Project.Items.TryGetValue(item.Id, out var known) || !ReferenceEquals(known, item))
+            throw new ArgumentException($"'{item.Name}' belongs to another project", nameof(item));
+        if (SourceId == 0 || !Project.Items.TryGetValue(SourceId, out var old))
+            throw new InvalidOperationException($"'{Name}' has no source to replace: it is a text, shape, camera or light layer");
+        if (HeaderBlock?.GetBytes() is not { Length: >= SourceIdOffset + 4 } header)
+            throw new InvalidOperationException($"'{Name}' has no header that holds its source");
+        if (item.ItemType == ItemType.Composition && Composition is { } own && Contains(item, own, []))
+            throw new InvalidOperationException($"'{item.Name}' is, or contains, the composition '{own.Name}' the layer is in");
+        if (HasPicture(old) != HasPicture(item))
+            throw new InvalidOperationException($"'{old.Name}' and '{item.Name}' do not both have a picture: swapping an audio-only source and one with a picture is not supported");
+        if (ReferenceEquals(item, old))
+            return;
+
+        // In place, as the switches are written: the header keeps its length and pad byte.
+        BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(SourceIdOffset), item.Id);
+        if (old.ItemType == ItemType.Composition && item.ItemType == ItemType.Footage && header.Length > CollapseOffset)
+        {
+            header[CollapseOffset] &= unchecked((byte)~CollapseBit);
+            CollapseTransformEnabled = false;
+        }
+        SourceId = item.Id;
+        FollowSource(old.Width, old.Height, item);
+    }
+
+    private const int SourceIdOffset = 40;
+    private const int CollapseOffset = 39;
+    private const byte CollapseBit = 0x80;
+
+    internal static bool HasPicture(AepItem item) => item.Width > 0 && item.Height > 0;
+
+    // Whether the composition shows target, itself or through the compositions its layers show.
+    private bool Contains(AepItem composition, AepItem target, HashSet<uint> seen)
+    {
+        if (ReferenceEquals(composition, target))
+            return true;
+        if (!seen.Add(composition.Id))
+            return false;
+        return composition.CompositionLayers.Any(l => l.SourceId != 0 && Project!.Items.TryGetValue(l.SourceId, out var s)
+            && s.ItemType == ItemType.Composition && Contains(s, target, seen));
+    }
+
+    /// <summary>
+    /// What follows a layer's source when it changes (another item, or the item's own source replaced): the anchor in
+    /// pixels (its stored fraction stays), the aspect its effects' point records keep, the clamp to the source's
+    /// duration, and the name of a layer that shows its source's.
+    /// </summary>
+    internal void FollowSource(double oldWidth, double oldHeight, AepItem source)
+    {
+        double width = source.Width, height = source.Height;
+        if (width > 0 && height > 0)
+        {
+            if (oldWidth > 0 && oldHeight > 0 && (width != oldWidth || height != oldHeight))
+                RescaleAnchorPoint(width / oldWidth, height / oldHeight, width, height);
+            SetLayerAspect(width / height);
+        }
+        ClampSourceDuration = SourceClampDuration(this, source);
+        if (string.IsNullOrEmpty(NameBlock?.ToAsciiString()))
+            Name = source.Name;
+    }
+
+    // The in-memory anchor, in pixels of the old source, re-scaled to the new one (see DenormalizeAnchorPoint).
+    private void RescaleAnchorPoint(double x, double y, double width, double height)
+    {
+        if (FindTransformProperty("ADBE Anchor Point") is not { ValueScale: not null } anchor)
+            return;
+        IReadOnlyList<double>? Scaled(IReadOnlyList<double>? v) =>
+            v?.Select((c, i) => i == 0 ? c * x : i == 1 ? c * y : c).ToArray();
+        anchor.Value = Scaled(anchor.Value);
+        anchor.ValueScale = [width, height];
+        foreach (var keyframe in anchor.Keyframes)
+        {
+            keyframe.Value = Scaled(keyframe.Value);
+            keyframe.InSpatialTangent = Scaled(keyframe.InSpatialTangent);
+            keyframe.OutSpatialTangent = Scaled(keyframe.OutSpatialTangent);
+            keyframe.InEase = keyframe.InEase.Select(e => e with { Speed = e.Speed * y }).ToArray();
+            keyframe.OutEase = keyframe.OutEase.Select(e => e with { Speed = e.Speed * y }).ToArray();
+        }
+    }
+
+    // A point parameter's record holds the layer's aspect (tdb4 @24, a double; EffectValueRecord): rewritten in place
+    // when the source's aspect changes (D12).
+    private void SetLayerAspect(double aspect)
+    {
+        foreach (var parameter in Descendants(Effects))
+        {
+            if (parameter.LayerAspect == aspect)
+                continue;
+            parameter.LayerAspect = aspect;
+            if (parameter.ValueList?.FindByType("tdb4")?.GetBytes() is { Length: >= 32 } tdb4 && tdb4[7] == 3)
+                BinaryPrimitives.WriteDoubleBigEndian(tdb4.AsSpan(24), aspect);
+        }
+    }
+
+    private static IEnumerable<AepProperty> Descendants(IEnumerable<AepProperty> properties) =>
+        properties.SelectMany(p => Descendants(p.Properties).Prepend(p));
     public LayerQuality Quality { get; internal set; }
     public LayerSamplingMode SamplingMode { get; internal set; }
     public LayerFrameBlendMode FrameBlendMode { get; internal set; }
@@ -517,7 +636,7 @@ public class AepLayer
     /// </param>
     internal static AepLayer Parse(RifxList layerHead, AepProject project, uint timeBase = 0)
     {
-        var layer = new AepLayer();
+        var layer = new AepLayer { Project = project };
 
         // ldta block — quality at offset 4, bit flags at offset 37-39, source ID at offset 40
         var ldtaBlock = layerHead.FindByType("ldta");

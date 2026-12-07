@@ -520,6 +520,19 @@ the layer work depends on both.
 
   *Cost if wrong:* none known.
 
+- **T5: Ruling: swapping between an audio-only source and one with a picture is refused both ways, and so is `ReplaceSource` on an audio-only item.**
+
+  D14 named only audio to image. But the stored anchor is a fraction of the source size, and an audio-only source has no size, so nobody knows what the fraction means going either way.
+
+  *Cost if wrong:* a template that swaps a picture for audio can't do it through AepSharp until the trial measures what AE does.
+- **T5: Ruling: a layer whose source id doesn't name an item has no source.** Lights in `3d.aep` store 0xFFFFFFFF there, so `SetSource` refuses them.
+- **T5: Ruling: setting the layer's current source again writes nothing.**
+- **T5: Ruling: the anchor tests use the only corpus layers that store an anchor.** The others keep the default, the source's centre, which AE doesn't store, so it follows the new source on its own. Those layers are the `212-anchor-400x300` solid (`layers-comps.aep`) and the animated `730-key-anchor-ease` (`keyframes.aep`).
+
+  The `ReplaceSource` layer test checks the clamp and the name instead. Both kinds of source change go through the same refresh, `FollowSource`.
+
+  *Cost if wrong:* none; mutation checks showed the anchor and aspect tests fail without the re-scale and the record rewrite.
+
 ## Implementation Tasks
 
 - [x] **T1 (P1, human: ~3d / CC: ~1h)** — MediaProbe — port the eight still probes and iCCP from py-aep
@@ -538,7 +551,7 @@ the layer work depends on both.
   - Surfaced by: D5, D7, D15·8
   - Files: Footage/FootageSource.cs, src/AepSharp/AepProject.cs, tests
   - Verify: `dotnet test --filter Alias`
-- [ ] **T5 (P1, human: ~2d / CC: ~45min)** — layers — SetSource, anchor re-scale, aspect records, collapse, refusals
+- [x] **T5 (P1, human: ~2d / CC: ~45min)** — layers — SetSource, anchor re-scale, aspect records, collapse, refusals
   - Surfaced by: D3, D6, D12, D14
   - Files: src/AepSharp/AepLayer.cs, AepProject.cs, tests
   - Verify: `dotnet test --filter SetSource`
