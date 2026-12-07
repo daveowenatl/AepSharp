@@ -13,8 +13,16 @@ env:
 
 jobs:
   build-test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
     steps:
+      # The .aep and .aepx fixtures and the corpus are compared byte for byte: no CRLF conversion on Windows.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v4
 
       - name: Set up .NET 10
@@ -46,6 +54,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: verify-received
+          name: verify-received-${{ matrix.os }}
           path: '**/*.received.*'
           if-no-files-found: ignore
