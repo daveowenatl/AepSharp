@@ -475,6 +475,26 @@ public class AepLayer
     /// </summary>
     public AepProperty? LightOptions { get; internal set; }
 
+    /// <summary>
+    /// The layer's <c>ADBE Layer Styles</c>: <c>ADBE Blend Options Group</c>, then one switch group per style, in
+    /// After Effects' order (<c>dropShadow/enabled</c>, <c>innerShadow/enabled</c>, <c>outerGlow/enabled</c>,
+    /// <c>innerGlow/enabled</c>, <c>bevelEmboss/enabled</c>, <c>chromeFX/enabled</c> = Satin, <c>solidFill/enabled</c> =
+    /// Color Overlay, <c>gradientFill/enabled</c> = Gradient Overlay, <c>patternFill/enabled</c>, <c>frameFX/enabled</c>
+    /// = Stroke), each holding that style's parameters (<c>dropShadow/opacity</c>). Null when the layer has none.
+    /// </summary>
+    /// <remarks>
+    /// After Effects stores every style on every layer whether or not it is used: a switch group's
+    /// <see cref="AepProperty.Enabled"/> is true only for a style that is applied and switched on, which is what After
+    /// Effects draws. One not applied, or applied with its eye switched off, reads false. A parameter has a record only
+    /// where it differs from After Effects' default, so an applied style at its defaults has none. Read from the
+    /// EffectCraft corpus's After Effects 2026 saves (cases 950 to 988).
+    /// </remarks>
+    public AepProperty? LayerStyles { get; internal set; }
+
+    /// <summary>The switch groups of the styles After Effects draws on this layer (see <see cref="LayerStyles"/>).</summary>
+    public IEnumerable<AepProperty> AppliedLayerStyles =>
+        LayerStyles?.Properties.Where(p => p.MatchName.EndsWith("/enabled", StringComparison.Ordinal) && p.Enabled) ?? [];
+
     /// <summary>Finds a camera or light option by match name (e.g. <c>ADBE Camera Zoom</c>, <c>ADBE Light Intensity</c>).</summary>
     public AepProperty? FindOption(string matchName) =>
         (CameraOptions ?? LightOptions)?.Properties.FirstOrDefault(p => p.MatchName == matchName);
@@ -543,6 +563,16 @@ public class AepLayer
 
     /// <summary>True for box (paragraph) text; false for point text and non-text layers.</summary>
     public bool IsBoxText { get; internal set; }
+
+    /// <summary>
+    /// True when the text layer's lines run vertically (After Effects' <c>lineOrientation</c> other than horizontal);
+    /// false for horizontal text and non-text layers.
+    /// </summary>
+    /// <remarks>
+    /// Horizontal text stores no orientation; vertical right to left stores 2 (EffectCraft corpus case 575). Vertical
+    /// left to right was not sampled, so any stored orientation other than 0 reads as vertical.
+    /// </remarks>
+    public bool IsVerticalText { get; internal set; }
 
     /// <summary>The <c>btdk</c> list holding the text document; null for non-text layers and for a document found
     /// only outside one.</summary>
@@ -734,6 +764,9 @@ public class AepLayer
         if (rootTDGP.TryGetValue("ADBE Light Options Group", out var lightTDGP))
             layer.LightOptions = AepProperty.ParseFromList(lightTDGP, "ADBE Light Options Group");
 
+        if (rootTDGP.TryGetValue("ADBE Layer Styles", out var stylesTDGP))
+            layer.LayerStyles = AepProperty.ParseFromList(stylesTDGP, "ADBE Layer Styles");
+
         if (rootTDGP.TryGetValue("ADBE Time Remapping", out var timeRemapTDBS))
         {
             layer.TimeRemap = AepProperty.ParseFromList(timeRemapTDBS, "ADBE Time Remapping");
@@ -759,7 +792,7 @@ public class AepLayer
         if (timeBase != 0)
         {
             foreach (var root in layer.Effects.Append(layer.Transform).Append(layer.Text).Append(layer.Contents).Append(layer.TimeRemap)
-                         .Append(layer.CameraOptions).Append(layer.LightOptions)
+                         .Append(layer.CameraOptions).Append(layer.LightOptions).Append(layer.LayerStyles)
                          .Concat(layer.Masks.SelectMany(m => m.Properties)))
                 AssignTimeBase(root, timeBase);
         }
@@ -938,6 +971,7 @@ public class AepLayer
                     ? (TextJustification)document.Justification.Value
                     : null;
                 layer.IsBoxText = document.IsBoxText;
+                layer.IsVerticalText = document.LineOrientation is { } orientation && orientation != 0;
                 layer.TextBoxSize = document.BoxSize;
                 layer.TextBoxPosition = document.BoxPosition;
                 return;

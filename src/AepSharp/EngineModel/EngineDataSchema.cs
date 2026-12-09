@@ -33,6 +33,15 @@ internal static class EngineDataSchema
     /// <summary>In a frame's box dict: the outline as a flat [x0, y0, x1, y1, ...] array.</summary>
     public const string BoxOutline = "0";
 
+    /// <summary>In a frame: the dict holding <see cref="LineOrientation"/>.</summary>
+    public const string FrameOrientation = "2";
+
+    /// <summary>
+    /// In a frame's <see cref="FrameOrientation"/> dict: the line orientation. Absent for horizontal text, 2 for vertical
+    /// right to left (EffectCraft corpus case 575: <c>lineOrientation</c> set by After Effects scripting).
+    /// </summary>
+    public const string LineOrientation = "1";
+
     // --- document dict ---
 
     /// <summary>In the document dict: the paragraph-run array. Each run's text is at Entry/Entry.</summary>

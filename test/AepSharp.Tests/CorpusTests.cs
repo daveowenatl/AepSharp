@@ -300,4 +300,38 @@ public class CorpusTests
 
         Assert.Equal([false, true], effects.Select(e => e.Enabled));
     }
+
+    [SkippableFact]
+    public void AppliedLayerStylesMatchAfterEffects()
+    {
+        // 951: all nine styles After Effects can add, applied to B at their defaults (Pattern Overlay has no command).
+        Assert.Equal(["dropShadow", "innerShadow", "outerGlow", "innerGlow", "bevelEmboss", "chromeFX", "solidFill", "gradientFill", "frameFX"],
+            Named("styles.aep", "951-styles-all-nine-defaults-on-B", "B").AppliedLayerStyles.Select(s => s.MatchName.Split('/')[0]));
+
+        // Every layer stores every style; S has none applied.
+        var plain = Named("styles.aep", "951-styles-all-nine-defaults-on-B", "S");
+        Assert.Equal(10, plain.LayerStyles!.Properties.Count(p => p.MatchName.EndsWith("/enabled", StringComparison.Ordinal)));
+        Assert.Empty(plain.AppliedLayerStyles);
+
+        // 966: Drop Shadow alone, Opacity 75 -> 50 and Distance 5 -> 20 (After Effects' read-back).
+        var shadow = Assert.Single(Named("styles.aep", "966-style-drop-shadow-opacity50-distance20", "B").AppliedLayerStyles);
+        Assert.Equal("dropShadow/enabled", shadow.MatchName);
+        Assert.Equal(new[] { 50.0 }, shadow.Properties.Single(p => p.MatchName == "dropShadow/opacity").Value);
+        Assert.Equal(new[] { 20.0 }, shadow.Properties.Single(p => p.MatchName == "dropShadow/distance").Value);
+
+        // 988: the same Drop Shadow with its eye switched off: listed by After Effects, not drawn.
+        var off = Named("styles.aep", "988-style-drop-shadow-switched-off", "B");
+        Assert.Empty(off.AppliedLayerStyles);
+        Assert.False(off.LayerStyles!.Properties.Single(p => p.MatchName == "dropShadow/enabled").Enabled);
+    }
+
+    [SkippableFact]
+    public void VerticalTextIsReadFromTheTextFrame()
+    {
+        // 575: lineOrientation vertical right to left; 573 and 576 change only the baseline direction.
+        Assert.True(Named("text.aep", "575-text-vertical-rtl", "T").IsVerticalText);
+        Assert.False(Named("text.aep", "573-text-baselinedir-rotated", "T").IsVerticalText);
+        Assert.False(Named("text.aep", "576-text-baselinedir-crossstream", "T").IsVerticalText);
+        Assert.False(Named("text.aep", "526-text-point-HHHH-default", "T").IsVerticalText);
+    }
 }
