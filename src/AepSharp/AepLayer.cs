@@ -487,13 +487,18 @@ public class AepLayer
     /// <see cref="AepProperty.Enabled"/> is true only for a style that is applied and switched on, which is what After
     /// Effects draws. One not applied, or applied with its eye switched off, reads false. A parameter has a record only
     /// where it differs from After Effects' default, so an applied style at its defaults has none. Read from the
-    /// EffectCraft corpus's After Effects 2026 saves (cases 950 to 988).
+    /// EffectCraft corpus's After Effects 2026 saves (cases 950 to 988). The groups are read only: setting a value, a key
+    /// or an expression on any of them throws <see cref="InvalidOperationException"/>.
     /// </remarks>
     public AepProperty? LayerStyles { get; internal set; }
 
     /// <summary>The switch groups of the styles After Effects draws on this layer (see <see cref="LayerStyles"/>).</summary>
+    /// <remarks>
+    /// A switch group stores 1 when its style is applied and on, 0 when applied with its eye off and 2 when not applied
+    /// (EffectCraft corpus cases 950 to 988). Bit 1 is read as "not applied", so a 3, never sampled, is not listed.
+    /// </remarks>
     public IEnumerable<AepProperty> AppliedLayerStyles =>
-        LayerStyles?.Properties.Where(p => p.MatchName.EndsWith("/enabled", StringComparison.Ordinal) && p.Enabled) ?? [];
+        LayerStyles?.Properties.Where(p => p.MatchName.EndsWith("/enabled", StringComparison.Ordinal) && (p.SwitchState & 3) == 1) ?? [];
 
     /// <summary>Finds a camera or light option by match name (e.g. <c>ADBE Camera Zoom</c>, <c>ADBE Light Intensity</c>).</summary>
     public AepProperty? FindOption(string matchName) =>
@@ -765,7 +770,11 @@ public class AepLayer
             layer.LightOptions = AepProperty.ParseFromList(lightTDGP, "ADBE Light Options Group");
 
         if (rootTDGP.TryGetValue("ADBE Layer Styles", out var stylesTDGP))
+        {
             layer.LayerStyles = AepProperty.ParseFromList(stylesTDGP, "ADBE Layer Styles");
+            foreach (var style in Descendants([layer.LayerStyles]))
+                style.InLayerStyles = true;
+        }
 
         if (rootTDGP.TryGetValue("ADBE Time Remapping", out var timeRemapTDBS))
         {

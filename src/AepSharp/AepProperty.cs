@@ -80,6 +80,12 @@ public class AepProperty
     /// </summary>
     public bool Enabled { get; internal set; } = true;
 
+    /// <summary>Byte 3 of the tdsb block as stored (<see cref="Enabled"/> is its bit 0); null when there is none.</summary>
+    internal byte? SwitchState { get; set; }
+
+    /// <summary>True inside a layer's Layer Styles group, whose edits are refused until they are verified.</summary>
+    internal bool InLayerStyles { get; set; }
+
     /// <summary>
     /// True when a separable property (a layer's Position) is split into X/Y/Z Position
     /// followers ("ADBE Position_0/_1/_2"), which then hold the values. Bit 3 of byte 2 of
@@ -719,6 +725,10 @@ public class AepProperty
     // write) stay with them and come after these, so a property is judged before the value given for it.
     internal void RefuseEdit(Edit edit)
     {
+        // Layer styles keep values in their own encodings (colours 0 to 255 with alpha, Photoshop's blend mode menu) and
+        // no edit of one has been checked against After Effects.
+        if (InLayerStyles)
+            throw new InvalidOperationException($"'{MatchName}' is a layer style setting; editing layer styles is not supported yet");
         var animated = KeyframeCount > 0 || Keyframes.Count > 0;
         if (edit == Edit.LayerReference)
         {
@@ -999,6 +1009,7 @@ public class AepProperty
         if (propHead.FindByType("tdsb")?.GetBytes() is { Length: >= 4 } flags)
         {
             prop.Enabled = (flags[3] & 1) != 0;
+            prop.SwitchState = flags[3];
             // The lock byte's bit 3, only meaningful on a separation leader (py-aep's TdsbChunk; After Effects reports
             // dimensionsSeparated exactly where it is set in py-aep's samples).
             prop.DimensionsSeparated = matchName == "ADBE Position" && (flags[2] & 8) != 0;

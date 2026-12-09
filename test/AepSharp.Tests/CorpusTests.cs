@@ -323,6 +323,28 @@ public class CorpusTests
         var off = Named("styles.aep", "988-style-drop-shadow-switched-off", "B");
         Assert.Empty(off.AppliedLayerStyles);
         Assert.False(off.LayerStyles!.Properties.Single(p => p.MatchName == "dropShadow/enabled").Enabled);
+
+        // The switch values as stored: 1 applied and on, 0 eye off, 2 not applied. Blending Options stores 3 (bit 0 set)
+        // on a layer with no style, which is why applied is not read from Enabled alone.
+        Assert.Equal((byte)1, shadow.SwitchState);
+        Assert.Equal((byte)0, off.LayerStyles.Properties.Single(p => p.MatchName == "dropShadow/enabled").SwitchState);
+        Assert.Equal((byte)2, plain.LayerStyles.Properties.Single(p => p.MatchName == "dropShadow/enabled").SwitchState);
+        Assert.Equal((byte)3, plain.LayerStyles.Properties.Single(p => p.MatchName == "ADBE Blend Options Group").SwitchState);
+    }
+
+    [SkippableFact]
+    public void LayerStyleEditsAreRefused()
+    {
+        var layer = Named("styles.aep", "966-style-drop-shadow-opacity50-distance20", "B");
+        var opacity = layer.LayerStyles!.Properties.Single(p => p.MatchName == "dropShadow/enabled")
+            .Properties.Single(p => p.MatchName == "dropShadow/opacity");
+        Assert.NotNull(opacity.ValueList);
+
+        Assert.Throws<InvalidOperationException>(() => opacity.SetValue([60]));
+        Assert.Throws<InvalidOperationException>(() => opacity.AddKeyframe(0, [60]));
+        Assert.Throws<InvalidOperationException>(() => opacity.SetExpression("60"));
+        Assert.Throws<InvalidOperationException>(() => opacity.SetExpressionEnabled(false));
+        Assert.Equal(new[] { 50.0 }, opacity.Value);
     }
 
     [SkippableFact]

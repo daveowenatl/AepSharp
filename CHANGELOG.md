@@ -76,8 +76,9 @@ size of the project: a large file still makes a large model.
 ### Added
 
 - `AepLayer.LayerStyles` reads the layer's Layer Styles group: Blending Options, then one switch group per style with
-  its parameters. After Effects stores every style on every layer, used or not, so `AepLayer.AppliedLayerStyles` lists
-  the switch groups of the styles it draws: applied, with the eye on. A style applied and switched off is not listed.
+  its parameters, read only (an edit of any of them is refused). After Effects stores every style on every layer, used
+  or not, so `AepLayer.AppliedLayerStyles` lists the switch groups of the styles it draws: applied, with the eye on.
+  A style applied and switched off is not listed.
   Read against After Effects' own read-back in the EffectCraft corpus (cases 951 to 988).
 - `AepLayer.IsVerticalText` is true for a text layer whose lines run vertically, read from the text frame's line
   orientation (EffectCraft corpus case 575); horizontal text stores none.
