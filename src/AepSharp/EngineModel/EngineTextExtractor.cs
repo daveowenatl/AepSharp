@@ -26,6 +26,9 @@ internal sealed class EngineTextDocument
     /// <summary>True when the layer's text frame is a box (paragraph text).</summary>
     public bool IsBoxText { get; init; }
 
+    /// <summary>The text frame's line orientation as stored, or null when absent (horizontal text).</summary>
+    public int? LineOrientation { get; init; }
+
     /// <summary>Box [width, height], or null for point text / an incomplete outline.</summary>
     public IReadOnlyList<double>? BoxSize { get; init; }
 
@@ -104,6 +107,8 @@ internal static class EngineTextExtractor
             StyledRuns = ExtractStyledRuns(runArray, paragraphStyle),
             Justification = paragraphStyle?.Get(EngineDataSchema.Justification) is EngineNumber j ? (int)j.Value : null,
             IsBoxText = isBoxText,
+            LineOrientation = Frame(top)?.Get(EngineDataSchema.FrameOrientation) is EngineDict orientation
+                && orientation.Get(EngineDataSchema.LineOrientation) is EngineNumber o ? (int)o.Value : null,
             BoxSize = outline is null ? null : [Math.Abs(outline[12] - outline[0]), Math.Abs(outline[13] - outline[1])],
             BoxPosition = outline is null ? null : [outline[0], outline[1]],
         };
@@ -137,12 +142,7 @@ internal static class EngineTextExtractor
     private static double[]? BoxOutline(EngineDict top, out bool isBoxText)
     {
         isBoxText = false;
-        if (top.Get(EngineDataSchema.ResourceDict) is not EngineDict resource
-            || resource.Get(EngineDataSchema.FrameSet) is not EngineDict frameSet
-            || frameSet.Get(EngineDataSchema.Entry) is not EngineArray { Items.Count: > 0 } frames
-            || frames.Items[0] is not EngineDict frameEntry
-            || frameEntry.Get(EngineDataSchema.Entry) is not EngineDict frame
-            || frame.Get(EngineDataSchema.FrameBox) is not EngineDict box)
+        if (Frame(top)?.Get(EngineDataSchema.FrameBox) is not EngineDict box)
             return null;
 
         isBoxText = true;
@@ -152,6 +152,16 @@ internal static class EngineTextExtractor
             return null;
         return coords.Items.Cast<EngineNumber>().Select(n => n.Value).ToArray();
     }
+
+    /// <summary>The layer's first text frame, the resource dict's <c>/8/0[0]/0</c>; null when absent.</summary>
+    private static EngineDict? Frame(EngineDict top) =>
+        top.Get(EngineDataSchema.ResourceDict) is EngineDict resource
+        && resource.Get(EngineDataSchema.FrameSet) is EngineDict frameSet
+        && frameSet.Get(EngineDataSchema.Entry) is EngineArray { Items.Count: > 0 } frames
+        && frames.Items[0] is EngineDict frameEntry
+        && frameEntry.Get(EngineDataSchema.Entry) is EngineDict frame
+            ? frame
+            : null;
 
     /// <summary>
     /// The per-character StyleRun lives inside each run entry at /0/6/0 (an array of

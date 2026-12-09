@@ -300,4 +300,60 @@ public class CorpusTests
 
         Assert.Equal([false, true], effects.Select(e => e.Enabled));
     }
+
+    [SkippableFact]
+    public void AppliedLayerStylesMatchAfterEffects()
+    {
+        // 951: all nine styles After Effects can add, applied to B at their defaults (Pattern Overlay has no command).
+        Assert.Equal(["dropShadow", "innerShadow", "outerGlow", "innerGlow", "bevelEmboss", "chromeFX", "solidFill", "gradientFill", "frameFX"],
+            Named("styles.aep", "951-styles-all-nine-defaults-on-B", "B").AppliedLayerStyles.Select(s => s.MatchName.Split('/')[0]));
+
+        // Every layer stores every style; S has none applied.
+        var plain = Named("styles.aep", "951-styles-all-nine-defaults-on-B", "S");
+        Assert.Equal(10, plain.LayerStyles!.Properties.Count(p => p.MatchName.EndsWith("/enabled", StringComparison.Ordinal)));
+        Assert.Empty(plain.AppliedLayerStyles);
+
+        // 966: Drop Shadow alone, Opacity 75 -> 50 and Distance 5 -> 20 (After Effects' read-back).
+        var shadow = Assert.Single(Named("styles.aep", "966-style-drop-shadow-opacity50-distance20", "B").AppliedLayerStyles);
+        Assert.Equal("dropShadow/enabled", shadow.MatchName);
+        Assert.Equal(new[] { 50.0 }, shadow.Properties.Single(p => p.MatchName == "dropShadow/opacity").Value);
+        Assert.Equal(new[] { 20.0 }, shadow.Properties.Single(p => p.MatchName == "dropShadow/distance").Value);
+
+        // 988: the same Drop Shadow with its eye switched off: listed by After Effects, not drawn.
+        var off = Named("styles.aep", "988-style-drop-shadow-switched-off", "B");
+        Assert.Empty(off.AppliedLayerStyles);
+        Assert.False(off.LayerStyles!.Properties.Single(p => p.MatchName == "dropShadow/enabled").Enabled);
+
+        // The switch values as stored: 1 applied and on, 0 eye off, 2 not applied. Blending Options stores 3 (bit 0 set)
+        // on a layer with no style, which is why applied is not read from Enabled alone.
+        Assert.Equal((byte)1, shadow.SwitchState);
+        Assert.Equal((byte)0, off.LayerStyles.Properties.Single(p => p.MatchName == "dropShadow/enabled").SwitchState);
+        Assert.Equal((byte)2, plain.LayerStyles.Properties.Single(p => p.MatchName == "dropShadow/enabled").SwitchState);
+        Assert.Equal((byte)3, plain.LayerStyles.Properties.Single(p => p.MatchName == "ADBE Blend Options Group").SwitchState);
+    }
+
+    [SkippableFact]
+    public void LayerStyleEditsAreRefused()
+    {
+        var layer = Named("styles.aep", "966-style-drop-shadow-opacity50-distance20", "B");
+        var opacity = layer.LayerStyles!.Properties.Single(p => p.MatchName == "dropShadow/enabled")
+            .Properties.Single(p => p.MatchName == "dropShadow/opacity");
+        Assert.NotNull(opacity.ValueList);
+
+        Assert.Throws<InvalidOperationException>(() => opacity.SetValue([60]));
+        Assert.Throws<InvalidOperationException>(() => opacity.AddKeyframe(0, [60]));
+        Assert.Throws<InvalidOperationException>(() => opacity.SetExpression("60"));
+        Assert.Throws<InvalidOperationException>(() => opacity.SetExpressionEnabled(false));
+        Assert.Equal(new[] { 50.0 }, opacity.Value);
+    }
+
+    [SkippableFact]
+    public void VerticalTextIsReadFromTheTextFrame()
+    {
+        // 575: lineOrientation vertical right to left; 573 and 576 change only the baseline direction.
+        Assert.True(Named("text.aep", "575-text-vertical-rtl", "T").IsVerticalText);
+        Assert.False(Named("text.aep", "573-text-baselinedir-rotated", "T").IsVerticalText);
+        Assert.False(Named("text.aep", "576-text-baselinedir-crossstream", "T").IsVerticalText);
+        Assert.False(Named("text.aep", "526-text-point-HHHH-default", "T").IsVerticalText);
+    }
 }
