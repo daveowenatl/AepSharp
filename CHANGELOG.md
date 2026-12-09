@@ -73,6 +73,11 @@ size of the project: a large file still makes a large model.
 
 ## [Unreleased]
 
+## [0.21.0-preview.2] - 2026-12-09
+
+A preview, like 0.21.0-preview.1: the editing API may still change before it is final.
+Install it with `dotnet add package AepSharp --prerelease`.
+
 ### Added
 
 - `AepLayer.LayerStyles` reads the layer's Layer Styles group: Blending Options, then one switch group per style with
@@ -456,7 +461,8 @@ Readings checked against After Effects' own.
 
 First NuGet package, for net8.0, net9.0 and net10.0.
 
-[Unreleased]: https://github.com/daveowenatl/AepSharp/compare/v0.21.0-preview.1...HEAD
+[Unreleased]: https://github.com/daveowenatl/AepSharp/compare/v0.21.0-preview.2...HEAD
+[0.21.0-preview.2]: https://github.com/daveowenatl/AepSharp/compare/v0.21.0-preview.1...v0.21.0-preview.2
 [0.21.0-preview.1]: https://github.com/daveowenatl/AepSharp/compare/v0.20.0...v0.21.0-preview.1
 [0.20.0]: https://github.com/daveowenatl/AepSharp/compare/v0.6.0...v0.20.0
 [0.19.0]: https://github.com/daveowenatl/AepSharp/commit/76db753
