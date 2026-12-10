@@ -40,12 +40,18 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
     {
         // The list is written against the corpus: without it, an entry only the corpus stores would read as stale.
         CorpusFolder();
-        var scan = Scan();
-        var absent = KnownReadGaps.RootGroups.Keys.Where(k => !scan.RootGroups.ContainsKey(k)).Select(k => "root group " + k)
-            .Concat(KnownReadGaps.CharacterKeys.Keys.Where(k => !scan.CharacterValues.ContainsKey(k)).Select(k => "character key " + k))
-            .Concat(KnownReadGaps.ParagraphKeys.Keys.Where(k => !scan.ParagraphValues.ContainsKey(k)).Select(k => "paragraph key " + k))
-            .ToList();
+        var absent = Absent(Scan());
         Assert.True(absent.Count == 0, "no scanned file stores: " + string.Join(", ", absent));
+    }
+
+    [Fact]
+    public void AnEntryOnlyThePrivateSetStoresIsStaleOnlyWhenThePrivateSetWasScanned()
+    {
+        var entry = KnownReadGaps.StoredOnlyByThePrivateSet.First();
+        var empty = new ScanResult(new(), new(), new());
+
+        Assert.DoesNotContain(entry, Absent(empty with { ScannedThePrivateSet = false }));
+        Assert.Contains(entry, Absent(empty with { ScannedThePrivateSet = true }));
     }
 
     [Fact]
@@ -127,6 +133,14 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
     private static IEnumerable<RifxList> Lists(RifxList list) =>
         list.Blocks.Select(b => b.Data).OfType<RifxList>().SelectMany(l => Lists(l).Prepend(l));
 
+    /// <summary>The KnownReadGaps entries no scanned file stores; one only the private set stores counts only when it was scanned.</summary>
+    private static List<string> Absent(ScanResult scan) =>
+        KnownReadGaps.RootGroups.Keys.Where(k => !scan.RootGroups.ContainsKey(k)).Select(k => "root group " + k)
+            .Concat(KnownReadGaps.CharacterKeys.Keys.Where(k => !scan.CharacterValues.ContainsKey(k)).Select(k => "character key " + k))
+            .Concat(KnownReadGaps.ParagraphKeys.Keys.Where(k => !scan.ParagraphValues.ContainsKey(k)).Select(k => "paragraph key " + k))
+            .Where(entry => scan.ScannedThePrivateSet || !KnownReadGaps.StoredOnlyByThePrivateSet.Contains(entry))
+            .ToList();
+
     private static HashSet<string> ReadKeys<T>(IEnumerable<EngineTextExtractor.TextKey<T>> table) => table.Select(k => k.Key).ToHashSet();
 
     private static IEnumerable<string> RootGroupProblems(IReadOnlyDictionary<string, int> childCounts)
@@ -170,6 +184,7 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
     {
         public int CharacterSheets { get; init; }
         public int ParagraphSheets { get; init; }
+        public bool ScannedThePrivateSet { get; init; }
 
         /// <summary>Each text document the scan could not parse, by file and layer; its keys went unchecked.</summary>
         public List<string> Unparsed { get; } = [];
@@ -200,6 +215,7 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
             using var stream = File.OpenRead(file);
             return (Path.GetFileName(file), RifxReader.FromStream(stream));
         }));
+        result = result with { ScannedThePrivateSet = sources.Any(s => s.Name == "private set") };
         output.WriteLine($"{result.RootGroups.Count} root groups, {result.CharacterSheets} character sheets, {result.ParagraphSheets} paragraph sheets");
         return result;
     }

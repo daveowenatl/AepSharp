@@ -162,9 +162,11 @@ seven effect percentages.
   properties it lacks
 - `measure/mask-id-save-down`, `measure/spatial-flag-bits`: the two disagreements known before phase 0, which the
   dump doesn't record
-- `measure/text-unnamed-keys`: what character key 68 and paragraph keys 24 and 34 do. Set each in a saved file, open
+- `measure/text-unnamed-keys`: what character keys 68, 20, 27, 38, 87 and 88 and paragraph keys 24, 26, 32 and 34
+  do (20, 27, 38, 87, 88, 26 and 32 change only in the private set; `KnownReadGaps.cs` gives each one's probable
+  name). Set each in a saved file, open
   it, and record what the Character and Paragraph panels and `textDocument` show (the corpus changes them only by
-  byte edits)
+  byte edits or a reset, and the private set's values can't leave the work machine)
 - `measure/item-comment`: an item saved with a comment (and a layer, if After Effects offers one), so the reader of
   `cmta` is checked against After Effects' own bytes
 - `measure/layer-groups`: one saved file with a 3D layer with Casts Shadows on, a plane with curvature, and a layer
