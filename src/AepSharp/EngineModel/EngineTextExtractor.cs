@@ -20,6 +20,9 @@ internal sealed class EngineTextDocument
     /// </summary>
     public IReadOnlyList<EngineStyledRun> StyledRuns { get; init; } = Array.Empty<EngineStyledRun>();
 
+    /// <summary>The paragraph runs, in order, each with its slice of the text and its settings.</summary>
+    public IReadOnlyList<EngineParagraph> Paragraphs { get; init; } = Array.Empty<EngineParagraph>();
+
     /// <summary>First paragraph's justification, or null if absent or not a declared value.</summary>
     public TextJustification? Justification { get; init; }
 
@@ -63,7 +66,7 @@ internal sealed record EngineStyledRun
     public double? HorizontalScale { get; set; }
     public double? VerticalScale { get; set; }
     public double? BaselineShift { get; set; }
-    public TextAutoKern? AutoKern { get; set; }
+    public TextKerning? Kerning { get; set; }
     public TextFontBaseline? FontBaseline { get; set; }
     public bool? Ligatures { get; set; }
     public TextBaselineDirection? BaselineDirection { get; set; }
@@ -72,7 +75,7 @@ internal sealed record EngineStyledRun
     public bool? ApplyFill { get; set; }
     public bool? ApplyStroke { get; set; }
     public bool? StrokeOverFill { get; set; }
-    public TextLineJoin? LineJoin { get; set; }
+    public TextLineJoin? StrokeLineJoin { get; set; }
     public double? StrokeWidth { get; set; }
     public TextDigitSet? DigitSet { get; set; }
 
@@ -92,6 +95,21 @@ internal sealed record EngineStyledRun
 /// <summary>One paragraph's style (a ParagraphRun span's sheet).</summary>
 internal sealed record EngineParagraph
 {
+    /// <summary>The paragraph's text, ending in its "\r" except for the document's last paragraph.</summary>
+    public string Text { get; init; } = "";
+
+    public double? FirstLineIndent { get; set; }
+    public double? StartIndent { get; set; }
+    public double? EndIndent { get; set; }
+    public double? SpaceBefore { get; set; }
+    public double? SpaceAfter { get; set; }
+    public TextLeadingType? LeadingType { get; set; }
+    public bool? AutoHyphenate { get; set; }
+    public bool? HangingRoman { get; set; }
+    public bool? EveryLineComposer { get; set; }
+    public TextDirection? Direction { get; set; }
+    public TextComposer? Composer { get; set; }
+
     /// <summary>Justification, or null if absent or not a declared value.</summary>
     public TextJustification? Justification { get; set; }
 
@@ -129,7 +147,7 @@ internal static class EngineTextExtractor
         new(EngineDataSchema.HorizontalScale, (v, r) => r.HorizontalScale = Finite(v)),
         new(EngineDataSchema.VerticalScale, (v, r) => r.VerticalScale = Finite(v)),
         new(EngineDataSchema.BaselineShift, (v, r) => r.BaselineShift = Finite(v)),
-        new(EngineDataSchema.AutoKern, (v, r) => r.AutoKern = Member<TextAutoKern>(v)),
+        new(EngineDataSchema.AutoKern, (v, r) => r.Kerning = Member<TextKerning>(v)),
         new(EngineDataSchema.FontBaseline, (v, r) => r.FontBaseline = Member<TextFontBaseline>(v)),
         new(EngineDataSchema.Ligatures, (v, r) => r.Ligatures = Boolean(v)),
         new(EngineDataSchema.BaselineDirection, (v, r) => r.BaselineDirection = Member<TextBaselineDirection>(v)),
@@ -138,7 +156,7 @@ internal static class EngineTextExtractor
         new(EngineDataSchema.ApplyFill, (v, r) => r.ApplyFill = Boolean(v)),
         new(EngineDataSchema.ApplyStroke, (v, r) => r.ApplyStroke = Boolean(v)),
         new(EngineDataSchema.StrokeOverFill, (v, r) => r.StrokeOverFill = Boolean(v)),
-        new(EngineDataSchema.LineJoin, (v, r) => r.LineJoin = Member<TextLineJoin>(v)),
+        new(EngineDataSchema.LineJoin, (v, r) => r.StrokeLineJoin = Member<TextLineJoin>(v)),
         new(EngineDataSchema.StrokeWidth, (v, r) => r.StrokeWidth = Finite(v)),
         new(EngineDataSchema.DigitSet, (v, r) => r.DigitSet = Member<TextDigitSet>(v)),
     ];
@@ -148,6 +166,17 @@ internal static class EngineTextExtractor
     [
         new(EngineDataSchema.Justification, (v, p) => p.Justification = Member<TextJustification>(v)),
         new(EngineDataSchema.AutoLeadingFactor, (v, p) => p.AutoLeadingFactor = (v as EngineNumber)?.Value),
+        new(EngineDataSchema.FirstLineIndent, (v, p) => p.FirstLineIndent = Finite(v)),
+        new(EngineDataSchema.StartIndent, (v, p) => p.StartIndent = Finite(v)),
+        new(EngineDataSchema.EndIndent, (v, p) => p.EndIndent = Finite(v)),
+        new(EngineDataSchema.SpaceBefore, (v, p) => p.SpaceBefore = Finite(v)),
+        new(EngineDataSchema.SpaceAfter, (v, p) => p.SpaceAfter = Finite(v)),
+        new(EngineDataSchema.LeadingType, (v, p) => p.LeadingType = Member<TextLeadingType>(v)),
+        new(EngineDataSchema.AutoHyphenate, (v, p) => p.AutoHyphenate = Boolean(v)),
+        new(EngineDataSchema.HangingRoman, (v, p) => p.HangingRoman = Boolean(v)),
+        new(EngineDataSchema.EveryLineComposer, (v, p) => p.EveryLineComposer = Boolean(v)),
+        new(EngineDataSchema.Direction, (v, p) => p.Direction = Member<TextDirection>(v)),
+        new(EngineDataSchema.Composer, (v, p) => p.Composer = Member<TextComposer>(v)),
     ];
 
     private static bool? Boolean(EngineValue value) => (value as EngineBoolean)?.Value;
@@ -200,39 +229,22 @@ internal static class EngineTextExtractor
             }
         }
 
-        var paragraph = FirstParagraphStyle(runArray) is { } sheet ? ReadSheet(sheet, ParagraphKeys, new EngineParagraph()) : null;
+        var (styledRuns, paragraphs) = ExtractRuns(runArray);
         var outline = BoxOutline(top, out var isBoxText);
         return new EngineTextDocument
         {
             Runs = runs,
             Text = EngineTextExtractor.WithoutClosingBreak(string.Concat(runs)),
             Fonts = ExtractFonts(top),
-            StyledRuns = ExtractStyledRuns(runArray, paragraph),
-            Justification = paragraph?.Justification,
+            StyledRuns = styledRuns,
+            Paragraphs = paragraphs,
+            Justification = paragraphs.Count > 0 ? paragraphs[0].Justification : null,
             IsBoxText = isBoxText,
             LineOrientation = Frame(top)?.Get(EngineDataSchema.FrameOrientation) is EngineDict orientation
                 && orientation.Get(EngineDataSchema.LineOrientation) is EngineNumber o ? (int)o.Value : null,
             BoxSize = outline is null ? null : [Math.Abs(outline[12] - outline[0]), Math.Abs(outline[13] - outline[1])],
             BoxPosition = outline is null ? null : [outline[0], outline[1]],
         };
-    }
-
-    /// <summary>
-    /// The first document entry's first paragraph style, at
-    /// <c>/0/5/0[0]/0/0/5</c> of the run entry (path per py-aep's text parser).
-    /// </summary>
-    private static EngineDict? FirstParagraphStyle(EngineArray runArray)
-    {
-        if (runArray.Items.Count == 0
-            || runArray.Items[0] is not EngineDict run
-            || run.Get(EngineDataSchema.Entry) is not EngineDict inner
-            || inner.Get(EngineDataSchema.ParagraphRun) is not EngineDict paragraphRun
-            || paragraphRun.Get(EngineDataSchema.Entry) is not EngineArray { Items.Count: > 0 } spans
-            || spans.Items[0] is not EngineDict span
-            || span.Get(EngineDataSchema.Entry) is not EngineDict holder
-            || holder.Get(EngineDataSchema.Entry) is not EngineDict holder2)
-            return null;
-        return holder2.Get(EngineDataSchema.ParagraphRun) as EngineDict;
     }
 
     /// <summary>
@@ -267,67 +279,107 @@ internal static class EngineTextExtractor
             : null;
 
     /// <summary>
-    /// The per-character StyleRun lives inside each run entry at /0/6/0 (an array of
-    /// spans). Each span's /1 is its length in the entry's text; its style dict is at
-    /// /0/0/6 (font index /0, size /1, fill /53/0/1, stroke /54/0/1 as ARGB).
+    /// Each run entry's /0 holds its text at /0 and two span lists over that text: the StyleRun at /6/0 (character
+    /// sheets at each span's /0/0/6) and the ParagraphRun at /5/0 (paragraph sheets at /0/0/5). A span's /1 is how many
+    /// characters it covers. A run's auto leading takes the factor of the paragraphs it covers.
     /// </summary>
-    private static List<EngineStyledRun> ExtractStyledRuns(EngineArray runArray, EngineParagraph? paragraph)
+    private static (List<EngineStyledRun> Runs, List<EngineParagraph> Paragraphs) ExtractRuns(EngineArray runArray)
     {
-        var result = new List<EngineStyledRun>();
+        var runs = new List<EngineStyledRun>();
+        var paragraphs = new List<EngineParagraph>();
         foreach (var item in runArray.Items)
         {
             if (item is not EngineDict run || run.Get(EngineDataSchema.Entry) is not EngineDict inner)
                 continue;
             var text = (inner.Get(EngineDataSchema.Entry) as EngineString)?.Value ?? "";
-            if (inner.Get(EngineDataSchema.StyleRun) is not EngineDict styleRun || styleRun.Get(EngineDataSchema.Entry) is not EngineArray spans)
-                continue;
 
-            var pos = 0;
-            foreach (var spanValue in spans.Items)
+            var ranges = new List<(int Start, int End, EngineParagraph Paragraph)>();
+            foreach (var (start, slice, sheet) in Spans(text, inner, EngineDataSchema.ParagraphRun))
             {
-                if (spanValue is not EngineDict span)
-                    continue;
-                // A corrupt blob can carry a negative or out-of-int-range span length;
-                // clamp to [0, remaining] so the cursor never rewinds (which would
-                // duplicate text into later runs) and never overflows.
-                var rawLen = (span.Get(EngineDataSchema.SpanLength) as EngineNumber)?.Value ?? 0;
-                var len = double.IsNaN(rawLen)
-                    ? 0
-                    : (int)Math.Clamp(rawLen, 0, text.Length - pos);
-                var slice = Slice(text, pos, len);
-                pos += len;
+                var paragraph = new EngineParagraph { Text = slice };
+                if (sheet is not null)
+                    ReadSheet(sheet, ParagraphKeys, paragraph);
+                paragraphs.Add(paragraph);
+                ranges.Add((start, start + slice.Length, paragraph));
+            }
 
-                var style = (span.Get(EngineDataSchema.Entry) as EngineDict)?.Get(EngineDataSchema.Entry) is EngineDict inner2
-                    ? inner2.Get(EngineDataSchema.StyleRun) as EngineDict
-                    : null;
-
+            foreach (var (start, slice, sheet) in Spans(text, inner, EngineDataSchema.StyleRun))
+            {
                 var styled = new EngineStyledRun { Text = slice };
-                if (style is not null)
+                if (sheet is not null)
                 {
-                    ReadSheet(style, CharacterKeys, styled);
-                    styled.Leading = Leading(styled, paragraph);
+                    ReadSheet(sheet, CharacterKeys, styled);
+                    styled.Leading = Leading(styled, Covered(ranges, start, start + slice.Length));
                 }
-                result.Add(styled);
+                runs.Add(styled);
             }
         }
 
-        // Every document ends with a paragraph terminator "\r" that is not part of the copy;
-        // drop it from the last run only. A "\r" ending any other run is a real paragraph
-        // break (a span can hold just "\r", e.g. an empty first line in a larger size).
-        if (result.Count > 0 && result[^1].Text.EndsWith('\r'))
-            result[^1] = result[^1] with { Text = result[^1].Text[..^1] };
-        return result;
+        // Every document ends with a paragraph terminator "\r" that is not part of the copy; drop it from the last run
+        // and the last paragraph only. A "\r" ending any other run is a real paragraph break (a span can hold just "\r",
+        // e.g. an empty first line in a larger size).
+        if (runs.Count > 0 && runs[^1].Text.EndsWith('\r'))
+            runs[^1] = runs[^1] with { Text = runs[^1].Text[..^1] };
+        if (paragraphs.Count > 0 && paragraphs[^1].Text.EndsWith('\r'))
+            paragraphs[^1] = paragraphs[^1] with { Text = paragraphs[^1].Text[..^1] };
+        return (runs, paragraphs);
     }
 
-    // With auto leading on (the default), After Effects stores a sentinel in the explicit
-    // leading key and displays font size × the paragraph's auto-leading factor (1.2 by
-    // default). Per py-aep's TextDocument.leading.
-    private static double? Leading(EngineStyledRun run, EngineParagraph? paragraph)
+    /// <summary>
+    /// The spans of the <paramref name="runKey"/> span list in a run entry: each span's start in
+    /// <paramref name="text"/>, its slice, and its sheet at /0/0/&lt;runKey&gt; (null when absent).
+    /// </summary>
+    private static IEnumerable<(int Start, string Slice, EngineDict? Sheet)> Spans(string text, EngineDict inner, string runKey)
+    {
+        if (inner.Get(runKey) is not EngineDict spanRun || spanRun.Get(EngineDataSchema.Entry) is not EngineArray spans)
+            yield break;
+
+        var pos = 0;
+        foreach (var spanValue in spans.Items)
+        {
+            if (spanValue is not EngineDict span)
+                continue;
+            // A corrupt blob can carry a negative or out-of-int-range span length; clamp to [0, remaining] so the
+            // cursor never rewinds (which would duplicate text into later spans) and never overflows.
+            var rawLen = (span.Get(EngineDataSchema.SpanLength) as EngineNumber)?.Value ?? 0;
+            var len = double.IsNaN(rawLen) ? 0 : (int)Math.Clamp(rawLen, 0, text.Length - pos);
+            var start = pos;
+            pos += len;
+
+            var sheet = (span.Get(EngineDataSchema.Entry) as EngineDict)?.Get(EngineDataSchema.Entry) is EngineDict holder
+                ? holder.Get(runKey) as EngineDict
+                : null;
+            yield return (start, Slice(text, start, len), sheet);
+        }
+    }
+
+    /// <summary>
+    /// The paragraphs a run over [<paramref name="start"/>, <paramref name="end"/>) overlaps; an empty run is in the
+    /// paragraph holding its start. A run no paragraph span reaches (spans shorter than the text) takes the last
+    /// paragraph starting at or before it, else the first.
+    /// </summary>
+    private static List<EngineParagraph> Covered(List<(int Start, int End, EngineParagraph Paragraph)> ranges, int start, int end)
+    {
+        var covered = ranges.Where(r => start < end ? r.Start < end && start < r.End : r.Start <= start && start < r.End)
+            .Select(r => r.Paragraph).ToList();
+        if (covered.Count == 0 && ranges.Count > 0)
+            covered.Add(ranges.LastOrDefault(r => r.Start <= start, ranges[0]).Paragraph);
+        return covered;
+    }
+
+    // With auto leading on (the default), After Effects stores a sentinel in the explicit leading key and displays font
+    // size × the paragraph's auto-leading factor (1.2 by default). Per py-aep's TextDocument.leading. A run over
+    // paragraphs whose factors differ has no one line spacing, so it reads null; with no paragraph runs the explicit
+    // value stands.
+    private static double? Leading(EngineStyledRun run, List<EngineParagraph> paragraphs)
     {
         if (run.ExplicitLeading is not { } explicitLeading)
             return null;
-        if (run.AutoLeading is not false && paragraph is not null && run.FontSize is { } fontSize)
-            return fontSize * (paragraph.AutoLeadingFactor ?? 1.2);
+        if (run.AutoLeading is not false && paragraphs.Count > 0 && run.FontSize is { } fontSize)
+        {
+            var factors = paragraphs.Select(p => p.AutoLeadingFactor ?? 1.2).Distinct().ToList();
+            return factors.Count == 1 ? fontSize * factors[0] : null;
+        }
         return explicitLeading;
     }
 

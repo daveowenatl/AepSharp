@@ -369,7 +369,7 @@ public class CorpusTests
         Assert.Equal(1.0, reference.HorizontalScale);
         Assert.Equal(1.0, reference.VerticalScale);
         Assert.Equal(0.0, reference.BaselineShift);
-        Assert.Equal(TextAutoKern.Metrics, reference.AutoKern);
+        Assert.Equal(TextKerning.Metrics, reference.Kerning);
         Assert.Equal(TextFontBaseline.Normal, reference.FontBaseline);
         Assert.False(reference.Ligatures);
         Assert.Equal(TextBaselineDirection.WithStream, reference.BaselineDirection);
@@ -378,7 +378,7 @@ public class CorpusTests
         Assert.True(reference.ApplyFill);
         Assert.False(reference.ApplyStroke);
         Assert.True(reference.StrokeOverFill);
-        Assert.Equal(TextLineJoin.Miter, reference.LineJoin);
+        Assert.Equal(TextLineJoin.Miter, reference.StrokeLineJoin);
         Assert.Equal(1.0, reference.StrokeWidth);
         Assert.Equal(TextDigitSet.Default, reference.DigitSet);
 
@@ -390,12 +390,12 @@ public class CorpusTests
         Assert.Equal(0.9, TextRun("539-text-hscale-0.9").HorizontalScale);
         Assert.Equal(1.5, TextRun("540-text-vscale-1.5").VerticalScale);
         Assert.Equal(41.0, TextRun("541-text-baselineshift-41").BaselineShift);
-        Assert.Equal(TextAutoKern.None, TextRun("542-text-autokern-none").AutoKern);
-        Assert.Equal(TextAutoKern.Optical, TextRun("543-text-autokern-optical").AutoKern);
+        Assert.Equal(TextKerning.None, TextRun("542-text-autokern-none").Kerning);
+        Assert.Equal(TextKerning.Optical, TextRun("543-text-autokern-optical").Kerning);
         Assert.True(TextRun("544-text-applystroke-on").ApplyStroke);
         Assert.Equal(5.0, TextRun("545-text-strokewidth-5").StrokeWidth);
         Assert.False(TextRun("546-text-applyfill-off").ApplyFill);
-        Assert.Equal(TextLineJoin.Round, TextRun("548-text-linejoin-round").LineJoin);
+        Assert.Equal(TextLineJoin.Round, TextRun("548-text-linejoin-round").StrokeLineJoin);
         Assert.False(TextRun("550-text-strokeoverfill-off").StrokeOverFill);
         Assert.True(TextRun("552-text-nobreak-on").NoBreak);
         Assert.Equal(0.5, TextRun("553-text-tsume-0.5").Tsume);
@@ -417,5 +417,56 @@ public class CorpusTests
         Assert.NotEmpty(runs);
         var missing = runs.SelectMany(r => settings.Where(p => p.GetValue(r) is null).Select(p => p.Name)).Distinct().ToList();
         Assert.True(missing.Count == 0, "null on a corpus run: " + string.Join(", ", missing));
+    }
+
+    private static AepTextParagraph TextParagraph(string composition) => Assert.Single(Named("text.aep", composition, "T").TextParagraphs);
+
+    [SkippableFact]
+    public void ParagraphSettingsMatchAfterEffects()
+    {
+        var reference = TextParagraph("538-text-point-HHHH-normal-ref");
+        Assert.Equal("HHHH", reference.Text);
+        Assert.Equal(TextJustification.Left, reference.Justification);
+        Assert.Equal(0.0, reference.FirstLineIndent);
+        Assert.Equal(0.0, reference.StartIndent);
+        Assert.Equal(0.0, reference.EndIndent);
+        Assert.Equal(0.0, reference.SpaceBefore);
+        Assert.Equal(0.0, reference.SpaceAfter);
+        Assert.Equal(1.2, reference.AutoLeadingFactor);
+        Assert.Equal(TextLeadingType.Roman, reference.LeadingType);
+        Assert.True(reference.AutoHyphenate);
+        Assert.False(reference.HangingRoman);
+        Assert.False(reference.EveryLineComposer);
+        Assert.Equal(TextDirection.LeftToRight, reference.Direction);
+        Assert.Equal(TextComposer.UniversalType, reference.Composer);
+
+        Assert.False(TextParagraph("556-text-autohyphenate-off").AutoHyphenate);
+        Assert.True(TextParagraph("558-text-hangingroman-on").HangingRoman);
+        Assert.True(TextParagraph("559-text-everyline-on").EveryLineComposer);
+        Assert.Equal(20.0, TextParagraph("560-text-firstlineindent-20").FirstLineIndent);
+        Assert.Equal(30.0, TextParagraph("561-text-startindent-30").StartIndent);
+        Assert.Equal(40.0, TextParagraph("562-text-endindent-40").EndIndent);
+        Assert.Equal(10.0, TextParagraph("563-text-spacebefore-10").SpaceBefore);
+        Assert.Equal(12.0, TextParagraph("564-text-spaceafter-12").SpaceAfter);
+        Assert.Equal(TextDirection.RightToLeft, TextParagraph("569-text-direction-rtl").Direction);
+        Assert.Equal(TextLeadingType.Japanese, TextParagraph("572-text-leadingtype-japanese").LeadingType);
+        // 733 changes only the composer key, by a byte edit, to py-aep's Latin CJK engine.
+        Assert.Equal(TextComposer.LatinCjk, TextParagraph("733-text-box-byteedit-para35-0").Composer);
+
+        var fullLeft = Named("text.aep", "565-text-justify-fullleft", "T");
+        Assert.Equal(TextJustification.FullJustifyLastLineLeft, fullLeft.TextParagraphs[0].Justification);
+        Assert.Equal(fullLeft.TextParagraphs[0].Justification, fullLeft.TextJustification);
+    }
+
+    [SkippableFact]
+    public void EveryCorpusTextParagraphReadsEverySetting()
+    {
+        var settings = typeof(AepTextParagraph).GetProperties().Where(p => p.Name != nameof(AepTextParagraph.Text)).ToList();
+        var paragraphs = CorpusAndPrivateFiles().Where(f => !f.Contains("Property-01")).SelectMany(f => Layers(AepProject.Open(f)))
+            .SelectMany(l => l.TextParagraphs).ToList();
+
+        Assert.NotEmpty(paragraphs);
+        var missing = paragraphs.SelectMany(p => settings.Where(s => s.GetValue(p) is null).Select(s => s.Name)).Distinct().ToList();
+        Assert.True(missing.Count == 0, "null on a corpus paragraph: " + string.Join(", ", missing));
     }
 }

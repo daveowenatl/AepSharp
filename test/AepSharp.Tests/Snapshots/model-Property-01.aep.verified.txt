@@ -981,7 +981,7 @@
                 HorizontalScale: 1.0,
                 VerticalScale: 1.0,
                 BaselineShift: 0.0,
-                AutoKern: Metrics,
+                Kerning: Metrics,
                 FontBaseline: Normal,
                 Ligatures: false,
                 BaselineDirection: WithStream,
@@ -990,9 +990,27 @@
                 ApplyFill: true,
                 ApplyStroke: false,
                 StrokeOverFill: true,
-                LineJoin: Miter,
+                StrokeLineJoin: Miter,
                 StrokeWidth: 1.0,
                 DigitSet: Default
+              }
+            ],
+            TextParagraphs: [
+              {
+                Text: Text Layer,
+                Justification: Center,
+                FirstLineIndent: 0.0,
+                StartIndent: 0.0,
+                EndIndent: 0.0,
+                SpaceBefore: 0.0,
+                SpaceAfter: 0.0,
+                AutoLeadingFactor: 1.2,
+                LeadingType: Roman,
+                AutoHyphenate: true,
+                HangingRoman: false,
+                EveryLineComposer: false,
+                Direction: LeftToRight,
+                Composer: LatinCjk
               }
             ],
             TextJustification: Center,

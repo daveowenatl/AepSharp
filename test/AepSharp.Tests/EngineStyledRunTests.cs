@@ -142,7 +142,7 @@ public class EngineStyledRunTests
         Assert.Equal(0.9, run.HorizontalScale);
         Assert.Equal(1.5, run.VerticalScale);
         Assert.Equal(41.0, run.BaselineShift);
-        Assert.Equal(TextAutoKern.Optical, run.AutoKern);
+        Assert.Equal(TextKerning.Optical, run.Kerning);
         Assert.Equal(TextFontBaseline.Subscript, run.FontBaseline);
         Assert.True(run.Ligatures);
         Assert.Equal(TextBaselineDirection.VerticalCrossStream, run.BaselineDirection);
@@ -151,7 +151,7 @@ public class EngineStyledRunTests
         Assert.False(run.ApplyFill);
         Assert.True(run.ApplyStroke);
         Assert.False(run.StrokeOverFill);
-        Assert.Equal(TextLineJoin.Round, run.LineJoin);
+        Assert.Equal(TextLineJoin.Round, run.StrokeLineJoin);
         Assert.Equal(5.0, run.StrokeWidth);
         Assert.Equal(TextDigitSet.Hindi, run.DigitSet);
     }
@@ -163,7 +163,7 @@ public class EngineStyledRunTests
 
         Assert.Null(run.FauxBold);
         Assert.Null(run.HorizontalScale);
-        Assert.Null(run.AutoKern);
+        Assert.Null(run.Kerning);
         Assert.Null(run.StrokeWidth);
         Assert.Null(run.DigitSet);
     }
@@ -177,7 +177,7 @@ public class EngineStyledRunTests
         Assert.Null(run.HorizontalScale);
         Assert.Null(run.BaselineShift);
         Assert.Null(run.StrokeWidth);
-        Assert.Null(run.AutoKern);
+        Assert.Null(run.Kerning);
     }
 
     [Theory]
@@ -190,10 +190,10 @@ public class EngineStyledRunTests
     {
         var run = OnlyRun((key, N(stored)));
 
-        Assert.Null(run.AutoKern);
+        Assert.Null(run.Kerning);
         Assert.Null(run.BaselineDirection);
         Assert.Null(run.DigitSet);
-        Assert.Null(run.LineJoin);
+        Assert.Null(run.StrokeLineJoin);
         Assert.Null(run.FontBaseline);
     }
 }

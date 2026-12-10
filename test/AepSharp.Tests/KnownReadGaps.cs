@@ -1,7 +1,6 @@
 namespace AepSharp.Tests;
 
 /// <summary>
-/// What the files store that AepSharp does not read yet, each with its reason. ReaderCompletenessTests fails on a
 /// root group or a changing text key that is neither read nor here, and on an entry here that is now read or that
 /// no scanned file stores.
 /// </summary>
@@ -32,18 +31,7 @@ internal static class KnownReadGaps
     /// <summary>Paragraph-sheet keys, with why each is not read.</summary>
     internal static readonly IReadOnlyDictionary<string, string> ParagraphKeys = new Dictionary<string, string>
     {
-        ["1"] = "first-line indent; not read yet (reader completeness, PR A)",
-        ["2"] = "start indent; not read yet (reader completeness, PR A)",
-        ["3"] = "end indent; not read yet (reader completeness, PR A)",
-        ["4"] = "space before; not read yet (reader completeness, PR A)",
-        ["5"] = "space after; not read yet (reader completeness, PR A)",
-        ["8"] = "leading type; not read yet (reader completeness, PR A)",
-        ["9"] = "auto hyphenate; not read yet (reader completeness, PR A)",
-        ["21"] = "hanging Roman punctuation; not read yet (reader completeness, PR A)",
         ["24"] = "unnamed: changed only by a byte edit (corpus case 732); measure/text-unnamed-keys",
-        ["29"] = "every-line composer; not read yet (reader completeness, PR A)",
-        ["33"] = "direction (right to left); not read yet (reader completeness, PR A)",
         ["34"] = "unnamed: changed only by a paragraph reset (corpus case 727); measure/text-unnamed-keys",
-        ["35"] = "composer engine; not read yet (reader completeness, PR A)",
     };
 }

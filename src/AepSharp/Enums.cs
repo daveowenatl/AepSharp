@@ -163,7 +163,7 @@ public enum TextJustification
 }
 
 /// <summary>A text run's automatic kerning (<c>TextDocument.autoKernType</c>), as stored in its character sheet.</summary>
-public enum TextAutoKern
+public enum TextKerning
 {
     None = 0,
     Metrics = 1,
@@ -202,4 +202,25 @@ public enum TextDigitSet
     Hindi = 2,
     Farsi = 3,
     ArabicRightToLeft = 4,
+}
+
+/// <summary>How a paragraph measures line spacing (<c>TextDocument.leadingType</c>).</summary>
+public enum TextLeadingType
+{
+    Roman = 0,
+    Japanese = 1,
+}
+
+/// <summary>A paragraph's writing direction (<c>TextDocument.direction</c>).</summary>
+public enum TextDirection
+{
+    LeftToRight = 0,
+    RightToLeft = 1,
+}
+
+/// <summary>The engine that composes a paragraph's lines (<c>TextDocument.composerEngine</c>).</summary>
+public enum TextComposer
+{
+    LatinCjk = 0,
+    UniversalType = 1,
 }

@@ -69,6 +69,39 @@ internal static class EngineDataSchema
     /// <summary>In a paragraph style: the auto-leading factor (default 1.2).</summary>
     public const string AutoLeadingFactor = "7";
 
+    /// <summary>In a paragraph style: first-line indent in pixels (corpus case 560).</summary>
+    public const string FirstLineIndent = "1";
+
+    /// <summary>In a paragraph style: start indent in pixels (corpus case 561).</summary>
+    public const string StartIndent = "2";
+
+    /// <summary>In a paragraph style: end indent in pixels (corpus case 562).</summary>
+    public const string EndIndent = "3";
+
+    /// <summary>In a paragraph style: space before in pixels (corpus case 563).</summary>
+    public const string SpaceBefore = "4";
+
+    /// <summary>In a paragraph style: space after in pixels (corpus case 564).</summary>
+    public const string SpaceAfter = "5";
+
+    /// <summary>In a paragraph style: leading type, 0 Roman, 1 Japanese (py-aep's LeadingType; corpus case 572).</summary>
+    public const string LeadingType = "8";
+
+    /// <summary>In a paragraph style: auto hyphenate, a boolean (corpus case 556).</summary>
+    public const string AutoHyphenate = "9";
+
+    /// <summary>In a paragraph style: hanging Roman punctuation, a boolean (corpus case 558).</summary>
+    public const string HangingRoman = "21";
+
+    /// <summary>In a paragraph style: every-line composer, a boolean (corpus case 559).</summary>
+    public const string EveryLineComposer = "29";
+
+    /// <summary>In a paragraph style: direction, 0 left to right, 1 right to left (py-aep's ParagraphDirection; corpus 569).</summary>
+    public const string Direction = "33";
+
+    /// <summary>In a paragraph style: composer engine, 0 Latin CJK, 1 Universal Type (py-aep's ComposerEngine; corpus 733).</summary>
+    public const string Composer = "35";
+
     // --- inside a StyleRun span ---
 
     /// <summary>Number of characters of the run text this span covers.</summary>

@@ -561,8 +561,14 @@ public class AepLayer
     public IReadOnlyList<AepTextRun> TextRuns { get; internal set; } = Array.Empty<AepTextRun>();
 
     /// <summary>
-    /// Paragraph justification of the text layer's first paragraph, or null for non-text
-    /// layers and documents that don't store one.
+    /// The text layer's paragraphs (per-paragraph ParagraphRun), in order, each with its own text and settings.
+    /// Empty for non-text layers or when the EngineData could not be parsed structurally.
+    /// </summary>
+    public IReadOnlyList<AepTextParagraph> TextParagraphs { get; internal set; } = Array.Empty<AepTextParagraph>();
+
+    /// <summary>
+    /// The first paragraph's justification (<see cref="TextParagraphs"/>[0]'s), or null for non-text layers and
+    /// documents that don't store one.
     /// </summary>
     public TextJustification? TextJustification { get; internal set; }
 
@@ -973,7 +979,24 @@ public class AepLayer
                 layer.SourceText = document.Text;
                 layer.Fonts = document.Fonts;
                 layer.TextRuns = BuildTextRuns(document);
-                layer.TextJustification = document.Justification;
+                layer.TextParagraphs = document.Paragraphs.Select(p => new AepTextParagraph
+                {
+                    Text = p.Text,
+                    Justification = p.Justification,
+                    FirstLineIndent = p.FirstLineIndent,
+                    StartIndent = p.StartIndent,
+                    EndIndent = p.EndIndent,
+                    SpaceBefore = p.SpaceBefore,
+                    SpaceAfter = p.SpaceAfter,
+                    AutoLeadingFactor = p.AutoLeadingFactor,
+                    LeadingType = p.LeadingType,
+                    AutoHyphenate = p.AutoHyphenate,
+                    HangingRoman = p.HangingRoman,
+                    EveryLineComposer = p.EveryLineComposer,
+                    Direction = p.Direction,
+                    Composer = p.Composer,
+                }).ToList();
+                layer.TextJustification = layer.TextParagraphs.Count > 0 ? layer.TextParagraphs[0].Justification : null;
                 layer.IsBoxText = document.IsBoxText;
                 layer.IsVerticalText = document.LineOrientation is { } orientation && orientation != 0;
                 layer.TextBoxSize = document.BoxSize;
@@ -1013,7 +1036,7 @@ public class AepLayer
                 HorizontalScale = run.HorizontalScale,
                 VerticalScale = run.VerticalScale,
                 BaselineShift = run.BaselineShift,
-                AutoKern = run.AutoKern,
+                Kerning = run.Kerning,
                 FontBaseline = run.FontBaseline,
                 Ligatures = run.Ligatures,
                 BaselineDirection = run.BaselineDirection,
@@ -1022,7 +1045,7 @@ public class AepLayer
                 ApplyFill = run.ApplyFill,
                 ApplyStroke = run.ApplyStroke,
                 StrokeOverFill = run.StrokeOverFill,
-                LineJoin = run.LineJoin,
+                StrokeLineJoin = run.StrokeLineJoin,
                 StrokeWidth = run.StrokeWidth,
                 DigitSet = run.DigitSet,
             });

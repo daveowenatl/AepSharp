@@ -61,7 +61,7 @@ public sealed class AepTextRun
     public double? BaselineShift { get; internal set; }
 
     /// <summary>Automatic kerning (<c>TextDocument.autoKernType</c>).</summary>
-    public TextAutoKern? AutoKern { get; internal set; }
+    public TextKerning? Kerning { get; internal set; }
 
     /// <summary>
     /// Faux superscript or subscript (<c>TextDocument.fontBaselineOption</c>). A text layer After Effects creates stores
@@ -91,7 +91,7 @@ public sealed class AepTextRun
     public bool? StrokeOverFill { get; internal set; }
 
     /// <summary>The stroke's corner join (<c>TextDocument.lineJoinType</c>).</summary>
-    public TextLineJoin? LineJoin { get; internal set; }
+    public TextLineJoin? StrokeLineJoin { get; internal set; }
 
     /// <summary>Stroke width in pixels (<c>TextDocument.strokeWidth</c>).</summary>
     public double? StrokeWidth { get; internal set; }
