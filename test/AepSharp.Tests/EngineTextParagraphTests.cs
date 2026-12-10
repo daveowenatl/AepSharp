@@ -2,10 +2,15 @@ using AepSharp.EngineModel;
 
 namespace AepSharp.Tests;
 
+/// <summary>Tests that bound wall-clock time run alone, after the parallel ones, so other tests' load can't fail them.</summary>
+[CollectionDefinition("Timing", DisableParallelization = true)]
+public class TimingCollection;
+
 /// <summary>
 /// Paragraph runs: each run entry's /0/5/0 is an array of spans like the style spans, each with its length at /1 and
 /// its paragraph sheet at /0/0/5. Built from the model tree, as EngineStyledRunTests builds style spans.
 /// </summary>
+[Collection("Timing")]
 public class EngineTextParagraphTests
 {
     private static EngineDict D(params (string k, EngineValue v)[] e)
@@ -167,9 +172,9 @@ public class EngineTextParagraphTests
     [Fact]
     public void ManyParagraphAndStyleSpansExtractInLinearTime()
     {
-        // A run looks up its paragraphs by position, not by scanning every paragraph: 40,000 of each took about
-        // 3 s scanning (1.6e9 checks) and takes milliseconds by position.
-        const int count = 40_000;
+        // A run looks up its paragraphs by position, not by scanning every paragraph: 60,000 of each takes about
+        // 7 s scanning (3.6e9 checks; 40,000 took 3.3 s) and about 0.3 s by position, run alone.
+        const int count = 60_000;
         var paragraphs = Enumerable.Range(0, count).Select(_ => Paragraph(1, ("7", N(1.2)))).ToArray();
         var styles = Enumerable.Range(0, count).Select(_ => Style(1, ("1", N(40)), ("5", N(0.01)))).ToArray();
 
@@ -180,6 +185,6 @@ public class EngineTextParagraphTests
         Assert.Equal(count, doc.StyledRuns.Count);
         Assert.All(doc.StyledRuns, r => Assert.Equal(48.0, r.Leading!.Value, 9));
         // gstack-timing-ok: the bound separates complexity classes (seconds against milliseconds), not a tuned latency.
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"took {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"took {watch.Elapsed}");
     }
 }

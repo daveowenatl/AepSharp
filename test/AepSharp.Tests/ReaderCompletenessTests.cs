@@ -19,6 +19,7 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
         var problems = RootGroupProblems(scan.RootGroups)
             .Concat(TextKeyProblems("character", scan.CharacterValues, ReadKeys(EngineTextExtractor.CharacterKeys), KnownReadGaps.CharacterKeys))
             .Concat(TextKeyProblems("paragraph", scan.ParagraphValues, ReadKeys(EngineTextExtractor.ParagraphKeys), KnownReadGaps.ParagraphKeys))
+            .Concat(scan.Unparsed)
             .ToList();
         Assert.True(problems.Count == 0, string.Join("\n", problems));
     }
@@ -88,15 +89,29 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
         // A layer whose Source Text is keyframed holds a document per key; a setting that changes only in a later one
         // is still stored, so the scan reads them all, not only the first the reader takes.
         var root = RifxReader.FromStream(File.OpenRead(Path.Combine("data", "Property-01.aep")));
-        var single = ScanTrees([root]);
+        var single = ScanTrees([("Property-01.aep", root)]);
         var btds = Lists(root).First(l => l.Identifier == "btds");
         btds.Blocks.Add(new RifxBlock { Type = "LIST", Data = new RifxList { Identifier = "btdk", RawPayload = btds.SublistFind("btdk")!.RawPayload } });
 
-        var doubled = ScanTrees([root]);
+        var doubled = ScanTrees([("Property-01.aep", root)]);
 
         Assert.True(single.CharacterSheets > 0);
         Assert.Equal(2 * single.CharacterSheets, doubled.CharacterSheets);
         Assert.Equal(2 * single.ParagraphSheets, doubled.ParagraphSheets);
+    }
+
+    [Fact]
+    public void ATextDocumentThatCannotBeParsedIsAProblem()
+    {
+        // A document the scan cannot read hides its keys, so a scan that skipped it must not pass.
+        var root = RifxReader.FromStream(File.OpenRead(Path.Combine("data", "Property-01.aep")));
+        var btds = Lists(root).First(l => l.Identifier == "btds");
+        btds.Blocks.Add(new RifxBlock { Type = "LIST", Data = new RifxList { Identifier = "btdk", RawPayload = [0xFF, 0x00, 0x01] } });
+
+        var scan = ScanTrees([("broken.aep", root)]);
+
+        var problem = Assert.Single(scan.Unparsed);
+        Assert.Contains("broken.aep", problem);
     }
 
     [Fact]
@@ -155,6 +170,9 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
     {
         public int CharacterSheets { get; init; }
         public int ParagraphSheets { get; init; }
+
+        /// <summary>Each text document the scan could not parse, by file and layer; its keys went unchecked.</summary>
+        public List<string> Unparsed { get; } = [];
     }
 
     /// <summary>
@@ -180,7 +198,7 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
         var result = ScanTrees(sources.SelectMany(s => s.Files).Select(file =>
         {
             using var stream = File.OpenRead(file);
-            return RifxReader.FromStream(stream);
+            return (Path.GetFileName(file), RifxReader.FromStream(stream));
         }));
         output.WriteLine($"{result.RootGroups.Count} root groups, {result.CharacterSheets} character sheets, {result.ParagraphSheets} paragraph sheets");
         return result;
@@ -192,15 +210,17 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
     /// missing from a sheet adds no value: older After Effects versions lack keys newer ones write at a constant value
     /// (Property-01.aep lacks character keys 92, 95 and 96 and paragraph key 41), and that is not a setting that changes.
     /// </summary>
-    private static ScanResult ScanTrees(IEnumerable<RifxList> trees)
+    private static ScanResult ScanTrees(IEnumerable<(string File, RifxList Tree)> trees)
     {
         var result = new ScanResult(new(), new(), new());
         var characterSheets = new List<EngineDict>();
         var paragraphSheets = new List<EngineDict>();
-        foreach (var tree in trees)
+        foreach (var (file, tree) in trees)
         {
+            var layerIndex = 0;
             foreach (var layer in LayerLists(tree))
             {
+                layerIndex++;
                 var (groups, _) = AepProperty.IndexedGroupToMap(layer.SublistMerge("tdgp"));
                 foreach (var (name, group) in groups)
                 {
@@ -211,7 +231,11 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
                 {
                     EngineValue root;
                     try { root = EngineDataParser.Parse(payload); }
-                    catch (InvalidDataException) { continue; }
+                    catch (Exception e) when (e is InvalidDataException or EndOfStreamException)
+                    {
+                        result.Unparsed.Add($"{file}, layer {layerIndex}: a text document could not be parsed ({e.Message}), so its keys went unchecked");
+                        continue;
+                    }
                     characterSheets.AddRange(Sheets(root, EngineDataSchema.StyleRun));
                     paragraphSheets.AddRange(Sheets(root, EngineDataSchema.ParagraphRun));
                 }
