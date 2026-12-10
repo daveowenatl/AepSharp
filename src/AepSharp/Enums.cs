@@ -161,3 +161,66 @@ public enum TextJustification
     FullJustifyLastLineCenter = 5,
     FullJustifyLastLineFull = 6,
 }
+
+/// <summary>A text run's automatic kerning (<c>TextDocument.autoKernType</c>), as stored in its character sheet.</summary>
+public enum TextKerning
+{
+    None = 0,
+    Metrics = 1,
+    Optical = 2,
+}
+
+/// <summary>A text run's faux superscript or subscript (<c>TextDocument.fontBaselineOption</c>).</summary>
+public enum TextFontBaseline
+{
+    Normal = 0,
+    Superscript = 1,
+    Subscript = 2,
+}
+
+/// <summary>How a run's characters sit in vertical text (<c>TextDocument.baselineDirection</c>).</summary>
+public enum TextBaselineDirection
+{
+    WithStream = 1,
+    VerticalRotated = 2,
+    VerticalCrossStream = 3,
+}
+
+/// <summary>The corner join of a run's stroke (<c>TextDocument.lineJoinType</c>).</summary>
+public enum TextLineJoin
+{
+    Miter = 0,
+    Round = 1,
+    Bevel = 2,
+}
+
+/// <summary>Which digits a run's numerals render with (<c>TextDocument.digitSet</c>).</summary>
+public enum TextDigitSet
+{
+    Default = 0,
+    Arabic = 1,
+    Hindi = 2,
+    Farsi = 3,
+    ArabicRightToLeft = 4,
+}
+
+/// <summary>How a paragraph measures line spacing (<c>TextDocument.leadingType</c>).</summary>
+public enum TextLeadingType
+{
+    Roman = 0,
+    Japanese = 1,
+}
+
+/// <summary>A paragraph's writing direction (<c>TextDocument.direction</c>).</summary>
+public enum TextDirection
+{
+    LeftToRight = 0,
+    RightToLeft = 1,
+}
+
+/// <summary>The engine that composes a paragraph's lines (<c>TextDocument.composerEngine</c>).</summary>
+public enum TextComposer
+{
+    LatinCjk = 0,
+    UniversalType = 1,
+}

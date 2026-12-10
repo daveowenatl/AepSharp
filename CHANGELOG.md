@@ -59,6 +59,8 @@ Values read from the same file can differ, because these readings were corrected
 | Unreleased | `AepItem.Name` of one layer of a Photoshop file without a name of its own | the file's name | `layer/file`, as for a layer of an Illustrator file |
 | Unreleased | `AepProperty.Value` and `Dimensions` of a layer's Orientation, and its keys' `Value` | null, 0, null | the X, Y and Z degrees, 3 |
 | Unreleased | `AepProperty.Value` of Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue, Saturation and Lightness | the default in the effect's definition (for an instance whose definitions are another's copy, often that instance's value) | the value After Effects shows, from the effect's data (Levels: the RGB channel's) |
+| Unreleased | `AepTextRun.Leading` of a run with auto leading in a paragraph after the first, whose auto-leading factor differs from the first paragraph's | font size × the first paragraph's factor | font size × its own paragraph's factor; **null** when the run spans paragraphs whose factors differ |
+| Unreleased | `AepLayer.TextJustification` when the stored value is not a whole number | the value cut to a whole number | **null** |
 | Unreleased | `AepItem.FootageType` of a JPEG, BMP, GIF (not animated), Targa or TIFF still | `AudioVideo` (JPEG, BMP, GIF), an undefined value 46 (Targa), `Photoshop` (TIFF): its importer record's kind | `Image` |
 
 **`FromStream` reads its stream to the end** (0.8.1). Bytes after the project are kept, so that `Save` writes them
@@ -72,6 +74,19 @@ of text engine data), and a RIFX file whose form is not `Egg!` is refused. These
 size of the project: a large file still makes a large model.
 
 ## [Unreleased]
+
+### Added
+
+- `AepTextRun` reads the rest of a text run's character settings: `FauxBold`, `FauxItalic`, `HorizontalScale`,
+  `VerticalScale`, `BaselineShift`, `Kerning`, `FontBaseline`, `Ligatures`, `BaselineDirection`, `Tsume`, `NoBreak`,
+  `ApplyFill`, `ApplyStroke`, `StrokeOverFill`, `StrokeLineJoin`, `StrokeWidth` and `DigitSet`. Each is null when the
+  run's style sheet lacks it; After Effects writes all of them. An enum setting reads only a whole stored number that
+  is one of its values, and null otherwise. Checked against the EffectCraft corpus (cases 335 to 578). A text layer
+  After Effects creates stores the superscript baseline until it is set.
+- `AepLayer.TextParagraphs` lists the layer's paragraphs, each an `AepTextParagraph` with its text, `Justification`,
+  indents, space before and after, `AutoLeadingFactor`, `LeadingType`, `AutoHyphenate`, `HangingRoman`,
+  `EveryLineComposer`, `Direction` and `Composer` (corpus cases 556 to 572, and 733 for the composer). `AepLayer.TextJustification` is the first
+  paragraph's.
 
 ## [0.21.0-preview.2] - 2026-12-09
 

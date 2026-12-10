@@ -561,8 +561,14 @@ public class AepLayer
     public IReadOnlyList<AepTextRun> TextRuns { get; internal set; } = Array.Empty<AepTextRun>();
 
     /// <summary>
-    /// Paragraph justification of the text layer's first paragraph, or null for non-text
-    /// layers and documents that don't store one.
+    /// The text layer's paragraphs (per-paragraph ParagraphRun), in order, each with its own text and settings.
+    /// Empty for non-text layers or when the EngineData could not be parsed structurally.
+    /// </summary>
+    public IReadOnlyList<AepTextParagraph> TextParagraphs { get; internal set; } = Array.Empty<AepTextParagraph>();
+
+    /// <summary>
+    /// The first paragraph's justification (<see cref="TextParagraphs"/>[0]'s), or null for non-text layers and
+    /// documents that don't store one.
     /// </summary>
     public TextJustification? TextJustification { get; internal set; }
 
@@ -678,6 +684,47 @@ public class AepLayer
         }
     }
 
+    /// <summary>
+    /// Every layer root property group <see cref="Parse"/> reads, with its reader, in reading order. Parse reads through
+    /// this table, so it is the record of what is read: ReaderCompletenessTests fails on a root group a file holds that
+    /// is neither here nor on its known-gaps list. A reader gets the layer, the group, the layer's list and the
+    /// composition's time base.
+    /// </summary>
+    internal static readonly IReadOnlyList<(string MatchName, Action<AepLayer, RifxList, RifxList, uint> Read)> RootGroupReaders =
+    [
+        ("ADBE Effect Parade", (layer, group, _, _) =>
+            layer.Effects = AepProperty.ParseFromList(group, "ADBE Effect Parade", layer.Project?.EffectDefinitions).Properties),
+        // Each mask is an "ADBE Mask Atom" whose entries start with an mkif block before its property list, so count
+        // the atoms by match name rather than as parsed groups.
+        ("ADBE Mask Parade", (layer, group, _, _) =>
+        {
+            layer.MaskCount = AepProperty.PairMatchNames(group).matchNames.Count(n => n == "ADBE Mask Atom");
+            layer.Masks = AepMask.ParseParade(group);
+        }),
+        ("ADBE Marker", (layer, _, head, timeBase) => layer.Markers = AepMarker.FromHolder(head, timeBase)),
+        ("ADBE Camera Options Group", (layer, group, _, _) => layer.CameraOptions = AepProperty.ParseFromList(group, "ADBE Camera Options Group")),
+        ("ADBE Light Options Group", (layer, group, _, _) => layer.LightOptions = AepProperty.ParseFromList(group, "ADBE Light Options Group")),
+        ("ADBE Layer Styles", (layer, group, _, _) =>
+        {
+            layer.LayerStyles = AepProperty.ParseFromList(group, "ADBE Layer Styles");
+            foreach (var style in Descendants([layer.LayerStyles]))
+                style.InLayerStyles = true;
+        }),
+        ("ADBE Time Remapping", (layer, group, _, _) =>
+        {
+            layer.TimeRemap = AepProperty.ParseFromList(group, "ADBE Time Remapping");
+            layer.TimeRemapEnabled = layer.TimeRemap.IsAnimated;
+        }),
+        ("ADBE Root Vectors Group", (layer, group, _, _) => layer.Contents = AepProperty.ParseFromList(group, "ADBE Root Vectors Group")),
+        ("ADBE Transform Group", (layer, group, _, _) => layer.Transform = AepProperty.ParseFromList(group, "ADBE Transform Group")),
+        ("ADBE Text Properties", (layer, group, head, _) =>
+        {
+            layer.Text = AepProperty.ParseFromList(group, "ADBE Text Properties");
+            PopulateTextContent(layer, head);
+            layer.TextAnimatorCount = layer.Text.Properties.FirstOrDefault(p => p.MatchName == "ADBE Text Animators")?.Properties.Count ?? 0;
+        }),
+    ];
+
     /// <param name="timeBase">
     /// The containing composition's internal timebase (units per second, cdta offset 8),
     /// used to convert keyframe times. Zero leaves keyframe times unresolved (NaN).
@@ -734,19 +781,10 @@ public class AepLayer
         // Parse properties via tdgp groups
         var (rootTDGP, _) = AepProperty.IndexedGroupToMap(layerHead.SublistMerge("tdgp"));
 
-        // Effects
-        if (rootTDGP.TryGetValue("ADBE Effect Parade", out var effectsTDGP))
+        foreach (var (matchName, read) in RootGroupReaders)
         {
-            var effectsProp = AepProperty.ParseFromList(effectsTDGP, "ADBE Effect Parade", project?.EffectDefinitions);
-            layer.Effects = effectsProp.Properties;
-        }
-
-        // Each mask is an "ADBE Mask Atom" whose entries start with an mkif block before its
-        // property list, so count the atoms by match name rather than as parsed groups.
-        if (rootTDGP.TryGetValue("ADBE Mask Parade", out var masksTDGP))
-        {
-            layer.MaskCount = AepProperty.PairMatchNames(masksTDGP).matchNames.Count(n => n == "ADBE Mask Atom");
-            layer.Masks = AepMask.ParseParade(masksTDGP);
+            if (rootTDGP.TryGetValue(matchName, out var group))
+                read(layer, group, layerHead, timeBase);
         }
 
         // An effect's mask parameter stores the id of the mask it names; as a value it is that mask's 1-based index,
@@ -761,42 +799,7 @@ public class AepLayer
             }
         }
         ResolveMasks(layer.Effects);
-
-        layer.Markers = AepMarker.FromHolder(layerHead, timeBase);
-
-        if (rootTDGP.TryGetValue("ADBE Camera Options Group", out var cameraTDGP))
-            layer.CameraOptions = AepProperty.ParseFromList(cameraTDGP, "ADBE Camera Options Group");
-        if (rootTDGP.TryGetValue("ADBE Light Options Group", out var lightTDGP))
-            layer.LightOptions = AepProperty.ParseFromList(lightTDGP, "ADBE Light Options Group");
-
-        if (rootTDGP.TryGetValue("ADBE Layer Styles", out var stylesTDGP))
-        {
-            layer.LayerStyles = AepProperty.ParseFromList(stylesTDGP, "ADBE Layer Styles");
-            foreach (var style in Descendants([layer.LayerStyles]))
-                style.InLayerStyles = true;
-        }
-
-        if (rootTDGP.TryGetValue("ADBE Time Remapping", out var timeRemapTDBS))
-        {
-            layer.TimeRemap = AepProperty.ParseFromList(timeRemapTDBS, "ADBE Time Remapping");
-            layer.TimeRemapEnabled = layer.TimeRemap.IsAnimated;
-        }
-
-        if (rootTDGP.TryGetValue("ADBE Root Vectors Group", out var contentsTDGP))
-            layer.Contents = AepProperty.ParseFromList(contentsTDGP, "ADBE Root Vectors Group");
-
-        // Transform
-        if (rootTDGP.TryGetValue("ADBE Transform Group", out var transformTDGP))
-            layer.Transform = AepProperty.ParseFromList(transformTDGP, "ADBE Transform Group");
         layer.MarkUnusedTransform();
-
-        // Text
-        if (rootTDGP.TryGetValue("ADBE Text Properties", out var textTDGP))
-        {
-            layer.Text = AepProperty.ParseFromList(textTDGP, "ADBE Text Properties");
-            PopulateTextContent(layer, layerHead);
-            layer.TextAnimatorCount = layer.Text.Properties.FirstOrDefault(p => p.MatchName == "ADBE Text Animators")?.Properties.Count ?? 0;
-        }
 
         if (timeBase != 0)
         {
@@ -976,9 +979,24 @@ public class AepLayer
                 layer.SourceText = document.Text;
                 layer.Fonts = document.Fonts;
                 layer.TextRuns = BuildTextRuns(document);
-                layer.TextJustification = document.Justification is >= 0 and <= (int)AepSharp.TextJustification.FullJustifyLastLineFull
-                    ? (TextJustification)document.Justification.Value
-                    : null;
+                layer.TextParagraphs = document.Paragraphs.Select(p => new AepTextParagraph
+                {
+                    Text = p.Text,
+                    Justification = p.Justification,
+                    FirstLineIndent = p.FirstLineIndent,
+                    StartIndent = p.StartIndent,
+                    EndIndent = p.EndIndent,
+                    SpaceBefore = p.SpaceBefore,
+                    SpaceAfter = p.SpaceAfter,
+                    AutoLeadingFactor = p.AutoLeadingFactor,
+                    LeadingType = p.LeadingType,
+                    AutoHyphenate = p.AutoHyphenate,
+                    HangingRoman = p.HangingRoman,
+                    EveryLineComposer = p.EveryLineComposer,
+                    Direction = p.Direction,
+                    Composer = p.Composer,
+                }).ToList();
+                layer.TextJustification = layer.TextParagraphs.Count > 0 ? layer.TextParagraphs[0].Justification : null;
                 layer.IsBoxText = document.IsBoxText;
                 layer.IsVerticalText = document.LineOrientation is { } orientation && orientation != 0;
                 layer.TextBoxSize = document.BoxSize;
@@ -1013,6 +1031,23 @@ public class AepLayer
                 Tracking = run.Tracking,
                 FontCaps = run.FontCaps,
                 Leading = run.Leading,
+                FauxBold = run.FauxBold,
+                FauxItalic = run.FauxItalic,
+                HorizontalScale = run.HorizontalScale,
+                VerticalScale = run.VerticalScale,
+                BaselineShift = run.BaselineShift,
+                Kerning = run.Kerning,
+                FontBaseline = run.FontBaseline,
+                Ligatures = run.Ligatures,
+                BaselineDirection = run.BaselineDirection,
+                Tsume = run.Tsume,
+                NoBreak = run.NoBreak,
+                ApplyFill = run.ApplyFill,
+                ApplyStroke = run.ApplyStroke,
+                StrokeOverFill = run.StrokeOverFill,
+                StrokeLineJoin = run.StrokeLineJoin,
+                StrokeWidth = run.StrokeWidth,
+                DigitSet = run.DigitSet,
             });
         }
         return runs;

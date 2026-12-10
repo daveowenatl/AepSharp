@@ -119,4 +119,81 @@ public class EngineStyledRunTests
 
         Assert.Equal(new[] { "\r", "total cash allowance" }, doc!.StyledRuns.Select(r => r.Text));
     }
+
+    private static EngineBoolean B(bool value) => new() { Value = value };
+
+    /// <summary>A span of <paramref name="length"/> characters whose character sheet holds exactly <paramref name="keys"/>.</summary>
+    private static EngineValue SheetSpan(double length, params (string k, EngineValue v)[] keys) =>
+        D(("0", D(("0", D(("6", D(keys)))))), ("1", N(length)));
+
+    private static EngineStyledRun OnlyRun(params (string k, EngineValue v)[] keys) =>
+        Assert.Single(EngineTextExtractor.Extract(Document("Hi", SheetSpan(2, keys)))!.StyledRuns);
+
+    [Fact]
+    public void ReadsEveryCharacterSetting()
+    {
+        var run = OnlyRun(
+            ("2", B(true)), ("3", B(true)), ("6", N(0.9)), ("7", N(1.5)), ("9", N(41)), ("11", N(2)), ("13", N(2)),
+            ("18", B(true)), ("35", N(3)), ("36", N(0.5)), ("52", B(true)), ("56", B(false)), ("57", B(true)),
+            ("58", B(false)), ("62", N(1)), ("63", N(5)), ("70", N(2)));
+
+        Assert.True(run.FauxBold);
+        Assert.True(run.FauxItalic);
+        Assert.Equal(0.9, run.HorizontalScale);
+        Assert.Equal(1.5, run.VerticalScale);
+        Assert.Equal(41.0, run.BaselineShift);
+        Assert.Equal(TextKerning.Optical, run.Kerning);
+        Assert.Equal(TextFontBaseline.Subscript, run.FontBaseline);
+        Assert.True(run.Ligatures);
+        Assert.Equal(TextBaselineDirection.VerticalCrossStream, run.BaselineDirection);
+        Assert.Equal(0.5, run.Tsume);
+        Assert.True(run.NoBreak);
+        Assert.False(run.ApplyFill);
+        Assert.True(run.ApplyStroke);
+        Assert.False(run.StrokeOverFill);
+        Assert.Equal(TextLineJoin.Round, run.StrokeLineJoin);
+        Assert.Equal(5.0, run.StrokeWidth);
+        Assert.Equal(TextDigitSet.Hindi, run.DigitSet);
+    }
+
+    [Fact]
+    public void ACharacterSettingTheSheetLacksIsNull()
+    {
+        var run = OnlyRun(("1", N(20)));
+
+        Assert.Null(run.FauxBold);
+        Assert.Null(run.HorizontalScale);
+        Assert.Null(run.Kerning);
+        Assert.Null(run.StrokeWidth);
+        Assert.Null(run.DigitSet);
+    }
+
+    [Fact]
+    public void ACharacterSettingOfTheWrongTypeOrNotFiniteIsNull()
+    {
+        var run = OnlyRun(("2", N(1)), ("6", S("x")), ("9", N(double.NaN)), ("63", N(double.PositiveInfinity)), ("11", B(true)));
+
+        Assert.Null(run.FauxBold);
+        Assert.Null(run.HorizontalScale);
+        Assert.Null(run.BaselineShift);
+        Assert.Null(run.StrokeWidth);
+        Assert.Null(run.Kerning);
+    }
+
+    [Theory]
+    [InlineData("11", 1.5)]   // between members: not truncated to Metrics
+    [InlineData("35", 0)]     // below the first member (baseline direction starts at 1)
+    [InlineData("70", 5)]     // past the last member
+    [InlineData("62", -1)]
+    [InlineData("13", double.NaN)]
+    public void AnEnumSettingReadsOnlyAWholeDeclaredValue(string key, double stored)
+    {
+        var run = OnlyRun((key, N(stored)));
+
+        Assert.Null(run.Kerning);
+        Assert.Null(run.BaselineDirection);
+        Assert.Null(run.DigitSet);
+        Assert.Null(run.StrokeLineJoin);
+        Assert.Null(run.FontBaseline);
+    }
 }

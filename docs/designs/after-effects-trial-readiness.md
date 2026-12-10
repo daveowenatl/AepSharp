@@ -162,6 +162,15 @@ seven effect percentages.
   properties it lacks
 - `measure/mask-id-save-down`, `measure/spatial-flag-bits`: the two disagreements known before phase 0, which the
   dump doesn't record
+- `measure/text-unnamed-keys`: what character keys 68, 20, 27, 38, 87 and 88 and paragraph keys 24, 26, 32 and 34
+  do (20, 27, 38, 87, 88, 26 and 32 change only in the private set; `KnownReadGaps.cs` gives each one's probable
+  name). Set each in a saved file, open
+  it, and record what the Character and Paragraph panels and `textDocument` show (the corpus changes them only by
+  byte edits or a reset, and the private set's values can't leave the work machine)
+- `measure/item-comment`: an item saved with a comment (and a layer, if After Effects offers one), so the reader of
+  `cmta` is checked against After Effects' own bytes
+- `measure/layer-groups`: one saved file with a 3D layer with Casts Shadows on, a plane with curvature, and a layer
+  with audio levels at −6 dB, so those groups are read at values other than their defaults
 
 **The probes' calls in EffectCraft's script model** (`FidelityTests`, on `keyframes.aep`):
 
@@ -181,8 +190,9 @@ Everything else the rule needs works with the host-specific open that `dump.jsx`
 `valueAtTime` modes, `keyTime`, save). So phase 4 could still rehearse the whole run with that one call swapped, but
 not writing result files, which the runner needs. Results come back on standard output instead.
 
-**Library gaps found** (AepSharp work, not disagreements): camera options, light options, audio levels, and several
-shape items (stars, offset paths, repeaters, dashes, merges, round corners, trim type).
+**Library gaps found** (AepSharp work, not disagreements): now kept in `test/AepSharp.Tests/KnownReadGaps.cs`, which
+`ReaderCompletenessTests` holds true against the files: a root group or a changing text key that is neither read nor
+listed fails it. Camera and light options and the shape items first listed here read today.
 
 ### Phase 1: Footage replacement
 
@@ -215,9 +225,8 @@ In this order (cheapest to verify first):
 2. **Orientation keys:** add, remove, move and set. Their values are in the `otst` list, apart from their key
    records.
 3. **Path keys:** add a mask or shape path key.
-4. **Text styles:** superscript, baseline shift, stroke on and off, stroke width. Reading comes first: the stroke
-   switches (`/56`, `/57`, `/58`, `/62`, `/63`) aren't decoded yet, so this is a read feature and then an edit
-   feature.
+4. **Text styles:** superscript, baseline shift, stroke on and off, stroke width. `AepTextRun` reads them all
+   (reader completeness, PR A), so this is an edit feature.
 
 **Gate:** as phase 1, with EffectCraft's read-back per feature.
 

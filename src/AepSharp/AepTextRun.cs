@@ -41,4 +41,61 @@ public sealed class AepTextRun
     /// leading. Null if absent.
     /// </summary>
     public double? Leading { get; internal set; }
+
+    // The settings below are null when the run's character sheet lacks the key, or stores a value of the wrong type or
+    // (for an enum) not a declared value. After Effects writes every one of them in every run.
+
+    /// <summary>Faux bold (<c>TextDocument.fauxBold</c>).</summary>
+    public bool? FauxBold { get; internal set; }
+
+    /// <summary>Faux italic (<c>TextDocument.fauxItalic</c>).</summary>
+    public bool? FauxItalic { get; internal set; }
+
+    /// <summary>Horizontal scale as a factor: 1 is 100%, as the Character panel's 100% (<c>TextDocument.horizontalScale</c>).</summary>
+    public double? HorizontalScale { get; internal set; }
+
+    /// <summary>Vertical scale as a factor: 1 is 100% (<c>TextDocument.verticalScale</c>).</summary>
+    public double? VerticalScale { get; internal set; }
+
+    /// <summary>Baseline shift in pixels (<c>TextDocument.baselineShift</c>).</summary>
+    public double? BaselineShift { get; internal set; }
+
+    /// <summary>Automatic kerning (<c>TextDocument.autoKernType</c>).</summary>
+    public TextKerning? Kerning { get; internal set; }
+
+    /// <summary>
+    /// Faux superscript or subscript (<c>TextDocument.fontBaselineOption</c>). A text layer After Effects creates stores
+    /// <see cref="TextFontBaseline.Superscript"/> until the option is set.
+    /// </summary>
+    public TextFontBaseline? FontBaseline { get; internal set; }
+
+    /// <summary>Whether ligatures are used (<c>TextDocument.ligature</c>).</summary>
+    public bool? Ligatures { get; internal set; }
+
+    /// <summary>How the characters sit in vertical text (<c>TextDocument.baselineDirection</c>).</summary>
+    public TextBaselineDirection? BaselineDirection { get; internal set; }
+
+    /// <summary>Tsume, 0 to 1 (<c>TextDocument.tsume</c>).</summary>
+    public double? Tsume { get; internal set; }
+
+    /// <summary>Whether the run is kept from breaking across lines (<c>TextDocument.noBreak</c>).</summary>
+    public bool? NoBreak { get; internal set; }
+
+    /// <summary>Whether the fill shows (<c>TextDocument.applyFill</c>).</summary>
+    public bool? ApplyFill { get; internal set; }
+
+    /// <summary>Whether the stroke shows (<c>TextDocument.applyStroke</c>).</summary>
+    public bool? ApplyStroke { get; internal set; }
+
+    /// <summary>Whether the stroke draws over the fill (<c>TextDocument.strokeOverFill</c>).</summary>
+    public bool? StrokeOverFill { get; internal set; }
+
+    /// <summary>The stroke's corner join (<c>TextDocument.lineJoinType</c>).</summary>
+    public TextLineJoin? StrokeLineJoin { get; internal set; }
+
+    /// <summary>Stroke width in pixels (<c>TextDocument.strokeWidth</c>).</summary>
+    public double? StrokeWidth { get; internal set; }
+
+    /// <summary>Which digits numerals render with (<c>TextDocument.digitSet</c>).</summary>
+    public TextDigitSet? DigitSet { get; internal set; }
 }
