@@ -42,27 +42,43 @@ internal sealed record EngineStyledRun
     public string Text { get; init; } = "";
 
     /// <summary>Index into the document font set, or null if absent.</summary>
-    public int? FontIndex { get; init; }
+    public int? FontIndex { get; set; }
 
-    public double? FontSize { get; init; }
+    public double? FontSize { get; set; }
 
     /// <summary>Fill colour as RGB components in 0..1, or null if absent.</summary>
-    public IReadOnlyList<double>? Fill { get; init; }
+    public IReadOnlyList<double>? Fill { get; set; }
 
     /// <summary>Stroke colour as RGB components in 0..1, or null if absent.</summary>
-    public IReadOnlyList<double>? Stroke { get; init; }
+    public IReadOnlyList<double>? Stroke { get; set; }
 
     /// <summary>Tracking in thousandths of an em, or null if absent.</summary>
-    public double? Tracking { get; init; }
+    public double? Tracking { get; set; }
 
     /// <summary>Font caps: 0 normal, 1 small caps, 2 all caps, 3 all small caps; null if absent.</summary>
-    public int? FontCaps { get; init; }
+    public int? FontCaps { get; set; }
+
+    /// <summary>The auto leading flag as stored (key 4), or null if absent (auto).</summary>
+    public bool? AutoLeading { get; set; }
+
+    /// <summary>The explicit leading as stored (key 5), or null if absent.</summary>
+    public double? ExplicitLeading { get; set; }
 
     /// <summary>
     /// Line spacing in points: the explicit leading, or font size × the first
     /// paragraph's auto-leading factor while auto leading is on. Null when absent.
     /// </summary>
-    public double? Leading { get; init; }
+    public double? Leading { get; set; }
+}
+
+/// <summary>One paragraph's style (a ParagraphRun span's sheet).</summary>
+internal sealed record EngineParagraph
+{
+    /// <summary>Justification code (0..6), or null if absent.</summary>
+    public int? Justification { get; set; }
+
+    /// <summary>The auto-leading factor, or null if absent (1.2).</summary>
+    public double? AutoLeadingFactor { get; set; }
 }
 
 /// <summary>
@@ -73,6 +89,42 @@ internal sealed record EngineStyledRun
 /// </summary>
 internal static class EngineTextExtractor
 {
+    /// <summary>A style-sheet key the extractor reads, and how its value sets a member of <typeparamref name="T"/>.</summary>
+    internal sealed record TextKey<T>(string Key, Action<EngineValue, T> Read);
+
+    /// <summary>
+    /// Every character-sheet key the extractor reads. Reading goes through this table, so it is the record of what is
+    /// read: ReaderCompletenessTests fails on a key the files change that is neither here nor on its known-gaps list.
+    /// </summary>
+    internal static readonly IReadOnlyList<TextKey<EngineStyledRun>> CharacterKeys =
+    [
+        new(EngineDataSchema.FontIndex, (v, r) => r.FontIndex = v is EngineNumber n ? (int)n.Value : null),
+        new(EngineDataSchema.FontSize, (v, r) => r.FontSize = (v as EngineNumber)?.Value),
+        new(EngineDataSchema.AutoLeading, (v, r) => r.AutoLeading = (v as EngineBoolean)?.Value),
+        new(EngineDataSchema.Leading, (v, r) => r.ExplicitLeading = (v as EngineNumber)?.Value),
+        new(EngineDataSchema.Tracking, (v, r) => r.Tracking = (v as EngineNumber)?.Value),
+        new(EngineDataSchema.FontCaps, (v, r) => r.FontCaps = v is EngineNumber n ? (int)n.Value : null),
+        new(EngineDataSchema.FillColor, (v, r) => r.Fill = Color(v)),
+        new(EngineDataSchema.StrokeColor, (v, r) => r.Stroke = Color(v)),
+    ];
+
+    /// <summary>Every paragraph-sheet key the extractor reads; see <see cref="CharacterKeys"/>.</summary>
+    internal static readonly IReadOnlyList<TextKey<EngineParagraph>> ParagraphKeys =
+    [
+        new(EngineDataSchema.Justification, (v, p) => p.Justification = v is EngineNumber n ? (int)n.Value : null),
+        new(EngineDataSchema.AutoLeadingFactor, (v, p) => p.AutoLeadingFactor = (v as EngineNumber)?.Value),
+    ];
+
+    private static T ReadSheet<T>(EngineDict sheet, IReadOnlyList<TextKey<T>> keys, T target)
+    {
+        foreach (var key in keys)
+        {
+            if (sheet.Get(key.Key) is { } value)
+                key.Read(value, target);
+        }
+        return target;
+    }
+
     /// <summary>
     /// <paramref name="text"/> without the one <c>\r</c> After Effects closes a text document with (every document
     /// in the corpus ends in exactly one; <see cref="AepLayer.SetSourceText"/> writes one). Spaces and empty
@@ -97,15 +149,15 @@ internal static class EngineTextExtractor
             }
         }
 
-        var paragraphStyle = FirstParagraphStyle(runArray);
+        var paragraph = FirstParagraphStyle(runArray) is { } sheet ? ReadSheet(sheet, ParagraphKeys, new EngineParagraph()) : null;
         var outline = BoxOutline(top, out var isBoxText);
         return new EngineTextDocument
         {
             Runs = runs,
             Text = EngineTextExtractor.WithoutClosingBreak(string.Concat(runs)),
             Fonts = ExtractFonts(top),
-            StyledRuns = ExtractStyledRuns(runArray, paragraphStyle),
-            Justification = paragraphStyle?.Get(EngineDataSchema.Justification) is EngineNumber j ? (int)j.Value : null,
+            StyledRuns = ExtractStyledRuns(runArray, paragraph),
+            Justification = paragraph?.Justification,
             IsBoxText = isBoxText,
             LineOrientation = Frame(top)?.Get(EngineDataSchema.FrameOrientation) is EngineDict orientation
                 && orientation.Get(EngineDataSchema.LineOrientation) is EngineNumber o ? (int)o.Value : null,
@@ -168,7 +220,7 @@ internal static class EngineTextExtractor
     /// spans). Each span's /1 is its length in the entry's text; its style dict is at
     /// /0/0/6 (font index /0, size /1, fill /53/0/1, stroke /54/0/1 as ARGB).
     /// </summary>
-    private static List<EngineStyledRun> ExtractStyledRuns(EngineArray runArray, EngineDict? paragraphStyle)
+    private static List<EngineStyledRun> ExtractStyledRuns(EngineArray runArray, EngineParagraph? paragraph)
     {
         var result = new List<EngineStyledRun>();
         foreach (var item in runArray.Items)
@@ -198,18 +250,13 @@ internal static class EngineTextExtractor
                     ? inner2.Get(EngineDataSchema.StyleRun) as EngineDict
                     : null;
 
-                var fontSize = (style?.Get(EngineDataSchema.FontSize) as EngineNumber)?.Value;
-                result.Add(new EngineStyledRun
+                var styled = new EngineStyledRun { Text = slice };
+                if (style is not null)
                 {
-                    Text = slice,
-                    FontIndex = style?.Get(EngineDataSchema.FontIndex) is EngineNumber fi ? (int)fi.Value : null,
-                    FontSize = fontSize,
-                    Tracking = (style?.Get(EngineDataSchema.Tracking) as EngineNumber)?.Value,
-                    FontCaps = style?.Get(EngineDataSchema.FontCaps) is EngineNumber caps ? (int)caps.Value : null,
-                    Leading = style is null ? null : Leading(style, fontSize, paragraphStyle),
-                    Fill = style is null ? null : Color(style, EngineDataSchema.FillColor),
-                    Stroke = style is null ? null : Color(style, EngineDataSchema.StrokeColor),
-                });
+                    ReadSheet(style, CharacterKeys, styled);
+                    styled.Leading = Leading(styled, paragraph);
+                }
+                result.Add(styled);
             }
         }
 
@@ -224,17 +271,13 @@ internal static class EngineTextExtractor
     // With auto leading on (the default), After Effects stores a sentinel in the explicit
     // leading key and displays font size × the paragraph's auto-leading factor (1.2 by
     // default). Per py-aep's TextDocument.leading.
-    private static double? Leading(EngineDict style, double? fontSize, EngineDict? paragraphStyle)
+    private static double? Leading(EngineStyledRun run, EngineParagraph? paragraph)
     {
-        if (style.Get(EngineDataSchema.Leading) is not EngineNumber explicitLeading)
+        if (run.ExplicitLeading is not { } explicitLeading)
             return null;
-        var auto = style.Get(EngineDataSchema.AutoLeading) is not EngineBoolean { Value: false };
-        if (auto && paragraphStyle is not null && fontSize is not null)
-        {
-            var factor = (paragraphStyle.Get(EngineDataSchema.AutoLeadingFactor) as EngineNumber)?.Value ?? 1.2;
-            return fontSize * factor;
-        }
-        return explicitLeading.Value;
+        if (run.AutoLeading is not false && paragraph is not null && run.FontSize is { } fontSize)
+            return fontSize * (paragraph.AutoLeadingFactor ?? 1.2);
+        return explicitLeading;
     }
 
     private static string Slice(string text, int start, int length)
@@ -248,9 +291,9 @@ internal static class EngineTextExtractor
     /// A colour is nested at &lt;styleKey&gt;/0/1 as a numeric array. Observed as an
     /// ARGB 4-tuple (leading component 1); return the trailing RGB components.
     /// </summary>
-    private static IReadOnlyList<double>? Color(EngineDict style, string key)
+    private static IReadOnlyList<double>? Color(EngineValue value)
     {
-        if (style.Get(key) is not EngineDict colour
+        if (value is not EngineDict colour
             || colour.Get(EngineDataSchema.Entry) is not EngineDict colour0
             || colour0.Get(EngineDataSchema.ColorValue) is not EngineArray arr)
             return null;
