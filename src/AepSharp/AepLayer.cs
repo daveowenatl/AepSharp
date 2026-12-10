@@ -684,10 +684,6 @@ public class AepLayer
         }
     }
 
-    /// <param name="timeBase">
-    /// The containing composition's internal timebase (units per second, cdta offset 8),
-    /// used to convert keyframe times. Zero leaves keyframe times unresolved (NaN).
-    /// </param>
     /// <summary>
     /// Every layer root property group <see cref="Parse"/> reads, with its reader, in reading order. Parse reads through
     /// this table, so it is the record of what is read: ReaderCompletenessTests fails on a root group a file holds that
@@ -729,6 +725,10 @@ public class AepLayer
         }),
     ];
 
+    /// <param name="timeBase">
+    /// The containing composition's internal timebase (units per second, cdta offset 8),
+    /// used to convert keyframe times. Zero leaves keyframe times unresolved (NaN).
+    /// </param>
     internal static AepLayer Parse(RifxList layerHead, AepProject project, uint timeBase = 0)
     {
         var layer = new AepLayer { Project = project };

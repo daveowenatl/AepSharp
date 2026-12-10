@@ -152,4 +152,34 @@ public class EngineTextParagraphTests
         Assert.Null(Assert.Single(doc.Paragraphs).AutoLeadingFactor);
         Assert.Equal(48.0, Assert.Single(doc.StyledRuns).Leading!.Value, 9);
     }
+
+    [Fact]
+    public void AnEmptyParagraphSpanDoesNotChangeTheLeadingOfTheRunAroundIt()
+    {
+        // A zero-length paragraph span (a corrupt or clamped length) covers no characters, so its factor is not the run's.
+        var doc = Extract("A\rB\r",
+            [Paragraph(2, ("7", N(1.2))), Paragraph(0, ("7", N(1.5))), Paragraph(2, ("7", N(1.2)))],
+            Style(4, ("1", N(40)), ("5", N(0.01))));
+
+        Assert.Equal(48.0, Assert.Single(doc.StyledRuns).Leading!.Value, 9);
+    }
+
+    [Fact]
+    public void ManyParagraphAndStyleSpansExtractInLinearTime()
+    {
+        // A run looks up its paragraphs by position, not by scanning every paragraph: 40,000 of each took about
+        // 3 s scanning (1.6e9 checks) and takes milliseconds by position.
+        const int count = 40_000;
+        var paragraphs = Enumerable.Range(0, count).Select(_ => Paragraph(1, ("7", N(1.2)))).ToArray();
+        var styles = Enumerable.Range(0, count).Select(_ => Style(1, ("1", N(40)), ("5", N(0.01)))).ToArray();
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var doc = Extract(new string('a', count), paragraphs, styles);
+        watch.Stop();
+
+        Assert.Equal(count, doc.StyledRuns.Count);
+        Assert.All(doc.StyledRuns, r => Assert.Equal(48.0, r.Leading!.Value, 9));
+        // gstack-timing-ok: the bound separates complexity classes (seconds against milliseconds), not a tuned latency.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"took {watch.Elapsed}");
+    }
 }

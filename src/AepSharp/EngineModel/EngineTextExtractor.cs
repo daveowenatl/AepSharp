@@ -309,7 +309,7 @@ internal static class EngineTextExtractor
                 if (sheet is not null)
                 {
                     ReadSheet(sheet, CharacterKeys, styled);
-                    styled.Leading = Leading(styled, Covered(ranges, start, start + slice.Length));
+                    styled.Leading = Leading(styled, ranges, start, start + slice.Length);
                 }
                 runs.Add(styled);
             }
@@ -354,30 +354,56 @@ internal static class EngineTextExtractor
     }
 
     /// <summary>
-    /// The paragraphs a run over [<paramref name="start"/>, <paramref name="end"/>) overlaps; an empty run is in the
-    /// paragraph holding its start. A run no paragraph span reaches (spans shorter than the text) takes the last
-    /// paragraph starting at or before it, else the first.
+    /// The paragraphs whose characters a run over [<paramref name="start"/>, <paramref name="end"/>) shares; an empty
+    /// run is in the paragraph holding its start, and an empty paragraph span holds no characters. A run no paragraph
+    /// span reaches (spans shorter than the text) takes the last paragraph starting at or before it, else the first.
+    /// The spans are contiguous and in order, so a binary search finds the first one: the work is the run's own
+    /// paragraphs, not every paragraph per run.
     /// </summary>
     private static List<EngineParagraph> Covered(List<(int Start, int End, EngineParagraph Paragraph)> ranges, int start, int end)
     {
-        var covered = ranges.Where(r => start < end ? r.Start < end && start < r.End : r.Start <= start && start < r.End)
-            .Select(r => r.Paragraph).ToList();
+        var covered = new List<EngineParagraph>();
+        for (var i = FirstEndingAfter(ranges, start); i < ranges.Count && ranges[i].Start < Math.Max(end, start + 1); i++)
+        {
+            if (ranges[i].Start < ranges[i].End)
+                covered.Add(ranges[i].Paragraph);
+        }
         if (covered.Count == 0 && ranges.Count > 0)
-            covered.Add(ranges.LastOrDefault(r => r.Start <= start, ranges[0]).Paragraph);
+        {
+            var (lo, hi) = (0, ranges.Count);
+            while (lo < hi)
+            {
+                var mid = (lo + hi) / 2;
+                if (ranges[mid].Start <= start) lo = mid + 1; else hi = mid;
+            }
+            covered.Add(ranges[Math.Max(lo - 1, 0)].Paragraph);
+        }
         return covered;
+    }
+
+    /// <summary>The index of the first range ending after <paramref name="position"/> (the ends never decrease).</summary>
+    private static int FirstEndingAfter(List<(int Start, int End, EngineParagraph Paragraph)> ranges, int position)
+    {
+        var (lo, hi) = (0, ranges.Count);
+        while (lo < hi)
+        {
+            var mid = (lo + hi) / 2;
+            if (ranges[mid].End <= position) lo = mid + 1; else hi = mid;
+        }
+        return lo;
     }
 
     // With auto leading on (the default), After Effects stores a sentinel in the explicit leading key and displays font
     // size × the paragraph's auto-leading factor (1.2 by default). Per py-aep's TextDocument.leading. A run over
     // paragraphs whose factors differ has no one line spacing, so it reads null; with no paragraph runs the explicit
     // value stands.
-    private static double? Leading(EngineStyledRun run, List<EngineParagraph> paragraphs)
+    private static double? Leading(EngineStyledRun run, List<(int Start, int End, EngineParagraph Paragraph)> paragraphs, int start, int end)
     {
         if (run.ExplicitLeading is not { } explicitLeading)
             return null;
         if (run.AutoLeading is not false && paragraphs.Count > 0 && run.FontSize is { } fontSize)
         {
-            var factors = paragraphs.Select(p => p.AutoLeadingFactor ?? 1.2).Distinct().ToList();
+            var factors = Covered(paragraphs, start, end).Select(p => p.AutoLeadingFactor ?? 1.2).Distinct().ToList();
             return factors.Count == 1 ? fontSize * factors[0] : null;
         }
         return explicitLeading;

@@ -85,7 +85,7 @@ size of the project: a large file still makes a large model.
   After Effects creates stores the superscript baseline until it is set.
 - `AepLayer.TextParagraphs` lists the layer's paragraphs, each an `AepTextParagraph` with its text, `Justification`,
   indents, space before and after, `AutoLeadingFactor`, `LeadingType`, `AutoHyphenate`, `HangingRoman`,
-  `EveryLineComposer`, `Direction` and `Composer` (corpus cases 556 to 572). `AepLayer.TextJustification` is the first
+  `EveryLineComposer`, `Direction` and `Composer` (corpus cases 556 to 572, and 733 for the composer). `AepLayer.TextJustification` is the first
   paragraph's.
 
 ## [0.21.0-preview.2] - 2026-12-09

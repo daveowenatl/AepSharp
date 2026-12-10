@@ -12,7 +12,7 @@ namespace AepSharp.Tests;
 /// </summary>
 public class ReaderCompletenessTests(ITestOutputHelper output)
 {
-    [SkippableFact]
+    [Fact]
     public void GuardFindsNoUnlistedGap()
     {
         var scan = Scan();
@@ -37,6 +37,8 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
     [SkippableFact]
     public void KnownReadGapsListOnlyWhatTheFilesStore()
     {
+        // The list is written against the corpus: without it, an entry only the corpus stores would read as stale.
+        CorpusFolder();
         var scan = Scan();
         var absent = KnownReadGaps.RootGroups.Keys.Where(k => !scan.RootGroups.ContainsKey(k)).Select(k => "root group " + k)
             .Concat(KnownReadGaps.CharacterKeys.Keys.Where(k => !scan.CharacterValues.ContainsKey(k)).Select(k => "character key " + k))
@@ -80,6 +82,36 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
         Assert.Empty(PrivateFiles(null));
     }
 
+    [Fact]
+    public void TheScanReadsEveryTextDocumentOfALayer()
+    {
+        // A layer whose Source Text is keyframed holds a document per key; a setting that changes only in a later one
+        // is still stored, so the scan reads them all, not only the first the reader takes.
+        var root = RifxReader.FromStream(File.OpenRead(Path.Combine("data", "Property-01.aep")));
+        var single = ScanTrees([root]);
+        var btds = Lists(root).First(l => l.Identifier == "btds");
+        btds.Blocks.Add(new RifxBlock { Type = "LIST", Data = new RifxList { Identifier = "btdk", RawPayload = btds.SublistFind("btdk")!.RawPayload } });
+
+        var doubled = ScanTrees([root]);
+
+        Assert.True(single.CharacterSheets > 0);
+        Assert.Equal(2 * single.CharacterSheets, doubled.CharacterSheets);
+        Assert.Equal(2 * single.ParagraphSheets, doubled.ParagraphSheets);
+    }
+
+    [Fact]
+    public void WithoutTheCorpusTheGuardScansTheTestDataAndThePrivateSet()
+    {
+        var sources = Sources(corpus: null, privateSet: null);
+
+        var source = Assert.Single(sources);
+        Assert.Equal("test data", source.Name);
+        Assert.NotEmpty(source.Files);
+    }
+
+    private static IEnumerable<RifxList> Lists(RifxList list) =>
+        list.Blocks.Select(b => b.Data).OfType<RifxList>().SelectMany(l => Lists(l).Prepend(l));
+
     private static HashSet<string> ReadKeys<T>(IEnumerable<EngineTextExtractor.TextKey<T>> table) => table.Select(k => k.Key).ToHashSet();
 
     private static IEnumerable<string> RootGroupProblems(IReadOnlyDictionary<string, int> childCounts)
@@ -119,33 +151,55 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
     private sealed record ScanResult(
         Dictionary<string, int> RootGroups,
         Dictionary<string, HashSet<string>> CharacterValues,
-        Dictionary<string, HashSet<string>> ParagraphValues);
+        Dictionary<string, HashSet<string>> ParagraphValues)
+    {
+        public int CharacterSheets { get; init; }
+        public int ParagraphSheets { get; init; }
+    }
 
     /// <summary>
-    /// Every root group each layer holds (with its largest property count) and every value each character and paragraph
-    /// style key stores, over the corpus, the test data and the private set when set. A key missing from a sheet adds
-    /// no value: older After Effects versions lack keys newer ones write at a constant value (Property-01.aep lacks
-    /// character keys 92, 95 and 96 and paragraph key 41), and that is not a setting that changes.
+    /// The files to scan: the corpus when <paramref name="corpus"/> is set, the test data always, and the private set
+    /// when <paramref name="privateSet"/> is set (see <see cref="PrivateFiles"/>). A source with no files is left out,
+    /// so the private set can be checked on a machine without the corpus.
     /// </summary>
+    private static (string Name, string[] Files)[] Sources(string? corpus, string? privateSet) =>
+        new (string Name, string[] Files)[]
+        {
+            ("corpus", string.IsNullOrEmpty(corpus) ? [] : Directory.GetFiles(corpus, "*.aep")),
+            ("test data", Directory.GetFiles("data", "*.aep")),
+            ("private set", PrivateFiles(privateSet)),
+        }.Where(s => s.Files.Length > 0).ToArray();
+
     private ScanResult Scan()
     {
-        Skip.If(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AEPSHARP_CORPUS")), "AEPSHARP_CORPUS is not set");
-        var sources = new (string Name, string[] Files)[]
-        {
-            ("corpus", Directory.GetFiles(CorpusFolder(), "*.aep")),
-            ("test data", Directory.GetFiles("data", "*.aep")),
-            ("private set", PrivateFiles(Environment.GetEnvironmentVariable("AEPSHARP_PRIVATE_AEP"))),
-        };
+        var corpus = Environment.GetEnvironmentVariable("AEPSHARP_CORPUS");
+        var sources = Sources(string.IsNullOrEmpty(corpus) ? null : CorpusFolder(), Environment.GetEnvironmentVariable("AEPSHARP_PRIVATE_AEP"));
         foreach (var (name, files) in sources)
             output.WriteLine($"{name}: {files.Length} files");
 
+        var result = ScanTrees(sources.SelectMany(s => s.Files).Select(file =>
+        {
+            using var stream = File.OpenRead(file);
+            return RifxReader.FromStream(stream);
+        }));
+        output.WriteLine($"{result.RootGroups.Count} root groups, {result.CharacterSheets} character sheets, {result.ParagraphSheets} paragraph sheets");
+        return result;
+    }
+
+    /// <summary>
+    /// Every root group each layer holds (with its largest property count) and every value each character and paragraph
+    /// style key stores, in every text document of every layer (a keyframed Source Text holds one per key). A key
+    /// missing from a sheet adds no value: older After Effects versions lack keys newer ones write at a constant value
+    /// (Property-01.aep lacks character keys 92, 95 and 96 and paragraph key 41), and that is not a setting that changes.
+    /// </summary>
+    private static ScanResult ScanTrees(IEnumerable<RifxList> trees)
+    {
         var result = new ScanResult(new(), new(), new());
         var characterSheets = new List<EngineDict>();
         var paragraphSheets = new List<EngineDict>();
-        foreach (var file in sources.SelectMany(s => s.Files))
+        foreach (var tree in trees)
         {
-            var project = AepProject.Open(file);
-            foreach (var layer in LayerLists(project.Tree))
+            foreach (var layer in LayerLists(tree))
             {
                 var (groups, _) = AepProperty.IndexedGroupToMap(layer.SublistMerge("tdgp"));
                 foreach (var (name, group) in groups)
@@ -153,20 +207,34 @@ public class ReaderCompletenessTests(ITestOutputHelper output)
                     var children = AepProperty.PairMatchNames(group).matchNames.Count;
                     result.RootGroups[name] = Math.Max(children, result.RootGroups.GetValueOrDefault(name));
                 }
-            }
-            foreach (var layer in Layers(project).Where(l => l.TextDocumentList?.RawPayload is not null))
-            {
-                EngineValue root;
-                try { root = EngineDataParser.Parse(layer.TextDocumentList!.RawPayload!); }
-                catch (InvalidDataException) { continue; }
-                characterSheets.AddRange(Sheets(root, EngineDataSchema.StyleRun));
-                paragraphSheets.AddRange(Sheets(root, EngineDataSchema.ParagraphRun));
+                foreach (var payload in TextDocuments(layer))
+                {
+                    EngineValue root;
+                    try { root = EngineDataParser.Parse(payload); }
+                    catch (InvalidDataException) { continue; }
+                    characterSheets.AddRange(Sheets(root, EngineDataSchema.StyleRun));
+                    paragraphSheets.AddRange(Sheets(root, EngineDataSchema.ParagraphRun));
+                }
             }
         }
         Collect(characterSheets, result.CharacterValues);
         Collect(paragraphSheets, result.ParagraphValues);
-        output.WriteLine($"{result.RootGroups.Count} root groups, {characterSheets.Count} character sheets, {paragraphSheets.Count} paragraph sheets");
-        return result;
+        return result with { CharacterSheets = characterSheets.Count, ParagraphSheets = paragraphSheets.Count };
+    }
+
+    /// <summary>The payload of every <c>btdk</c> list under <paramref name="list"/>, as the reader finds its first.</summary>
+    private static IEnumerable<byte[]> TextDocuments(RifxList list)
+    {
+        foreach (var block in list.Blocks)
+        {
+            if (block.Data is not RifxList sub)
+                continue;
+            if (sub.Identifier == "btdk" && sub.RawPayload is { } payload)
+                yield return payload;
+            else
+                foreach (var nested in TextDocuments(sub))
+                    yield return nested;
+        }
     }
 
     private static IEnumerable<RifxList> LayerLists(RifxList list)

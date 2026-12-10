@@ -1,7 +1,8 @@
 namespace AepSharp.Tests;
 
 /// <summary>
-/// root group or a changing text key that is neither read nor here, and on an entry here that is now read or that
+/// What the files store that AepSharp does not read yet, by layer root group match name and by text style-sheet key.
+/// ReaderCompletenessTests fails on a root group or a changing text key that is neither read nor here, and on an entry here that is now read or that
 /// no scanned file stores.
 /// </summary>
 internal static class KnownReadGaps
