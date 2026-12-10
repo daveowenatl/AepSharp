@@ -141,4 +141,15 @@ public class EngineTextParagraphTests
 
         Assert.Equal(52.0, Assert.Single(doc.StyledRuns).Leading);
     }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void ANonFiniteAutoLeadingFactorIsNullAndLeadingUsesTheDefault(double factor)
+    {
+        var doc = Extract("Ab", [Paragraph(2, ("7", N(factor)))], Style(2, ("1", N(40)), ("5", N(0.01))));
+
+        Assert.Null(Assert.Single(doc.Paragraphs).AutoLeadingFactor);
+        Assert.Equal(48.0, Assert.Single(doc.StyledRuns).Leading!.Value, 9);
+    }
 }

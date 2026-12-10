@@ -410,9 +410,11 @@ public class CorpusTests
     public void EveryCorpusTextRunReadsEveryCharacterSetting()
     {
         // After Effects writes every character key in every run, so a null here is a stored value no member maps to
-        // (an enum missing a verified value) or a setting read into the extractor but not copied to AepTextRun.
-        var settings = typeof(AepTextRun).GetProperties().Where(p => p.Name is not (nameof(AepTextRun.Text) or nameof(AepTextRun.FontName))).ToList();
-        var runs = CorpusAndPrivateFiles().Where(f => !f.Contains("Property-01")).SelectMany(f => Layers(AepProject.Open(f))).SelectMany(l => l.TextRuns).ToList();
+        // (an enum missing a verified value) or a setting read into the extractor but not copied to AepTextRun. Leading is
+        // left out: it is computed, and rightly null for a run over paragraphs whose auto-leading factors differ (D14).
+        var settings = typeof(AepTextRun).GetProperties()
+            .Where(p => p.Name is not (nameof(AepTextRun.Text) or nameof(AepTextRun.FontName) or nameof(AepTextRun.Leading))).ToList();
+        var runs = CorpusAndPrivateFiles().SelectMany(f => Layers(AepProject.Open(f))).SelectMany(l => l.TextRuns).ToList();
 
         Assert.NotEmpty(runs);
         var missing = runs.SelectMany(r => settings.Where(p => p.GetValue(r) is null).Select(p => p.Name)).Distinct().ToList();
@@ -462,7 +464,7 @@ public class CorpusTests
     public void EveryCorpusTextParagraphReadsEverySetting()
     {
         var settings = typeof(AepTextParagraph).GetProperties().Where(p => p.Name != nameof(AepTextParagraph.Text)).ToList();
-        var paragraphs = CorpusAndPrivateFiles().Where(f => !f.Contains("Property-01")).SelectMany(f => Layers(AepProject.Open(f)))
+        var paragraphs = CorpusAndPrivateFiles().SelectMany(f => Layers(AepProject.Open(f)))
             .SelectMany(l => l.TextParagraphs).ToList();
 
         Assert.NotEmpty(paragraphs);

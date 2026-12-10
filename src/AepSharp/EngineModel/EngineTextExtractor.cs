@@ -165,7 +165,7 @@ internal static class EngineTextExtractor
     internal static readonly IReadOnlyList<TextKey<EngineParagraph>> ParagraphKeys =
     [
         new(EngineDataSchema.Justification, (v, p) => p.Justification = Member<TextJustification>(v)),
-        new(EngineDataSchema.AutoLeadingFactor, (v, p) => p.AutoLeadingFactor = (v as EngineNumber)?.Value),
+        new(EngineDataSchema.AutoLeadingFactor, (v, p) => p.AutoLeadingFactor = Finite(v)),
         new(EngineDataSchema.FirstLineIndent, (v, p) => p.FirstLineIndent = Finite(v)),
         new(EngineDataSchema.StartIndent, (v, p) => p.StartIndent = Finite(v)),
         new(EngineDataSchema.EndIndent, (v, p) => p.EndIndent = Finite(v)),
