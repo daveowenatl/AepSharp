@@ -973,9 +973,7 @@ public class AepLayer
                 layer.SourceText = document.Text;
                 layer.Fonts = document.Fonts;
                 layer.TextRuns = BuildTextRuns(document);
-                layer.TextJustification = document.Justification is >= 0 and <= (int)AepSharp.TextJustification.FullJustifyLastLineFull
-                    ? (TextJustification)document.Justification.Value
-                    : null;
+                layer.TextJustification = document.Justification;
                 layer.IsBoxText = document.IsBoxText;
                 layer.IsVerticalText = document.LineOrientation is { } orientation && orientation != 0;
                 layer.TextBoxSize = document.BoxSize;
@@ -1010,6 +1008,23 @@ public class AepLayer
                 Tracking = run.Tracking,
                 FontCaps = run.FontCaps,
                 Leading = run.Leading,
+                FauxBold = run.FauxBold,
+                FauxItalic = run.FauxItalic,
+                HorizontalScale = run.HorizontalScale,
+                VerticalScale = run.VerticalScale,
+                BaselineShift = run.BaselineShift,
+                AutoKern = run.AutoKern,
+                FontBaseline = run.FontBaseline,
+                Ligatures = run.Ligatures,
+                BaselineDirection = run.BaselineDirection,
+                Tsume = run.Tsume,
+                NoBreak = run.NoBreak,
+                ApplyFill = run.ApplyFill,
+                ApplyStroke = run.ApplyStroke,
+                StrokeOverFill = run.StrokeOverFill,
+                LineJoin = run.LineJoin,
+                StrokeWidth = run.StrokeWidth,
+                DigitSet = run.DigitSet,
             });
         }
         return runs;

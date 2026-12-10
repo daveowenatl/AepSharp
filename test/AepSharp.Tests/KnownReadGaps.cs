@@ -26,24 +26,7 @@ internal static class KnownReadGaps
     /// <summary>Character-sheet keys, with why each is not read.</summary>
     internal static readonly IReadOnlyDictionary<string, string> CharacterKeys = new Dictionary<string, string>
     {
-        ["2"] = "faux bold; not read yet (reader completeness, PR A)",
-        ["3"] = "faux italic; not read yet (reader completeness, PR A)",
-        ["6"] = "horizontal scale; not read yet (reader completeness, PR A)",
-        ["7"] = "vertical scale; not read yet (reader completeness, PR A)",
-        ["9"] = "baseline shift; not read yet (reader completeness, PR A)",
-        ["11"] = "kerning; not read yet (reader completeness, PR A)",
-        ["13"] = "font baseline (superscript, subscript); not read yet (reader completeness, PR A)",
-        ["18"] = "ligatures; not read yet (reader completeness, PR A)",
-        ["35"] = "baseline direction; not read yet (reader completeness, PR A)",
-        ["36"] = "tsume; not read yet (reader completeness, PR A)",
-        ["52"] = "no break; not read yet (reader completeness, PR A)",
-        ["56"] = "apply fill; not read yet (reader completeness, PR A)",
-        ["57"] = "apply stroke; not read yet (reader completeness, PR A)",
-        ["58"] = "stroke over fill; not read yet (reader completeness, PR A)",
-        ["62"] = "line join; not read yet (reader completeness, PR A)",
-        ["63"] = "stroke width; not read yet (reader completeness, PR A)",
         ["68"] = "unnamed: changed only by a byte edit (corpus case 734); measure/text-unnamed-keys",
-        ["70"] = "digit set; not read yet (reader completeness, PR A)",
     };
 
     /// <summary>Paragraph-sheet keys, with why each is not read.</summary>

@@ -356,4 +356,66 @@ public class CorpusTests
         Assert.False(Named("text.aep", "576-text-baselinedir-crossstream", "T").IsVerticalText);
         Assert.False(Named("text.aep", "526-text-point-HHHH-default", "T").IsVerticalText);
     }
+
+    private static AepTextRun TextRun(string composition) => Assert.Single(Named("text.aep", composition, "T").TextRuns);
+
+    [SkippableFact]
+    public void CharacterSettingsMatchAfterEffects()
+    {
+        // 538 is the reference the 539-578 cases start from: After Effects' defaults with the baseline set to normal.
+        var reference = TextRun("538-text-point-HHHH-normal-ref");
+        Assert.False(reference.FauxBold);
+        Assert.False(reference.FauxItalic);
+        Assert.Equal(1.0, reference.HorizontalScale);
+        Assert.Equal(1.0, reference.VerticalScale);
+        Assert.Equal(0.0, reference.BaselineShift);
+        Assert.Equal(TextAutoKern.Metrics, reference.AutoKern);
+        Assert.Equal(TextFontBaseline.Normal, reference.FontBaseline);
+        Assert.False(reference.Ligatures);
+        Assert.Equal(TextBaselineDirection.WithStream, reference.BaselineDirection);
+        Assert.Equal(0.0, reference.Tsume);
+        Assert.False(reference.NoBreak);
+        Assert.True(reference.ApplyFill);
+        Assert.False(reference.ApplyStroke);
+        Assert.True(reference.StrokeOverFill);
+        Assert.Equal(TextLineJoin.Miter, reference.LineJoin);
+        Assert.Equal(1.0, reference.StrokeWidth);
+        Assert.Equal(TextDigitSet.Default, reference.DigitSet);
+
+        Assert.True(TextRun("335-text-point-fauxbold").FauxBold);
+        Assert.True(TextRun("336-text-point-fauxitalic").FauxItalic);
+        // A new text layer stores the superscript baseline (the corpus notes on 526); 528 sets subscript.
+        Assert.Equal(TextFontBaseline.Superscript, TextRun("526-text-point-HHHH-default").FontBaseline);
+        Assert.Equal(TextFontBaseline.Subscript, TextRun("528-text-point-HHHH-baseline-subscript").FontBaseline);
+        Assert.Equal(0.9, TextRun("539-text-hscale-0.9").HorizontalScale);
+        Assert.Equal(1.5, TextRun("540-text-vscale-1.5").VerticalScale);
+        Assert.Equal(41.0, TextRun("541-text-baselineshift-41").BaselineShift);
+        Assert.Equal(TextAutoKern.None, TextRun("542-text-autokern-none").AutoKern);
+        Assert.Equal(TextAutoKern.Optical, TextRun("543-text-autokern-optical").AutoKern);
+        Assert.True(TextRun("544-text-applystroke-on").ApplyStroke);
+        Assert.Equal(5.0, TextRun("545-text-strokewidth-5").StrokeWidth);
+        Assert.False(TextRun("546-text-applyfill-off").ApplyFill);
+        Assert.Equal(TextLineJoin.Round, TextRun("548-text-linejoin-round").LineJoin);
+        Assert.False(TextRun("550-text-strokeoverfill-off").StrokeOverFill);
+        Assert.True(TextRun("552-text-nobreak-on").NoBreak);
+        Assert.Equal(0.5, TextRun("553-text-tsume-0.5").Tsume);
+        Assert.True(TextRun("555-text-ligature-on").Ligatures);
+        Assert.Equal(TextDigitSet.Arabic, TextRun("571-text-digitset-arabic").DigitSet);
+        Assert.Equal(TextDigitSet.Hindi, TextRun("578-text-digitset-hindi").DigitSet);
+        Assert.Equal(TextBaselineDirection.VerticalRotated, TextRun("573-text-baselinedir-rotated").BaselineDirection);
+        Assert.Equal(TextBaselineDirection.VerticalCrossStream, TextRun("576-text-baselinedir-crossstream").BaselineDirection);
+    }
+
+    [SkippableFact]
+    public void EveryCorpusTextRunReadsEveryCharacterSetting()
+    {
+        // After Effects writes every character key in every run, so a null here is a stored value no member maps to
+        // (an enum missing a verified value) or a setting read into the extractor but not copied to AepTextRun.
+        var settings = typeof(AepTextRun).GetProperties().Where(p => p.Name is not (nameof(AepTextRun.Text) or nameof(AepTextRun.FontName))).ToList();
+        var runs = CorpusAndPrivateFiles().Where(f => !f.Contains("Property-01")).SelectMany(f => Layers(AepProject.Open(f))).SelectMany(l => l.TextRuns).ToList();
+
+        Assert.NotEmpty(runs);
+        var missing = runs.SelectMany(r => settings.Where(p => p.GetValue(r) is null).Select(p => p.Name)).Distinct().ToList();
+        Assert.True(missing.Count == 0, "null on a corpus run: " + string.Join(", ", missing));
+    }
 }

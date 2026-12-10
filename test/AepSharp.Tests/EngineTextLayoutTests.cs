@@ -65,8 +65,7 @@ public class EngineTextLayoutTests
     {
         var doc = EngineTextExtractor.Extract(Document(D(("0", N(code))), null, null))!;
 
-        Assert.Equal(code, doc.Justification);
-        Assert.Equal(expected, (TextJustification)doc.Justification!.Value);
+        Assert.Equal(expected, doc.Justification);
     }
 
     [Fact]
@@ -144,5 +143,16 @@ public class EngineTextLayoutTests
         Assert.Null(text.TextBoxSize);
         Assert.Equal(0.0, text.TextRuns[0].Tracking);
         Assert.Equal(222.0, text.TextRuns[0].Leading);
+    }
+
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData(7)]
+    [InlineData(-1)]
+    public void JustificationReadsOnlyAWholeDeclaredValue(double stored)
+    {
+        var doc = EngineTextExtractor.Extract(Document(D(("0", N(stored))), D(("1", N(40))), null))!;
+
+        Assert.Null(doc.Justification);
     }
 }

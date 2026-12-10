@@ -20,8 +20,8 @@ internal sealed class EngineTextDocument
     /// </summary>
     public IReadOnlyList<EngineStyledRun> StyledRuns { get; init; } = Array.Empty<EngineStyledRun>();
 
-    /// <summary>First paragraph's justification code (0..6), or null if absent.</summary>
-    public int? Justification { get; init; }
+    /// <summary>First paragraph's justification, or null if absent or not a declared value.</summary>
+    public TextJustification? Justification { get; init; }
 
     /// <summary>True when the layer's text frame is a box (paragraph text).</summary>
     public bool IsBoxText { get; init; }
@@ -58,6 +58,24 @@ internal sealed record EngineStyledRun
     /// <summary>Font caps: 0 normal, 1 small caps, 2 all caps, 3 all small caps; null if absent.</summary>
     public int? FontCaps { get; set; }
 
+    public bool? FauxBold { get; set; }
+    public bool? FauxItalic { get; set; }
+    public double? HorizontalScale { get; set; }
+    public double? VerticalScale { get; set; }
+    public double? BaselineShift { get; set; }
+    public TextAutoKern? AutoKern { get; set; }
+    public TextFontBaseline? FontBaseline { get; set; }
+    public bool? Ligatures { get; set; }
+    public TextBaselineDirection? BaselineDirection { get; set; }
+    public double? Tsume { get; set; }
+    public bool? NoBreak { get; set; }
+    public bool? ApplyFill { get; set; }
+    public bool? ApplyStroke { get; set; }
+    public bool? StrokeOverFill { get; set; }
+    public TextLineJoin? LineJoin { get; set; }
+    public double? StrokeWidth { get; set; }
+    public TextDigitSet? DigitSet { get; set; }
+
     /// <summary>The auto leading flag as stored (key 4), or null if absent (auto).</summary>
     public bool? AutoLeading { get; set; }
 
@@ -74,8 +92,8 @@ internal sealed record EngineStyledRun
 /// <summary>One paragraph's style (a ParagraphRun span's sheet).</summary>
 internal sealed record EngineParagraph
 {
-    /// <summary>Justification code (0..6), or null if absent.</summary>
-    public int? Justification { get; set; }
+    /// <summary>Justification, or null if absent or not a declared value.</summary>
+    public TextJustification? Justification { get; set; }
 
     /// <summary>The auto-leading factor, or null if absent (1.2).</summary>
     public double? AutoLeadingFactor { get; set; }
@@ -106,14 +124,47 @@ internal static class EngineTextExtractor
         new(EngineDataSchema.FontCaps, (v, r) => r.FontCaps = v is EngineNumber n ? (int)n.Value : null),
         new(EngineDataSchema.FillColor, (v, r) => r.Fill = Color(v)),
         new(EngineDataSchema.StrokeColor, (v, r) => r.Stroke = Color(v)),
+        new(EngineDataSchema.FauxBold, (v, r) => r.FauxBold = Boolean(v)),
+        new(EngineDataSchema.FauxItalic, (v, r) => r.FauxItalic = Boolean(v)),
+        new(EngineDataSchema.HorizontalScale, (v, r) => r.HorizontalScale = Finite(v)),
+        new(EngineDataSchema.VerticalScale, (v, r) => r.VerticalScale = Finite(v)),
+        new(EngineDataSchema.BaselineShift, (v, r) => r.BaselineShift = Finite(v)),
+        new(EngineDataSchema.AutoKern, (v, r) => r.AutoKern = Member<TextAutoKern>(v)),
+        new(EngineDataSchema.FontBaseline, (v, r) => r.FontBaseline = Member<TextFontBaseline>(v)),
+        new(EngineDataSchema.Ligatures, (v, r) => r.Ligatures = Boolean(v)),
+        new(EngineDataSchema.BaselineDirection, (v, r) => r.BaselineDirection = Member<TextBaselineDirection>(v)),
+        new(EngineDataSchema.Tsume, (v, r) => r.Tsume = Finite(v)),
+        new(EngineDataSchema.NoBreak, (v, r) => r.NoBreak = Boolean(v)),
+        new(EngineDataSchema.ApplyFill, (v, r) => r.ApplyFill = Boolean(v)),
+        new(EngineDataSchema.ApplyStroke, (v, r) => r.ApplyStroke = Boolean(v)),
+        new(EngineDataSchema.StrokeOverFill, (v, r) => r.StrokeOverFill = Boolean(v)),
+        new(EngineDataSchema.LineJoin, (v, r) => r.LineJoin = Member<TextLineJoin>(v)),
+        new(EngineDataSchema.StrokeWidth, (v, r) => r.StrokeWidth = Finite(v)),
+        new(EngineDataSchema.DigitSet, (v, r) => r.DigitSet = Member<TextDigitSet>(v)),
     ];
 
     /// <summary>Every paragraph-sheet key the extractor reads; see <see cref="CharacterKeys"/>.</summary>
     internal static readonly IReadOnlyList<TextKey<EngineParagraph>> ParagraphKeys =
     [
-        new(EngineDataSchema.Justification, (v, p) => p.Justification = v is EngineNumber n ? (int)n.Value : null),
+        new(EngineDataSchema.Justification, (v, p) => p.Justification = Member<TextJustification>(v)),
         new(EngineDataSchema.AutoLeadingFactor, (v, p) => p.AutoLeadingFactor = (v as EngineNumber)?.Value),
     ];
+
+    private static bool? Boolean(EngineValue value) => (value as EngineBoolean)?.Value;
+
+    private static double? Finite(EngineValue value) => value is EngineNumber { Value: var d } && double.IsFinite(d) ? d : null;
+
+    /// <summary>
+    /// The member of <typeparamref name="T"/> a stored number names: only a whole number that is a declared value, so a
+    /// damaged 1.5 or an undeclared code reads null instead of a near or unnamed member.
+    /// </summary>
+    internal static T? Member<T>(EngineValue value) where T : struct, Enum
+    {
+        if (value is not EngineNumber { Value: var d } || d != Math.Floor(d) || d < int.MinValue || d > int.MaxValue)
+            return null;
+        var member = (T)Enum.ToObject(typeof(T), (int)d);
+        return Enum.IsDefined(member) ? member : null;
+    }
 
     private static T ReadSheet<T>(EngineDict sheet, IReadOnlyList<TextKey<T>> keys, T target)
     {
