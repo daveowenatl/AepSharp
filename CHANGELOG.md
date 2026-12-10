@@ -54,14 +54,14 @@ Values read from the same file can differ, because these readings were corrected
 | 0.16.1 | `AepLayer.SeparatedPosition` | the stored X/Y/Z values, which most layers carry while not separated | `(null, null, null)` unless `PositionDimensionsSeparated` |
 | 0.17.0 | `AepProperty.IsIgnored` on a 2D layer's Z Position, Orientation, X and Y Rotation | false | true: After Effects ignores them (a camera or light is always 3D) |
 | 0.18.0 | `AepLayer.SourceText` | trailing spaces, tabs and line breaks trimmed | only the closing paragraph end dropped: trailing spaces and an empty last paragraph are kept |
-| Unreleased | `AepProperty.IsIgnored` on a camera's or light's Opacity and Scale, and an ambient light's Position | false | true: After Effects stores them but does not use them |
-| Unreleased | `AepItem.Name` of an image sequence without a name of its own | its folder's name | `prefix[first-last]suffix`, as After Effects shows it (`shot_[0101-0103].exr`); a sequence imported with Force alphabetical order, its first file's name |
-| Unreleased | `AepItem.Name` of one layer of a Photoshop file without a name of its own | the file's name | `layer/file`, as for a layer of an Illustrator file |
-| Unreleased | `AepProperty.Value` and `Dimensions` of a layer's Orientation, and its keys' `Value` | null, 0, null | the X, Y and Z degrees, 3 |
-| Unreleased | `AepProperty.Value` of Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue, Saturation and Lightness | the default in the effect's definition (for an instance whose definitions are another's copy, often that instance's value) | the value After Effects shows, from the effect's data (Levels: the RGB channel's) |
-| Unreleased | `AepTextRun.Leading` of a run with auto leading in a paragraph after the first, whose auto-leading factor differs from the first paragraph's | font size × the first paragraph's factor | font size × its own paragraph's factor; **null** when the run spans paragraphs whose factors differ |
-| Unreleased | `AepLayer.TextJustification` when the stored value is not a whole number | the value cut to a whole number | **null** |
-| Unreleased | `AepItem.FootageType` of a JPEG, BMP, GIF (not animated), Targa or TIFF still | `AudioVideo` (JPEG, BMP, GIF), an undefined value 46 (Targa), `Photoshop` (TIFF): its importer record's kind | `Image` |
+| 0.21.0-preview.2 | `AepProperty.IsIgnored` on a camera's or light's Opacity and Scale, and an ambient light's Position | false | true: After Effects stores them but does not use them |
+| 0.21.0-preview.2 | `AepItem.Name` of an image sequence without a name of its own | its folder's name | `prefix[first-last]suffix`, as After Effects shows it (`shot_[0101-0103].exr`); a sequence imported with Force alphabetical order, its first file's name |
+| 0.21.0-preview.2 | `AepItem.Name` of one layer of a Photoshop file without a name of its own | the file's name | `layer/file`, as for a layer of an Illustrator file |
+| 0.21.0-preview.2 | `AepProperty.Value` and `Dimensions` of a layer's Orientation, and its keys' `Value` | null, 0, null | the X, Y and Z degrees, 3 |
+| 0.21.0-preview.2 | `AepProperty.Value` of Levels' Input Black, Input White, Gamma, Output Black and Output White, and Hue/Saturation's Master Hue, Saturation and Lightness | the default in the effect's definition (for an instance whose definitions are another's copy, often that instance's value) | the value After Effects shows, from the effect's data (Levels: the RGB channel's) |
+| 0.21.0-preview.3 | `AepTextRun.Leading` of a run with auto leading in a paragraph after the first, whose auto-leading factor differs from the first paragraph's | font size × the first paragraph's factor | font size × its own paragraph's factor; **null** when the run spans paragraphs whose factors differ |
+| 0.21.0-preview.3 | `AepLayer.TextJustification` when the stored value is not a whole number | the value cut to a whole number | **null** |
+| 0.21.0-preview.2 | `AepItem.FootageType` of a JPEG, BMP, GIF (not animated), Targa or TIFF still | `AudioVideo` (JPEG, BMP, GIF), an undefined value 46 (Targa), `Photoshop` (TIFF): its importer record's kind | `Image` |
 
 **`FromStream` reads its stream to the end** (0.8.1). Bytes after the project are kept, so that `Save` writes them
 back, and more than 16 MiB of them is refused with `InvalidDataException` (0.9.0). Pass a stream that ends where the
@@ -74,6 +74,11 @@ of text engine data), and a RIFX file whose form is not `Egg!` is refused. These
 size of the project: a large file still makes a large model.
 
 ## [Unreleased]
+
+## [0.21.0-preview.3] - 2026-12-10
+
+A preview, like 0.21.0-preview.1: the editing API may still change before it is final.
+Install it with `dotnet add package AepSharp --prerelease`.
 
 ### Added
 
@@ -476,7 +481,8 @@ Readings checked against After Effects' own.
 
 First NuGet package, for net8.0, net9.0 and net10.0.
 
-[Unreleased]: https://github.com/daveowenatl/AepSharp/compare/v0.21.0-preview.2...HEAD
+[Unreleased]: https://github.com/daveowenatl/AepSharp/compare/v0.21.0-preview.3...HEAD
+[0.21.0-preview.3]: https://github.com/daveowenatl/AepSharp/compare/v0.21.0-preview.2...v0.21.0-preview.3
 [0.21.0-preview.2]: https://github.com/daveowenatl/AepSharp/compare/v0.21.0-preview.1...v0.21.0-preview.2
 [0.21.0-preview.1]: https://github.com/daveowenatl/AepSharp/compare/v0.20.0...v0.21.0-preview.1
 [0.20.0]: https://github.com/daveowenatl/AepSharp/compare/v0.6.0...v0.20.0
